@@ -3,6 +3,10 @@
 version = 1
 
 [defaults]
+# The image the suites were proven on. WebKit is Playwright's build for the runner's Ubuntu, and
+# the universe's WebKit tests (timer events across devices, the 50 ms main-thread budget) pass
+# on 26.04's build and fail on 24.04's.
+runs-on = "ubuntu-26.04"
 setup = ["node", "pnpm"]
 before = ["pnpm install --frozen-lockfile"]
 env = { NEXT_TELEMETRY_DISABLED = "1", TURBO_TELEMETRY_DISABLED = "1", WXT_DISABLE_TELEMETRY = "1" }
