@@ -15,6 +15,8 @@ tests/
   e2e/                   Playwright, one spec per feature
     support/             helpers, invariants, global setup, standalone server
   extension-firefox/     the extension in a real Firefox (Selenium + geckodriver)
+  image.test.sh          the Docker image, started fresh (needs Docker)
+  ci.toml                the CI stages that run all of the above
 ```
 
 ## Running
@@ -27,6 +29,7 @@ tests/
 | `pnpm test:e2e --project=desktop` | same                                               | one project (any Playwright flag works) |
 | `pnpm test:firefox`               | `pnpm stack:up`, `pnpm build`, Firefox             | `extension-firefox/smoke.mjs`           |
 | `pnpm test:all`                   | all of the above                                   | everything                              |
+| `tests/image.test.sh`             | Docker                                             | the image                               |
 
 Install the browsers once with `pnpm exec playwright install chromium webkit firefox`.
 

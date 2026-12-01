@@ -1,0 +1,93 @@
+# CI stages for the shared pipeline (github.com/prabhask5/standards, README "tests/ci.toml").
+# The e2e matrix is read from tests/playwright.config.ts: adding a Playwright project adds a job.
+version = 1
+
+[defaults]
+setup = ["node", "pnpm"]
+before = ["pnpm install --frozen-lockfile"]
+env = { NEXT_TELEMETRY_DISABLED = "1", TURBO_TELEMETRY_DISABLED = "1", WXT_DISABLE_TELEMETRY = "1" }
+
+[quick]
+run = ["pnpm format:check", "pnpm lint", "pnpm typecheck"]
+
+[[stage]]
+name = "static"
+retry = 0
+run = ["pnpm format:check", "pnpm lint", "pnpm typecheck", "node scripts/check-links.mjs"]
+
+[[stage]]
+name = "unit"
+run = "pnpm test"
+covers = ["tests/unit/**/*.test.ts"]
+
+# The local Supabase stack listens on 54321 and 54322, inside Linux's range for outgoing
+# connections; the stages that start it reserve them first, or now and then one is taken.
+[[stage]]
+name = "db"
+before = [
+  "sudo sysctl -w net.ipv4.ip_local_reserved_ports=54321,54322",
+  "pnpm install --frozen-lockfile",
+  "pnpm stack:up",
+]
+run = "pnpm test:db"
+on-failure = ["docker compose -f dev/supabase/docker-compose.yml logs --no-color --tail 200"]
+covers = ["tests/db/**/*.test.ts"]
+
+[[stage]]
+name = "build"
+retry = 0
+timeout = 30
+run = [
+  "pnpm build",
+  "pnpm budgets",
+  # One archive, so the symlinks inside Next's standalone output survive the upload.
+  "tar -czf build.tgz apps/web/.next/standalone apps/web/.next/static apps/web/public apps/extension/.output/chrome-mv3 apps/extension/.output/*-firefox.zip",
+]
+upload = { name = "build", path = "build.tgz", retention = 3 }
+
+[[stage]]
+name = "e2e"
+needs = ["build"]
+download = ["build"]
+matrix-from = { file = "tests/playwright.config.ts", after = "projects:", key = "project" }
+# Playwright retries a failed test once itself and reports it as flaky; retrying the whole job
+# on top would hide that.
+retry = 0
+timeout = 60
+before = [
+  "sudo sysctl -w net.ipv4.ip_local_reserved_ports=54321,54322",
+  "pnpm install --frozen-lockfile",
+  "tar -xzf build.tgz",
+  "pnpm exec playwright install --with-deps $(node scripts/playwright-browser.mjs {matrix.project})",
+  "pnpm stack:up",
+]
+# A virtual display: Firefox on Linux has WebGL only when it isn't headless.
+run = "xvfb-run -a pnpm test:e2e --project={matrix.project}"
+on-failure = ["docker compose -f dev/supabase/docker-compose.yml logs --no-color --tail 200"]
+# Also when it passed: a test that needed its retry leaves its trace here.
+upload = { name = "e2e-report-{matrix.project}", path = ["tests/playwright-report", "tests/test-results"], when = "always" }
+covers = ["tests/e2e/*.spec.ts"]
+
+[[stage]]
+name = "extension-firefox"
+needs = ["build"]
+download = ["build"]
+before = [
+  "sudo sysctl -w net.ipv4.ip_local_reserved_ports=54321,54322",
+  "pnpm install --frozen-lockfile",
+  "tar -xzf build.tgz",
+  "pnpm stack:up",
+  # Firefox and geckodriver come with the runner image; the test starts the app itself.
+  "firefox --version && geckodriver --version | head -1",
+]
+run = "pnpm test:firefox"
+on-failure = ["docker compose -f dev/supabase/docker-compose.yml logs --no-color --tail 200"]
+covers = ["tests/extension-firefox/smoke.mjs"]
+
+[[stage]]
+name = "image"
+setup = ["buildx", "node"]
+before = []
+timeout = 30
+run = "tests/image.test.sh"
+covers = ["tests/image.test.sh"]
