@@ -12,3 +12,5 @@ apps/web/public
 tests/test-results
 tests/playwright-report
 tests/**/.tmp
+# managed by prabhask5/standards
+.github/workflows/ci.yml

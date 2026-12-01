@@ -1,0 +1,363 @@
+# Stellar Planner: architecture
+
+Stellar Planner is a self-hosted, single-user planner: tasks, long-term goals, daily routines and a focus timer, drawn over a spiral galaxy that reacts to what the owner does. One Docker container (Next.js) runs on top of the owner's own Supabase. It is used as a website, as the same site installed as an app on an iPhone (the main experience), and through **Stellar Focus**, a Chrome and Firefox extension with the synced timer and site blocking.
+
+Three pillars shaped every decision, in this order when they conflict:
+
+1. **Speed first.** Every interaction is optimistic; nothing the user taps waits on the network. The galaxy never delays first paint, input or navigation.
+2. **Clean where you touch, cosmic where you look.** Controls follow Apple's design language; the maximalism lives behind the interface and never blocks input.
+3. **A galaxy that answers you.** What the owner does plays in the sky as a momentary event. The sky keeps no record: no levels, scores or counters.
+
+This document explains every part at the level of real names. The rules for changing the code are in [CLAUDE.md](CLAUDE.md); the commands in [docs/development.md](docs/development.md).
+
+## Contents
+
+- [The system at a glance](#the-system-at-a-glance)
+- [Repository layout](#repository-layout)
+- [Data: rules in Postgres](#data-rules-in-postgres)
+- [The client data layer](#the-client-data-layer)
+- [The outbox](#the-outbox)
+- [Realtime](#realtime)
+- [Authentication](#authentication)
+- [Setup, configuration and boot](#setup-configuration-and-boot)
+- [The focus timer and the scheduler](#the-focus-timer-and-the-scheduler)
+- [The REST API](#the-rest-api)
+- [The installed app: service worker, push, iPhone](#the-installed-app-service-worker-push-iphone)
+- [Stellar Focus, the extension](#stellar-focus-the-extension)
+- [The universe](#the-universe)
+- [Demo mode](#demo-mode)
+- [Design system](#design-system)
+- [Performance budgets](#performance-budgets)
+- [Infrastructure and deployment](#infrastructure-and-deployment)
+- [Testing and CI](#testing-and-ci)
+- [Decisions](#decisions)
+- [Limits and future work](#limits-and-future-work)
+- [Glossary](#glossary)
+
+## The system at a glance
+
+```
+ iPhone (installed app)   desktop browser          Chrome / Firefox
+ ┌────────────────────┐   ┌──────────────────┐     ┌──────────────────────┐
+ │ page + service     │   │ page + service   │     │ Stellar Focus        │
+ │ worker, IndexedDB  │   │ worker           │     │ background, popup,   │
+ │ cache + outbox,    │   │                  │     │ block page, DNR rules│
+ │ universe worker    │   │                  │     │                      │
+ └──┬──────────────┬──┘   └──┬───────────┬───┘     └───┬──────────────┬───┘
+    │ PIN, session,│         │           │             │ PIN, refresh │
+    │ push, setup  │         │           │             │              │
+    ▼              │         ▼           │             ▼              │
+ ┌──────────────────────────────────┐    │  PostgREST, RPC, Realtime  │
+ │ Next.js container (one process)  │    │  with a short-lived token  │
+ │  /api/v1 REST, setup wizard,     │    │  (RLS: user_id = auth.uid) │
+ │  auth, scheduler loop (2 s),     │    ▼              ▼             ▼
+ │  migrations at boot, web push    │  ┌────────────────────────────────────┐
+ │  /data: encrypted config, secret,│─▶│ the owner's Supabase               │
+ │  lockout counters                │  │ Postgres (sp_* tables, RLS, RPCs), │
+ └──────────────────────────────────┘  │ GoTrue, PostgREST, Realtime        │
+                                       └────────────────────────────────────┘
+```
+
+- **The web app** (`apps/web`): Next.js App Router, React, TanStack Query, Tailwind v4. Pages are static shells with no server-rendered data, so all of them can be precached. The server side is the setup wizard, authentication, a thin REST facade (`/api/v1`), migrations and one scheduler loop.
+- **The browser** talks to Supabase **directly** (PostgREST, RPC, Realtime) with a short-lived access token; Row Level Security is the guard. Everything is optimistic: the cache changes first, and an outbox in IndexedDB sends the change.
+- **Supabase** is the owner's own: Postgres holds the rules (constraints, triggers, RPC functions), GoTrue the one hidden user, Realtime the live sync.
+- **Stellar Focus** (`apps/extension`) is a Manifest V3 extension (WXT) that shows the shared timer and blocks sites with `declarativeNetRequest` while a focus phase runs.
+- **The universe** (`packages/universe`) is a WebGL2 galaxy drawn in a worker behind the interface.
+
+**Tech stack:** TypeScript ~6.0, Node 24 in the image (22.18+ for development), pnpm workspaces and Turborepo, Next.js (App Router, standalone output), React, TanStack Query, zod, Tailwind CSS v4, Motion, `@supabase/supabase-js` and `@supabase/ssr`, `idb-keyval`, Serwist (service worker), `@node-rs/argon2`, WXT for the extension, a hand-written WebGL2 renderer, Vitest, Playwright, Selenium with geckodriver. Supabase: Postgres 15, GoTrue, PostgREST, Realtime.
+
+## Repository layout
+
+Internal packages export TypeScript source (`./src/*.ts`); Next (`transpilePackages`) and Vite (WXT) compile them, so there is no per-package build.
+
+| Path                 | What it is                                                                                           |
+| -------------------- | ---------------------------------------------------------------------------------------------------- |
+| `apps/web`           | The Next.js app: UI, service worker, setup wizard, `/api/v1`, scheduler                              |
+| `apps/extension`     | The WXT (Manifest V3) extension for Chrome and Firefox                                               |
+| `packages/shared`    | Pure logic for both apps: dates, recurrence, the timer state machine, progress, zod schemas, OpenAPI |
+| `packages/db`        | SQL migrations, the embedded migration bundle and its runner, generated table types                  |
+| `packages/ui-tokens` | `tokens.json` → CSS variables and the Tailwind theme                                                 |
+| `packages/universe`  | The galaxy: the WebGL2 renderer, the worker, the cosmic events and their bus                         |
+| `dev/`               | Local Supabase stacks                                                                                |
+| `tests/`             | Every test                                                                                           |
+| `scripts/`           | `check-budgets.mjs`, `check-links.mjs`, `playwright-browser.mjs`                                     |
+
+## Data: rules in Postgres
+
+The database decides; the TypeScript mirrors it for instant UI. Every object is prefixed `sp_` in `public`, because the owner's Supabase project may host other apps, and every table has RLS `user_id = auth.uid()`.
+
+All tables have `user_id` (default `auth.uid()`, cascading from `auth.users`), `created_at` and `updated_at` (set by a trigger). Ordered tables use `sort_order double precision`: a reorder writes one row with the midpoint of its neighbours, and `sp_rebalance` respaces a list when a gap runs out.
+
+| Table                                   | Holds                                                                                  |
+| --------------------------------------- | -------------------------------------------------------------------------------------- |
+| `sp_tasks`, `sp_task_lists`             | Tasks (name, description, due date/time, list, completed) and their lists; soft delete |
+| `sp_goals`, `sp_goal_lists`             | Todo and progress goals (current/total amount, unit) in lists; soft delete             |
+| `sp_events`                             | Upcoming events: name, emoji, date, optional time; hard delete                         |
+| `sp_routines`, `sp_routine_logs`        | Routine templates and per-day results (`routine_id`, `date`); hard delete              |
+| `sp_focus_state`, `sp_focus_settings`   | One row each per owner: the timer and its settings (incl. `active_block_list_ids`)     |
+| `sp_focus_sessions`                     | One row per finished or abandoned phase                                                |
+| `sp_block_lists`, `sp_block_list_sites` | Block lists (soft delete) and their normalised domain patterns (hard delete)           |
+| `sp_settings`                           | Time zone, week start, birthdate, lifespan, quality tier, lock timeout                 |
+| `sp_quotes`                             | Built-in and the owner's quotes                                                        |
+| `sp_devices`, `sp_auth_events`          | Signed-in devices and the sign-in log                                                  |
+| `sp_push_subscriptions`                 | Web push endpoints                                                                     |
+| `sp_tombstones`                         | Ids of hard-deleted rows, so delta sync can report them                                |
+| `sp_applied_ops`                        | Operation ids of goal increments already applied (idempotency)                         |
+| `sp_schema_version`                     | Applied migration versions                                                             |
+
+### Semantics that bite
+
+- **Tasks.** One task, several views (`task-views.ts` in TypeScript, `sp_tasks_view` in SQL), all in the owner's time zone. _Today_: no list, due today or earlier, split into Overdue and Today. _All_: no list, by due date, undated last. _Calendar_: no list, with a date. _List detail_: that list. **List tasks have no dates** (a check constraint; moving a task into a list clears them), so they never appear in Today, All or Calendar. Deleting a list soft-deletes its tasks with the same timestamp, so Undo restores exactly those.
+- **Goals.** Todo progress is 0 or 1; progress goals are `min(current / total, 1)` and complete themselves when `current >= total` (a trigger). A list's progress is the mean over its goals. Increments are sent as **deltas with an operation id** (`sp_goal_increment`, recorded in `sp_applied_ops`), so offline increments from several devices add up and a replay applies once. Over 100% is display only (`goalOver`, up to 3×).
+- **Routines.** Day instances are **computed, not stored** (`isScheduled` in `recurrence.ts`, `sp__scheduled` in SQL); only results are stored. **Editing rewrites history:** logs on days no longer scheduled are deleted, and a change of type or total resets the remaining logs. Deleting is a hard delete that cascades to the logs and writes tombstones. A day's completion is the mean progress of its instances; a streak counts consecutive completed scheduled days back from today, and an unfinished today doesn't break it.
+- **Events.** The countdown (`countdown.ts`) counts calendar years and months, then weeks and days, then the clock; on the last day it counts real time so it reaches zero exactly.
+- **Soft vs hard delete.** Tasks, goals and the three kinds of list soft-delete (`deleted_at`, purged after 30 days by the scheduler). Routines, routine logs, block sites, quotes and events hard-delete and leave tombstones.
+- **The database knows nothing about the universe.** Migration 0011 dropped the old progression (a stardust ledger, eras, scoring triggers) and 0013 the last function that served the old scene. Earlier migrations still create them; they run in order and end with nothing.
+
+### TypeScript ↔ SQL parity
+
+Recurrence, streaks, the timer and site normalisation exist in both languages. The SQL is the authority; the TypeScript exists so the UI can show the answer before the server does. `packages/shared/src/fixtures.ts` holds shared cases, and `tests/db/parity.test.ts` runs the SQL against the same fixtures the unit tests run the TypeScript against, so a change to one without the other fails.
+
+### Migrations
+
+`packages/db/migrations/NNNN_*.sql` are **immutable and idempotent**: production has applied them, so they are never edited or reordered, and each is written to be re-run (`create … if not exists`, `create or replace`, `drop … if exists`). `pnpm --filter @stellar/db bundle` embeds them into `src/bundle.generated.ts` (a test checks it is in sync), so the standalone server reads no files. They run on **every boot** (see [Setup](#setup-configuration-and-boot)), over whichever route the instance has.
+
+## The client data layer
+
+`apps/web/lib/client/data/*` is the only code that reads or writes data in the browser.
+
+- **One query per table.** Each table is one TanStack Query entry holding an array of rows. Every view (Today, a list, a routine's week) is a pure function from `packages/shared` over those arrays, so switching views never fetches.
+- **Persisted cache.** The query cache is persisted to IndexedDB, so a cold start renders the last known data at once, then refreshes.
+- **Mutations are optimistic.** A mutation updates the cache, emits its cosmic event, and enqueues an operation in the outbox. It returns at once; the outbox handles success, failure and rollback.
+
+## The outbox
+
+`apps/web/lib/client/outbox.ts`. It is how "nothing the user taps waits on the network" survives bad networks, reloads, several tabs and several devices.
+
+**Operations** are typed: `insert`, `update`, `update_singleton` (settings rows), `delete`, `log` (a routine's day, through `sp_routine_log_set`), `timer` (through `sp_timer_action` with the expected version), and `rpc` (with the rows it touches, and optionally which argument receives the operation's id). Each queued item has an id, the **server-corrected** time of the user's action (`serverNow()`), and a sequence number `at * 1000 + counter` that orders the queue.
+
+**Storage and tabs.** Every operation is its own key (`op:<id>`) in an IndexedDB store, so tabs never overwrite each other's queue. A Web Lock (`stellar-outbox-flush`, `ifAvailable`) lets one tab send at a time; the others re-check every 1.5 s in case that tab closes. A `BroadcastChannel` tells the sending tab about new operations and tells every tab how each one ended, so each settles its own copy of the cache. An older single-array format is migrated on load.
+
+**Sending** (`run()`): strictly in order, oldest first, stopping at the first failure that can heal.
+
+- _Inserts_ are `upsert … ignoreDuplicates` on the client-made id: a replay is harmless.
+- _Updates_ that waited more than 15 s (an offline edit) are guarded with `updated_at <= <time of the edit>`: **last write wins**, so an old offline edit can't overwrite a newer change from another device. Once one of our own operations on a row has landed, the ones queued behind it are marked `chained` and skip the guard: our write moved `updated_at`, and what we queued after it is still our newest intent. No row back means the row changed elsewhere or is gone: a **conflict**, settled by quietly reloading the collection.
+- _RPCs with an operation id_ (goal increments) are idempotent on the server. A database that hasn't run that migration yet answers `PGRST202`, and the call is retried without the id.
+
+**Failures** are sorted by `classifyFailure()`:
+
+| Class      | Examples                                                                     | What happens                                                      |
+| ---------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `network`  | offline, fetch failed, timeouts, 408/425/429, 502–504                        | stop, mark offline, retry with backoff (2 s doubling to 30 s)     |
+| `auth`     | 401, expired JWT                                                             | refresh the session once and retry; never drop a change over auth |
+| `server`   | 5xx with a connection-level Postgres code (PGRST000–003, classes 08, 53, 57) | retry, up to 8 attempts for that operation                        |
+| `gone`     | `P0002`, `PGRST116`                                                          | settle as a conflict (reload quietly)                             |
+| `rejected` | anything the database refuses (a constraint, a failed statement)             | drop it, reload the collection, show a toast                      |
+
+A refused operation is dropped rather than retried, so one bad operation can never hold up the queue behind it. Connectivity events (`online`, `offline`, visibility) restart sending.
+
+## Realtime
+
+`apps/web/lib/client/realtime.ts` opens **one** authenticated channel, `sp:<userId>`, subscribed to Postgres changes on the tables in `REALTIME_TABLES` (the timer, its settings, block lists and sites, tasks, goals, routines, logs, events) filtered to the owner, plus Presence, which drives the "N devices in sync" indicator.
+
+- **Echo suppression.** A change to a row with a pending outbox operation (`hasPending("<table>:<id>")`) is ignored: the cache already shows our intent, and the server's echo of an older state would flicker.
+- Hard-delete tables have an unfiltered `DELETE` listener, because a deleted row's filter column isn't in the payload.
+- Supabase Realtime throttles database changes per instance (100 a second by default). After a large burst (an import) it may drop changes for up to a minute; other devices catch up at their next refetch (return to the app, reload).
+
+## Authentication
+
+There are no accounts: one owner, one PIN.
+
+- **The hidden owner.** The setup wizard creates one Supabase user, `owner@stellar.local`, with a random password kept only in the encrypted config. Nobody ever types it.
+- **PIN sign-in.** `POST /api/v1/auth/pin` checks the PIN (argon2id, 19 MiB, 2 passes: OWASP's recommendation) and then signs the hidden owner in with the stored password.
+- **Where tokens live.** For the web app and the installed app, the refresh token lives only in httpOnly cookies (`sp-auth`, through `@supabase/ssr`). The page asks `GET /api/v1/auth/session` for a short-lived access token and keeps it in memory, so page scripts never hold the long-lived credential, yet the browser still talks to Supabase directly. The extension and API clients get both tokens in the response body and refresh through the API.
+- **Lockout.** Five wrong PINs lock sign-in **globally** for 30 s; every further failure doubles it, up to an hour; a day without failures resets the count. It is persisted in `/data/lockout.json`, so a restart doesn't reset it. It is global, not per IP, because there is one owner: guesses from anywhere count together. PIN checks are queued one at a time in the process, so guesses sent in parallel can't all be checked before any of them counts. A per-IP in-memory rate limiter also covers the auth and setup endpoints.
+- **Devices.** Each sign-in records a row in `sp_devices` with the GoTrue session id, and `sp_auth_events` logs every success, failure, lock, sign-out and revoke with the device kind and IP. "Sign out everywhere" ends every GoTrue session. Revoking **one** device deletes its row from `auth.sessions`, which needs the Postgres connection string.
+- **Navigation.** `proxy.ts` (Next's middleware) checks only that a session cookie exists, so navigation never waits on the network. Unconfigured instances send every page to `/setup`; configured ones without a session to `/lock`. The API accepts tokens for the owner's user id only.
+- `RESET_PIN=true` clears the PIN on every boot while set, and re-keys the hidden owner, which signs out every device.
+
+## Setup, configuration and boot
+
+**Configuration** lives in `config.json` in the data directory (`/data` in the container, `STELLAR_DATA_DIR` to override, `apps/web/.data` in development). It is an AES-256-GCM envelope `{ v, alg, salt, iv, tag, data }` whose key is derived from `APP_SECRET` with HKDF-SHA256 (a fresh 16-byte salt and 12-byte IV on every write). `APP_SECRET` comes from the environment (at least 16 characters) or, if unset, is generated once (48 random bytes) into `/data/secret` with mode 0600. Environment variables override stored values (`lib/server/config.ts`), so the same image can be configured by the wizard, by the environment, or both. A config that can't be decrypted (a different `APP_SECRET`) is explained by the setup page, not crashed on.
+
+**The setup wizard** (`components/setup`, `app/api/setup/*`, `lib/server/setup.ts`) asks for the Supabase URL and keys (and optionally the Postgres connection string), probes them, applies the migrations, creates the hidden owner and sets the PIN.
+
+**Boot** (`instrumentation.ts` → `lib/server/boot.ts`), once per process, never throwing:
+
+1. Applies `RESET_PIN`.
+2. Migrates the schema **beside** the server starting, not before it, so a slow database can't hold up the health check. It uses the Postgres connection string if configured, otherwise the instance's pg-meta endpoint with the service role key, and retries at 5 s, 15 s, 30 s, 1 min and 5 min.
+3. Starts the scheduler loop, which itself waits until the app is configured.
+
+## The focus timer and the scheduler
+
+**The state machine** is `packages/shared/src/timer.ts`, mirrored line for line by `sp__timer_apply` in SQL. Status `idle | running | paused | awaiting` (a phase ended and auto-start is off); phase `focus | short_break | long_break`; actions `start | pause | resume | skip | end | advance`. After `rounds_before_long` focus rounds comes a long break, and the cycle restarts at round 1.
+
+- **The timer never ticks.** Remaining time is derived from `phase_ends_at` (running) or `paused_remaining_ms` (paused). `phase_total_ms` fixes a phase's length when it starts, so changing the settings mid-phase doesn't move it.
+- **Versioned writes.** `sp_timer_action(action, expected_version)` is the only writer of `sp_focus_state` and `sp_focus_sessions` (both select-only for the owner). It locks the owner's row (`for update`), checks the version, applies the transition and increments the version. A stale write returns `version_conflict`, so several devices advancing at once is harmless: exactly one wins.
+- **Clients act first.** The client applies the action to its cache, emits its cosmic event, sends the operation, and reconciles with the server's answer.
+- **Advancing.** The server scheduler is the authoritative advancer; clients also send a fallback `advance` when a phase they display runs out. An advancer at most 10 s late (`ADVANCE_GRACE_MS`) starts the next phase exactly at the boundary, so a slow tick doesn't shorten or stretch the next phase.
+- **Blocking rule.** Blocking is active iff `phase = 'focus'` and the status is `running` or `paused`. **Blocks stay on while a focus phase is paused**; breaks, `awaiting` and `idle` unblock. There is no bypass.
+
+**The scheduler** (`lib/server/scheduler.ts`) is one `setInterval` every 2 s in the server process, guarded against overlapping a slow tick. Each tick calls `sp_scheduler_tick()`, which advances every due timer and returns each completed phase exactly once; for each, the server sends one web push ("Focus done, take a short break"). Once a day it calls `sp_purge_deleted()` to purge soft-deleted rows older than 30 days. Errors are logged once, not every 2 s.
+
+## The REST API
+
+`apps/web/app/api/v1` is a thin REST facade over the same tables and RPCs, for integrations and the extension. It forwards the caller's bearer token, so RLS applies exactly as in the browser.
+
+- `lib/server/resource.ts`: delta sync (`updated_since` plus `deleted_ids` from tombstones), idempotent create (client ids), update, delete and reorder for each resource.
+- `lib/server/http.ts`: the error envelope `{ error: { code, message } }`, CORS, rate limits. Postgres errors map to 400/403/404/409.
+- `GET /api/v1/openapi.json` is built by `packages/shared/src/openapi.ts` from the zod schemas; a unit test fails on a route missing from it.
+- `GET /api/v1/instance` lets the extension discover an instance; `/api/health` answers 200 whenever the server can answer, even before setup, with `configured` and whether the scheduler runs.
+
+## The installed app: service worker, push, iPhone
+
+**The service worker** (`apps/web/sw/sw.ts`, Serwist, built by `scripts/build-sw.mjs` after `next build`):
+
+- Precaches the app shell (every hashed JS and CSS file, fonts, icons).
+- Serves pages stale-while-revalidate, so a cached open is instant and the app starts offline; any route falls back to the cached shell. Pages are static shells, and list detail is a query parameter (`/tasks?list=…`), so every page is precacheable.
+- **Never caches API or Supabase responses.** Data lives in the persisted query cache and the outbox; signing out deletes both.
+- On activating a new version it drops the cached page shells, because they point at script files the new precache just removed.
+- Shows push notifications and focuses or opens the app when one is tapped.
+
+**Web push**: the device subscribes (`sp_push_subscriptions`), and the server sends with VAPID from the scheduler. On iPhone, push works only from the Home Screen app, permission is asked only from a button tap, and every push must show a notification.
+
+**iPhone rules**: safe areas only through `env(safe-area-inset-*)` (`--sat/--sar/--sab/--sal`), `dvh`/`svh` instead of `100vh`, inputs at least 16 px (or Safari zooms), the install hint only in iOS Safari outside the installed app, haptics through the native switch trick on iOS and `navigator.vibrate` elsewhere (`lib/client/haptics.ts`).
+
+## Stellar Focus, the extension
+
+`apps/extension` (WXT, Manifest V3). Entrypoints: `background.ts`, `popup/`, `blocked/` (the block page); logic in `lib/`: `background.ts` (the sync loop), `client.ts` (supabase-js with a `storage.local` adapter), `rules.ts` (the rule builder), `blocking.ts` (the block decision and badge), `storage.ts`, `api.ts` (instance discovery and PIN sign-in).
+
+- **Connect**: instance URL → `GET /api/v1/instance` → PIN → `POST /api/v1/auth/pin` with `kind: "extension"`, which returns tokens.
+- **No state in memory**, because a Manifest V3 background can be stopped at any moment: connection, session and the last snapshot are in `storage.local`. It re-syncs on install, browser start, a 30-second alarm, `online`, popup or block-page open and every Realtime event, reading everything in one call (`sp_focus_get`).
+- **Blocking** uses dynamic `declarativeNetRequest` redirect rules, one per blocked domain. `domainRegex()` matches a top-level navigation to the domain or any subdomain, over http or https, including the fully qualified form with a trailing dot (`youtube.com.`), and `regexSubstitution` carries the original URL to the block page, which can offer it once the phase ends. Chrome allows 1,000 regex rules, so past 900 domains, or for a domain whose regex the browser refuses, a plain `urlFilter` rule is used instead. An update replaces all rules at once (all-or-nothing), so one refused rule falls back rather than leaving nothing blocked. Tabs already open on a blocked site are redirected.
+- **Offline**: a running focus phase blocks until its cached end time, and an alarm lifts the block exactly then; a paused one blocks until a state change arrives. A session that is really gone (not merely offline) clears the cached state.
+- **Firefox**: add-on id `stellar-focus@stellar.local`, minimum version 140, `data_collection_permissions: authenticationInfo`. Host permissions are optional there, so the popup asks for them on connect. `wxt zip` also builds the sources archive Mozilla's reviewers need.
+- The web build copies both zips into `apps/web/public/extension/`, so every instance serves its own extension.
+
+## The universe
+
+A spiral galaxy drawn behind the interface, with momentary events for what the owner does. It shows nothing about the owner's data and stores nothing. **Priority, always: interaction latency, then frame rate and battery, then richness.**
+
+### Engine and threads
+
+- **One custom WebGL2 renderer, no three.js.** `renderer/engine.ts` owns the GL context and the frame loop and is driven only by messages (`protocol.ts`). `host.ts` on the main thread creates the one canvas and forwards size, page, quality, focus, events with their screen origins, pointer input, visibility and reduced motion.
+- **Worker first.** The engine runs in a worker on the canvas's `OffscreenCanvas` wherever a worker can draw WebGL2 (Chrome 80, Firefox 114, Safari 17); otherwise the same engine runs on the main thread behind the same messages. The host asks the worker to _try_ before transferring the canvas, because a transfer can't be undone, and it never reads the user agent.
+- **Built outside Next.** The worker is bundled by esbuild (`apps/web/scripts/build-universe-worker.mjs`) into `public/universe-worker.js`. Turbopack passes a worker its chunk list in the URL fragment, and WebKit gives a worker its URL without one, so a Next-bundled worker would silently never start in Safari.
+- **Lazy.** A server-rendered CSS starfield (`components/sky`) is the first paint. `UniverseHost` (mounted once in the root layout) imports `@stellar/universe/react` from an idle callback once signed in; the canvas fades in over the starfield (400 ms) after its first galaxy frame. Without WebGL2 the starfield stays. `bus.ts` and `state.ts` are the only universe modules in initial JavaScript, and they import nothing.
+- **Zero per-frame allocations.** The frame loop and every effect program write only into arrays that exist before the first frame.
+
+### The galaxy and the picture
+
+- **Generated once** from a fixed seed into typed arrays (`renderer/galaxy.ts`): an exponential disk, two major and two minor log-spiral arms (pitch 13°), a bar and bulge, young blue stars and pink star-forming knots on the arms, dust on each arm's trailing edge, an unresolved-starlight haze and a far sky. Every point stores its orbit and the **vertex shader moves it**, so the CPU never touches a star after upload. Arms, knots and dust turn rigidly at one pattern speed (the spiral never winds up); only the bulge and field stars turn differentially.
+- **Picture** (`renderer/shaders.ts`): a half-float scene target (8-bit fallback), additive light with multiplicative dust, bloom (half → quarter downsample, separable blur), an analytic core glow, ACES tone mapping, vignette and dither.
+- **Anti-flicker rules**: a point smaller than a minimum size is drawn at that size with its light scaled down by area; no twinkle; the first bloom downsample averages 4×4 pixels; point sizes are clamped to the device's maximum.
+- **Modes** (`modes.ts`): _Home_ is explorable (drag to orbit with inertia, pinch or scroll to zoom, double tap to reset, a slow orbit after 4 s idle); _Focus_ has a closer, lower framing with the core below the timer; every other page shows the galaxy wide and dimmer behind content, still turning. Between pages the camera eases. A hidden tab draws nothing.
+- **Reduced motion**: the sky is still on every page. The galaxy is drawn once and no frame is requested while idle; an event wakes it for a soft glow of at most 400 ms (the cached galaxy plus the glow; the stars aren't redrawn).
+
+### Quality
+
+`renderer/quality.ts`: a tier sets star count, pixel budget and bloom only — High 190k stars / 2.4 MP / bloom, Balanced 110k / 1.4 MP / bloom, Low 60k / 0.9 MP / none. _Auto_ reads the GPU string, memory, cores, data saver and battery, then judges the first 120 live frames. A step down is remembered for a week and **never applied mid-view**, only at the next navigation under a cross-fade. Software rendering, data saver, and a device that manages under about 12 frames a second get Low and a still sky.
+
+### Events
+
+The app calls `emitCosmic()` (`bus.ts`); events emitted before the host loads are replayed. Each type is one spec (duration, origin, target, particle program) in `renderer/effects.ts`, and all particles come from one pool of 6,000. The target is a real star on a major arm picked by **hashing the item's id**, so the same item always lands in the same place.
+
+| Event                  | Trigger                             | Effect                                                  |
+| ---------------------- | ----------------------------------- | ------------------------------------------------------- |
+| `task_created`         | quick add, create, Undo of a delete | motes condense on an arm star, a pop and a small ring   |
+| `task_completed`       | checkbox, swipe, Today card         | a shooting star from the control, then an ignition      |
+| `task_uncompleted`     | uncheck, Undo                       | a flare, then a streak back towards the control         |
+| `task_deleted`         | delete                              | the star flickers and collapses into red embers         |
+| `overdue_postponed`    | "Move all to today"                 | a comet across the disk, its tail longer with the count |
+| `goal_progress`        | stepper, increment                  | a pulse along the star's arm, as strong as the step     |
+| `goal_completed`       | a goal reaches 100% or is checked   | a larger ignition with two staggered rings              |
+| `routine_checked`      | a routine's day is done             | a small shooting star                                   |
+| `routine_day_complete` | the day's routines reach 100%       | a meteor shower                                         |
+| `focus_started`        | a focus phase begins (any device)   | the camera pushes in, the core brightens, a ring wave   |
+| `focus_break`          | a break begins (any device)         | the core relaxes, a faint ring settles inwards          |
+| `focus_completed`      | a focus phase runs out (any device) | a core flare, a particle shell and a big ring           |
+
+- **Coalescing**: the same type again starts 120 ms after the one before; at most six of a type at once; a burst of more than six task completions becomes one meteor shower; nothing waits longer than 1.5 s.
+- **Where they come from**: the data layer emits when the owner's own optimistic mutation is applied, never on its Realtime echo, and Undo emits the inverse; changes from other devices emit nothing. The focus events are the exception: `watchFocusEvents` derives them from every change of the shared timer, so they play once on every open device.
+- **Test hook**: `window.__stellarUniverse` has `events()`, `emit()` and `probe()` (the engine's state, frame count and how many pixels around the centre are lit, read inside the engine because a transferred canvas can't be read from the page).
+
+## Demo mode
+
+`/demo` runs the real interface on invented data held in memory (`lib/client/demo.ts`, `demo-data.ts`). One cookie (`sp-demo`) lets a visitor reach the page shells, which contain no data. In demo mode `api()`, `getSession()` and `getSupabase()` refuse before touching the network, the outbox neither stores nor sends, and the persisted cache is never opened. Every API still requires the owner's session. No demo user or rows exist, so it can't leak or damage the owner's data.
+
+## Design system
+
+- **Tokens** live in `packages/ui-tokens/tokens.json`; `pnpm tokens` generates `css/tokens.css` (`--sp-*` variables) and `css/theme.css` (Tailwind v4 `@theme`), both committed and checked by a test. The universe reads its `universe.*` colours through `renderer/palette.ts`.
+- **Palette "Nebula Gold", dark only**: void `#070615`, glass surfaces over the sky, Starlight Gold `#F6C76E` as the single accent, violet and azure for secondary data, `warning` for overdue (always with a word).
+- **Apple-clean controls**: the system font stack with Inter as fallback, Apple's type ramp, inset-grouped lists, hairline separators; depth from glass and light, not shadows. **One glow per view.** No emoji as icons: UI icons are one line set; emoji only as identities the owner picked.
+- **Touch**: targets at least 44×44 (invisible hit areas on coarse pointers), pressed state on pointerdown, chrome not selectable.
+- **Motion**: quick and springy (durations and springs are tokens); navigation immediate; tab switches never animate; ambient loops belong to the universe only.
+
+## Performance budgets
+
+`pnpm budgets` (`scripts/check-budgets.mjs`, after a build) holds initial JavaScript to ≤ 200 KB gzip on `/`, `/lock` and `/setup`, ≤ 230 KB on the other pages, with none of the universe in it; the universe itself (layer, engine chunk and worker) to ≤ 45 KB gzip; and three.js not installed. `tests/e2e/universe.spec.ts` holds the runtime budgets: a still sky draws no frames while idle, and an event burst while a list scrolls causes no main-thread task over 50 ms (120 ms in CI's WebKit, which paints the scroll in software on the main thread).
+
+Keeping them means: zod stays out of the browser, `@supabase/supabase-js` and Motion's engine load lazily, and sheets, popovers and the command bar fetch their code on idle or first open (`lib/client/preloadable.tsx`). Emoji data is self-hosted, fonts come through `next/font`, and the GPU tier is classified locally: no third-party requests at runtime.
+
+## Infrastructure and deployment
+
+**Image** (`Dockerfile`, three stages on `node:24-bookworm-slim`): install with the lockfile; build the extension zips and then the web app (`next build` standalone, the service worker, the universe worker); a runtime stage with only Next's standalone output, static assets and `public/` (including both extension zips). It runs as the `node` user, exposes 3000, declares `VOLUME /data`, and has a `HEALTHCHECK` on `/api/health`.
+
+**Running it.** Any host that runs the image with a volume at `/data` and HTTPS in front of port 3000 works. Serverless platforms don't, because of the on-disk config and the scheduler loop. Without `/data` mounted, every redeploy returns to the setup wizard. No environment variables are required; `APP_SECRET`, `PUBLIC_APP_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `DATABASE_URL` override the wizard.
+
+**Connecting to Supabase.** The Supabase URL must be the public HTTPS one, because browsers and the extension call it directly. The Postgres connection string is used only by the server (migrations, per-device revoke), so it must be reachable **from the container**: for a Supabase on the same host, usually its pooler or database service on a shared Docker network, not `localhost`.
+
+**Updating** is redeploying; migrations apply themselves on start. `docker-compose.yml` runs the image locally.
+
+## Testing and CI
+
+All tests are in `tests/`, found by glob ([tests/README.md](tests/README.md)).
+
+| Layer                | Where                               | What it proves                                                                                                                                                             |
+| -------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit                 | `tests/unit/**/*.test.ts` (Vitest)  | Shared logic, the outbox, the universe's effects, the extension's rule builder and decisions, tokens in sync, every API route documented                                   |
+| Database             | `tests/db/**/*.test.ts` (Vitest)    | SQL behaviour against the local stack: RLS, triggers, RPCs, migrations re-runnable, and **parity** with the TypeScript on shared fixtures                                  |
+| End to end           | `tests/e2e/*.spec.ts` (Playwright)  | Every spec in every project (desktop Chrome, two Chromium phones, three WebKit iPhones incl. landscape, Firefox desktop), against the standalone build and the local stack |
+| Extension in Firefox | `tests/extension-firefox/smoke.mjs` | The real extension in real Firefox (Selenium + geckodriver, because Playwright can't load extensions into Firefox)                                                         |
+| Image                | `tests/image.test.sh`               | The image starts unconfigured, answers health, sends pages to setup, serves both extensions, runs as `node` with `/data` a volume                                          |
+
+End-to-end tests run **with animations on**, because reduced motion once hid a navigation that froze the page, and every test ends with the screen-wide invariants in `tests/e2e/support/invariants.ts`. WebKit with iPhone descriptors is the primary mobile target; on Linux it renders at 1× because WebKit paints in software there. Firefox runs under a virtual display (`xvfb-run`), because headless Firefox on Linux has no WebGL.
+
+**CI** is the shared pipeline ([prabhask5/standards](https://github.com/prabhask5/standards)) with the stages in `tests/ci.toml`: `static`, `unit`, `db`, `build` (build, budgets, an archive of the build), `e2e` (one job per Playwright project, read from `tests/playwright.config.ts`, so adding a project adds a job), `extension-firefox`, and `image`. The e2e and Firefox stages download the build archive instead of rebuilding. Playwright retries a failed test once and reports it as flaky, which the pipeline shows in the run summary and the notification; a test that fails both attempts fails the job. The `ci / required` check gates merges into `main`, which takes squash-merged pull requests only.
+
+## Decisions
+
+- **Logic in Postgres, mirrored in TypeScript.** One source of truth for every client (web, extension, API); the mirror exists only for optimistic UI and is kept honest by parity tests.
+- **Direct browser → Supabase** rather than proxying through Next: the fastest path, and RLS is the guard. The cost is that the Supabase URL must be public.
+- **Refresh token in httpOnly cookies, access token in memory**, so page scripts never hold the long-lived credential. The cost: an access token already handed out stays valid until it expires (up to an hour) after a sign-out everywhere.
+- **Global PIN lockout, not per IP**: there is one owner, so guesses are counted together.
+- **Idempotent migrations embedded in the bundle**, so the runner, the pg-meta route and the paste-into-the-SQL-editor fallback share one source and the server reads no files.
+- **Hard delete with tombstones** where history must really go (routines) or Undo re-inserts the same id (events); soft delete elsewhere so offline clients can sync deletions.
+- **Goal increments as deltas with operation ids**, so offline increments add up and replays apply once.
+- **The universe is a backdrop, not a record.** It used to grow with the owner's history; that made the sky a second, slower copy of the data and tied its cost to how much the owner had done. Now it is the same galaxy for everyone and only reacts.
+- **One WebGL2 renderer in a worker, written for this scene**, instead of three.js on the main thread: about 30 KB instead of several hundred, no main-thread frame work, and events are particles in the same 3D scene.
+- **Live behind content too**: a sky that stops when you open a list reads as broken. Drawing in a worker costs the main thread nothing; the price is GPU time and battery, which reduced motion and the Low tier cut.
+- **End to end against the standalone build with animations on**: it is the artefact the image runs.
+- **Demo mode is client-only**: no demo user or rows exist.
+
+## Limits and future work
+
+- Dynamic Type is not honoured: the type ramp is fixed pixels.
+- Timer actions made offline replay against the server's clock when the connection returns; the device's timestamps aren't carried over.
+- An access token in memory stays valid until it expires (up to an hour) after "Sign out everywhere" or a device revoke. Per-device revoke needs the Postgres connection string.
+- Blocking is per browser profile and by domain (no paths); private windows only if the extension is allowed there. It is a commitment device, not parental control.
+- A hosted Supabase project with neither a connection string nor pg-meta needs its migrations pasted by hand.
+- Realtime's per-instance change limit delays other devices after a large burst.
+- Real-finger behaviour on iPhone and the universe's frame time on a real phone (budget: 8 ms a frame in the worker on an iPhone 13-class device at Balanced) are checked by hand; CI draws WebGL in software. Without WebGL2 the starfield stays; in Safari 16 and older the engine runs on the main thread.
+
+## Glossary
+
+- **Owner**: the one user. **Hidden owner**: the Supabase user the PIN signs in as.
+- **Outbox**: the ordered queue of pending writes in IndexedDB.
+- **Echo**: the Realtime notification of one's own write.
+- **Phase**: a focus period or a break; **round**: one focus phase and its break.
+- **Advance**: moving a timer from a finished phase to the next.
+- **Block list**: a named set of domains blocked during focus phases.
+- **Tier**: a quality level of the universe (Low, Balanced, High; Auto picks).
+- **Cosmic event**: a momentary effect in the galaxy for an action.
+- **Tombstone**: the id of a hard-deleted row, kept for delta sync.

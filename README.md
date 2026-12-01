@@ -131,7 +131,7 @@ pnpm test:e2e        # Playwright: desktop, iPhone (Chromium and WebKit), Firefo
 pnpm test:firefox    # the extension in a real Firefox
 ```
 
-How the tests are organised and how to add one: [tests/README.md](tests/README.md). Architecture, data model and conventions: [CLAUDE.md](CLAUDE.md).
+Setup, every command and how CI runs: [docs/development.md](docs/development.md). How every part works: [ARCHITECTURE.md](ARCHITECTURE.md). How the tests are organised: [tests/README.md](tests/README.md).
 
 ## Project structure
 
@@ -143,11 +143,12 @@ packages/db          SQL migrations, migration runner, table types
 packages/ui-tokens   Design tokens → CSS variables and Tailwind theme
 packages/universe    The galaxy (a WebGL2 renderer in a worker) and its cosmic events
 dev/                 Local Supabase stacks for development and tests
-tests/               Every test: unit, db, e2e, Firefox extension
+tests/               Every test: unit, db, e2e, Firefox extension, the image
+docs/                Development guide
 ```
 
 More on each package in [packages/README.md](packages/README.md), and on the local stacks in [dev/README.md](dev/README.md).
 
 ## License
 
-[MIT](LICENSE) © 2026 Walter Mac
+[MIT](LICENSE) © 2026 Prabhas Kurapati
