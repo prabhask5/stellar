@@ -25,11 +25,11 @@ run = "pnpm test"
 covers = ["tests/unit/**/*.test.ts"]
 
 # The local Supabase stack listens on 54321 and 54322, inside Linux's range for outgoing
-# connections; the stages that start it reserve them first, or now and then one is taken.
+# connections; scripts/stack-ports.sh reserves them and waits until no connection holds one.
 [[stage]]
 name = "db"
 before = [
-  "sudo sysctl -w net.ipv4.ip_local_reserved_ports=54321,54322",
+  "scripts/stack-ports.sh",
   "pnpm install --frozen-lockfile",
   "pnpm stack:up",
 ]
@@ -59,7 +59,7 @@ matrix-from = { file = "tests/playwright.config.ts", after = "projects:", key = 
 retry = 0
 timeout = 60
 before = [
-  "sudo sysctl -w net.ipv4.ip_local_reserved_ports=54321,54322",
+  "scripts/stack-ports.sh",
   "pnpm install --frozen-lockfile",
   "tar -xzf build.tgz",
   "pnpm exec playwright install --with-deps $(node scripts/playwright-browser.mjs {matrix.project})",
@@ -77,7 +77,7 @@ name = "extension-firefox"
 needs = ["build"]
 download = ["build"]
 before = [
-  "sudo sysctl -w net.ipv4.ip_local_reserved_ports=54321,54322",
+  "scripts/stack-ports.sh",
   "pnpm install --frozen-lockfile",
   "tar -xzf build.tgz",
   "pnpm stack:up",
