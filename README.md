@@ -151,4 +151,4 @@ More on each package in [packages/README.md](packages/README.md), and on the loc
 
 ## License
 
-[MIT](LICENSE) © 2026 Prabhas Kurapati
+[MIT](LICENSE) © 2026 Claude Code
