@@ -295,7 +295,7 @@ The app calls `emitCosmic()` (`bus.ts`); events emitted before the host loads ar
 
 ## Performance budgets
 
-`pnpm budgets` (`scripts/check-budgets.mjs`, after a build) holds initial JavaScript to ≤ 200 KB gzip on `/`, `/lock` and `/setup`, ≤ 230 KB on the other pages, with none of the universe in it; the universe itself (layer, engine chunk and worker) to ≤ 45 KB gzip; and three.js not installed. `tests/e2e/universe.spec.ts` holds the runtime budgets: a still sky draws no frames while idle, and an event burst while a list scrolls causes no main-thread task over 50 ms.
+`pnpm budgets` (`scripts/check-budgets.mjs`, after a build) holds initial JavaScript to ≤ 200 KB gzip on `/`, `/lock` and `/setup`, ≤ 230 KB on the other pages, with none of the universe in it; the universe itself (layer, engine chunk and worker) to ≤ 45 KB gzip; and three.js not installed. `tests/e2e/universe.spec.ts` holds the runtime budgets: a still sky draws no frames while idle, and an event burst while a list scrolls causes no main-thread task over 50 ms (120 ms in CI's WebKit, which paints the scroll in software on the main thread).
 
 Keeping them means: zod stays out of the browser, `@supabase/supabase-js` and Motion's engine load lazily, and sheets, popovers and the command bar fetch their code on idle or first open (`lib/client/preloadable.tsx`). Emoji data is self-hosted, fonts come through `next/font`, and the GPU tier is classified locally: no third-party requests at runtime.
 
