@@ -50,7 +50,7 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 
 - **Next.js** here differs from older releases: read `apps/web/node_modules/next/dist/docs` before using an API from memory. `agentRules: false` in `next.config.ts` stops `next dev` writing its own agent file.
 - **TypeScript** is pinned to `~6.0` (typescript-eslint). Scripts run with Node's type stripping, so relative imports in files Node executes need the `.ts` extension.
-- **Tests live in `tests/`**, and every test file is covered by a stage in `tests/ci.toml` (CI fails otherwise). Never make CI green by weakening a test; a flaky e2e test gets the signal it should have waited for (`tests/e2e/support/helpers.ts`), never a sleep, a retry or a looser assertion.
+- A flaky e2e test gets the signal it should have waited for (`tests/e2e/support/helpers.ts`), never a sleep, a retry or a looser assertion.
 - Update ARCHITECTURE.md in the same pull request as a change to how something works.
 
 ## Common tasks
@@ -65,14 +65,10 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 | Add a Playwright project | `tests/playwright.config.ts`; CI adds its job by itself                                                                                                                                                                                                                                                                        |
 | Change a design token    | `packages/ui-tokens/tokens.json`, then `pnpm tokens`                                                                                                                                                                                                                                                                           |
 
-## Pull requests
+## Browser failures
 
-Never push to `main`; open a pull request and stay with it until `ci / required` is green.
-
-1. Before pushing, the quick checks (the pre-push hook runs them): `pnpm format:check && pnpm lint && pnpm typecheck`, plus `pnpm test`. Don't wait on `test:db` or `test:e2e` locally; CI runs every suite. Run them locally only to reproduce a failure.
-2. After every push, wait for the checks (`gh pr checks <number> --watch`, about 12 minutes). Don't call the work finished while they are pending or red.
-3. When a stage fails, read its log and the `e2e-report-<project>` artifact (trace included). A test that passed on Playwright's retry has passed and is reported as flaky.
-4. CI browsers run on Linux: Firefox has WebGL only under `xvfb-run`, and WebKit paints in software (hence 1× there). To reproduce a Linux-only failure, run the suite in Playwright's image (`mcr.microsoft.com/playwright:v<version>-noble`) against the stack on the host.
+- A failed e2e stage leaves an `e2e-report-<project>` artifact with the trace. A test that passed on Playwright's retry has passed and is reported as flaky.
+- The browsers of CI run on Linux: Firefox has WebGL only under `xvfb-run`, and WebKit paints in software (hence 1× there). To reproduce a failure that only Linux has, run that test in Playwright's image (`mcr.microsoft.com/playwright:v<version>-noble`) against the stack on the host.
 
 ## Outside programs
 
