@@ -52,18 +52,17 @@ Mount a volume at `/data` (the compose file does). It holds the encrypted config
 
 ### Deploying on a server
 
-Stellar Planner is one long-running container. Any host that can run a Docker image with a persistent volume works: a VPS, a home server, or a platform that builds from a `Dockerfile` (Fly.io, Railway, Render, Coolify, Dokploy, CapRover and the like). It needs three things:
+Stellar Planner is one long-running container: the `Dockerfile` builds it and `docker-compose.yml` runs it. Any host that can run either works: a VPS, a home server, or a self-hosted or managed platform that builds from a `Dockerfile` or a compose file. It needs three things:
 
 1. **The image**, built from this repository's `Dockerfile`. It listens on port `3000` and reports health at `/api/health`.
 2. **A persistent volume mounted at `/data`.**
 3. **HTTPS** on your domain, forwarding to port 3000.
 
-On a plain server, for example with [Caddy](https://caddyserver.com) for HTTPS:
+On a plain server, run the compose file and put a reverse proxy in front of it, for example [Caddy](https://caddyserver.com) for HTTPS:
 
 ```bash
-docker build -t stellar-planner .
-docker run -d --name stellar-planner --restart unless-stopped \
-  -p 127.0.0.1:3000:3000 -v stellar-data:/data stellar-planner
+git clone https://github.com/prabhask5/stellar.git && cd stellar
+PORT=127.0.0.1:3000 docker compose up -d --build
 ```
 
 ```
@@ -73,7 +72,7 @@ planner.example.com {
 }
 ```
 
-On a platform, point it at the repository, choose the Dockerfile build, add a volume at `/data`, set the internal port to `3000` and attach your domain.
+On a platform, point it at the repository and choose either the Dockerfile build (add a volume at `/data` and set the internal port to `3000`) or `docker-compose.yml` (which declares the volume already), then attach your domain. Updating is the platform's redeploy, or `git pull && docker compose up -d --build` on a plain server.
 
 **Serverless hosts such as Vercel or Netlify do not fit.** The app keeps its encrypted configuration on disk and runs a background loop that advances the focus timer and sends notifications, and neither survives in functions that start per request.
 

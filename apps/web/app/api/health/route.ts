@@ -14,7 +14,7 @@ function readState(): { configured: boolean; stage: string } {
   }
 }
 
-/** Liveness for Docker/Dokploy. Always 200 while the server can answer, even before setup. */
+/** Liveness for Docker's health check and uptime monitors. Always 200 while the server can answer, even before setup. */
 export function GET() {
   const state = readState();
   return NextResponse.json(
