@@ -24,17 +24,15 @@ name = "unit"
 run = "pnpm test"
 covers = ["tests/unit/**/*.test.ts"]
 
-# The local Supabase stack listens on 54321 and 54322, inside Linux's range for outgoing
-# connections; scripts/stack-ports.sh reserves them and waits until no connection holds one.
+# The local Supabase stack is `services`: the pipeline frees its ports (54321 and 54322 lie in
+# Linux's range for outgoing connections), starts it after `before` and prints its logs on failure.
 [[stage]]
 name = "db"
 before = [
-  "scripts/stack-ports.sh",
   "pnpm install --frozen-lockfile",
-  "pnpm stack:up",
 ]
 run = "pnpm test:db"
-on-failure = ["docker compose -f dev/supabase/docker-compose.yml logs --no-color --tail 200"]
+services = "dev/supabase/docker-compose.yml"
 covers = ["tests/db/**/*.test.ts"]
 
 [[stage]]
@@ -59,15 +57,13 @@ matrix-from = { file = "tests/playwright.config.ts", after = "projects:", key = 
 retry = 0
 timeout = 60
 before = [
-  "scripts/stack-ports.sh",
   "pnpm install --frozen-lockfile",
   "tar -xzf build.tgz",
   "pnpm exec playwright install --with-deps $(node scripts/playwright-browser.mjs {matrix.project})",
-  "pnpm stack:up",
 ]
 # A virtual display: Firefox on Linux has WebGL only when it isn't headless.
 run = "xvfb-run -a pnpm test:e2e --project={matrix.project}"
-on-failure = ["docker compose -f dev/supabase/docker-compose.yml logs --no-color --tail 200"]
+services = "dev/supabase/docker-compose.yml"
 # Also when it passed: a test that needed its retry leaves its trace here.
 upload = { name = "e2e-report-{matrix.project}", path = ["tests/playwright-report", "tests/test-results"], when = "always" }
 covers = ["tests/e2e/*.spec.ts"]
@@ -77,15 +73,13 @@ name = "extension-firefox"
 needs = ["build"]
 download = ["build"]
 before = [
-  "scripts/stack-ports.sh",
   "pnpm install --frozen-lockfile",
   "tar -xzf build.tgz",
-  "pnpm stack:up",
   # Firefox and geckodriver come with the runner image; the test starts the app itself.
   "firefox --version && geckodriver --version | head -1",
 ]
 run = "pnpm test:firefox"
-on-failure = ["docker compose -f dev/supabase/docker-compose.yml logs --no-color --tail 200"]
+services = "dev/supabase/docker-compose.yml"
 covers = ["tests/extension-firefox/smoke.mjs"]
 
 [[stage]]
