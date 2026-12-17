@@ -307,7 +307,7 @@ Keeping them means: zod stays out of the browser, `@supabase/supabase-js` and Mo
 
 **Connecting to Supabase.** The Supabase URL must be the public HTTPS one, because browsers and the extension call it directly. The Postgres connection string is used only by the server (migrations, per-device revoke), so it must be reachable **from the container**: for a Supabase on the same host, usually its pooler or database service on a shared Docker network, not `localhost`.
 
-**Updating** is redeploying; migrations apply themselves on start. `docker-compose.yml` is the deployment, locally and on a server.
+**Updating** is redeploying; migrations apply themselves on start. `docker-compose.yml` runs the image, locally or on any host that takes a compose file; hosts that build from the `Dockerfile` need only the volume and the port.
 
 ## Testing and CI
 
