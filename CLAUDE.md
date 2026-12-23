@@ -6,16 +6,16 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 
 ## Layout
 
-| Path                 | What                                                                               |
-| -------------------- | ---------------------------------------------------------------------------------- |
-| `apps/web`           | Next.js app: UI, service worker, setup wizard, `/api/v1`, scheduler                |
-| `apps/extension`     | Stellar Focus (WXT, Manifest V3)                                                   |
-| `packages/shared`    | Pure logic for both apps: dates, recurrence, timer, progress, zod schemas, OpenAPI |
-| `packages/db`        | Migrations, the embedded bundle and runner, generated table types                  |
-| `packages/ui-tokens` | `tokens.json` → CSS variables and the Tailwind theme                               |
-| `packages/universe`  | The galaxy: WebGL2 renderer in a worker, cosmic events, the event bus              |
-| `dev/`               | Local Supabase stacks ([dev/README.md](dev/README.md))                             |
-| `tests/`             | Every test ([tests/README.md](tests/README.md)); `ci.toml` holds the CI stages     |
+| Path                 | What                                                                                 |
+| -------------------- | ------------------------------------------------------------------------------------ |
+| `apps/web`           | Next.js app: UI, service worker, setup wizard, `/api/v1`, scheduler                  |
+| `apps/extension`     | Stellar Focus (WXT, Manifest V3)                                                     |
+| `packages/shared`    | Pure logic for both apps: dates, recurrence, timer, progress, zod schemas, OpenAPI   |
+| `packages/db`        | Migrations, the embedded bundle and runner, generated table types                    |
+| `packages/ui-tokens` | `tokens.json` → CSS variables and the Tailwind theme                                 |
+| `packages/universe`  | The galaxy: WebGL2 renderer in a worker, cosmic events, the event bus                |
+| `dev/`               | Local Supabase stacks ([dev/README.md](dev/README.md))                               |
+| `tests/`             | Every test ([tests/README.md](tests/README.md)); `ci.toml` says what its suites need |
 
 ## Rules
 
@@ -62,12 +62,12 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 | Add a screen             | `apps/web/app/(app)/<route>/page.tsx` + `components/<feature>/`; navigation in `components/shell/nav.tsx`; the route in `SHELL_ROUTES` (`sw/sw.ts`) and `ROUTES` (`scripts/check-budgets.mjs`). Tests: a spec in `tests/e2e/` and a step in `screens.spec.ts`                                                                  |
 | Add a cosmic event       | The union and `COSMIC_EVENT_TYPES` in `packages/universe/src/bus.ts`; its spec and particle program in `renderer/effects.ts`; a colour in `tokens.json` → `universe.fx` if needed; `emitCosmic()` in the data module; the table in ARCHITECTURE.md. Tests: `tests/unit/universe/effects.test.ts`, `tests/e2e/universe.spec.ts` |
 | Extension feature        | `apps/extension/lib/` (keep rule building and decisions pure). Tests: `tests/unit/extension/logic.test.ts`, `tests/e2e/extension.spec.ts`, `tests/extension-firefox/smoke.mjs`                                                                                                                                                 |
-| Add a Playwright project | `tests/playwright.config.ts`; CI adds its job by itself                                                                                                                                                                                                                                                                        |
+| Add a Playwright project | `tests/playwright.config.ts`; CI runs it by itself                                                                                                                                                                                                                                                                             |
 | Change a design token    | `packages/ui-tokens/tokens.json`, then `pnpm tokens`                                                                                                                                                                                                                                                                           |
 
 ## Browser failures
 
-- A failed e2e stage leaves an `e2e-report-<project>` artifact with the trace. A test that passed on Playwright's retry has passed and is reported as flaky.
+- A browser test that failed leaves its trace in the run's artifacts (`standards-job-e2e-…`). One that passed when it ran again by itself has passed, and is reported as flaky.
 - The browsers of CI run on Linux: Firefox has WebGL only under `xvfb-run`, and WebKit paints in software (hence 1× there). To reproduce a failure that only Linux has, run that test in Playwright's image (`mcr.microsoft.com/playwright:v<version>-noble`) against the stack on the host.
 
 ## Outside programs

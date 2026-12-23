@@ -1,0 +1,38 @@
+# What a fresh instance must answer, started with nothing configured. Checked by standards
+# (`standards run image`, needs Docker).
+health = "/api/health"
+
+[config]
+volumes = ["/data"]
+healthcheck = "/api/health"
+
+[[check]]
+name = "health says the scheduler runs and nothing is set up, and is never cached"
+path = "/api/health"
+json = { status = "ok", configured = false, scheduler = true }
+headers = { Cache-Control = "no-store" }
+
+[[check]]
+name = "pages go to setup"
+path = "/tasks"
+status = 307
+header-matches = { Location = "(^|[^/])/setup$" }
+
+[[check]]
+name = "the setup page"
+path = "/setup"
+
+[[check]]
+name = "the Chrome extension"
+path = "/extension/stellar-focus-chrome.zip"
+binary = true
+
+[[check]]
+name = "the Firefox extension"
+path = "/extension/stellar-focus-firefox.zip"
+binary = true
+
+[[check]]
+name = "it runs as node"
+exec = "whoami"
+body = "node"
