@@ -8,7 +8,7 @@ useDefault = true
 description = "values made up for the local stack and the tests"
 paths = [
   # the keys of the local Supabase stack, signed with a secret that is in the same files
-  '''^dev/supabase/(dev\.env|nginx\.conf)$''',
+  '''^dev/supabase/(dev\.env|nginx\.conf|docker-compose\.yml)$''',
   # a made-up value in the tests of the encryption
   '''^(apps/web/lib/server|tests/unit/web/server)/crypto\.test\.ts$''',
 ]
