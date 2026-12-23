@@ -1,0 +1,14 @@
+# What the secret scan of the whole history (every night) must not take for a secret.
+title = "stellar"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "values made up for the local stack and the tests"
+paths = [
+  # the keys of the local Supabase stack, signed with a secret that is in the same files
+  '''^dev/supabase/(dev\.env|nginx\.conf)$''',
+  # a made-up value in the tests of the encryption
+  '''^(apps/web/lib/server|tests/unit/web/server)/crypto\.test\.ts$''',
+]
