@@ -160,11 +160,13 @@ test.describe("ux flows", () => {
     }
     const fastest = (key: "shown" | "rest") => Math.min(...samples.map((s) => s[key]));
     const all = JSON.stringify(samples);
-    if (browserName === "firefox" && process.platform === "linux") {
-      // Firefox on Linux paints in software, and two frames of the dimmed backdrop take
-      // about half a second each (measured), so the time to rest says nothing about the
-      // app there. The delay being guarded against kept the sheet out of the page for
-      // 300 ms or more; here it is in the page by the next frame.
+    if ((browserName === "firefox" || browserName === "webkit") && process.platform === "linux") {
+      // Firefox and WebKit on Linux paint in software: Firefox's two frames of the dimmed
+      // backdrop take about half a second each (measured), and WebKit's fastest time to rest
+      // on CI runners was 725 to 865 ms with the app unchanged (2026-12-16), as slow as the
+      // delay this guards against, so the time to rest says nothing about the app there.
+      // The delay kept the sheet out of the page for 300 ms or more; here it is in the page
+      // by the next frame (WebKit: 80 to 217 ms in the same runs).
       expect(
         fastest("shown"),
         `milliseconds from click to a sheet in the page, of ${all}`,

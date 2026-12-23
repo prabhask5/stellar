@@ -155,8 +155,21 @@ const openExt = async (page) => {
   await driver.wait(async () => (await driver.getCurrentUrl()).startsWith(base), 15_000);
 };
 const text = async (css) => (await driver.findElement(By.css(css))).getText();
-const click = async (xpath) =>
-  (await driver.wait(until.elementLocated(By.xpath(xpath)), 15_000)).click();
+// The popup renders again as its data arrives, so a button found a moment ago can be gone by the
+// time it is clicked ("The element with the reference … is stale", once in CI on "End"). Find
+// and click in one step until both succeed; any other error is the test's.
+const click = (xpath) =>
+  driver.wait(async () => {
+    try {
+      await (await driver.findElement(By.xpath(xpath))).click();
+      return true;
+    } catch (error) {
+      if (error.name === "StaleElementReferenceError" || error.name === "NoSuchElementError") {
+        return false;
+      }
+      throw error;
+    }
+  }, 15_000);
 const api = (script, ...args) => driver.executeAsyncScript(script, ...args);
 
 try {
