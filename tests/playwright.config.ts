@@ -20,8 +20,6 @@ const webkitOnLinux = process.platform === "linux" ? { deviceScaleFactor: 1 } : 
  * build and the local stack (`pnpm stack:up`). WebKit with the iPhone descriptors is the
  * closest automated proxy for iOS Safari and the primary mobile target; the Chromium phone
  * projects add real touch input. More viewports are exercised inside pwa.spec.ts.
- *
- * CI reads the project names from this file, so adding or removing one changes the CI matrix.
  */
 export default defineConfig({
   testDir: path.join(here, "e2e"),
@@ -29,19 +27,9 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
-  // One retry on CI, so a single hiccup of a shared runner does not block a merge. A test that
-  // passed on its retry has passed: the log lists it as flaky and its trace is uploaded, but
-  // only a test that failed both attempts is annotated on the pull request.
-  retries: process.env.CI ? 1 : 0,
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  reporter: process.env.CI
-    ? [
-        ["list"],
-        [path.join(here, "e2e/support/github-failures.ts")],
-        ["html", { open: "never", outputFolder: path.join(here, "playwright-report") }],
-      ]
-    : [["list"]],
+  reporter: "list",
   globalSetup: path.join(here, "e2e/support/global-setup.ts"),
   use: {
     baseURL,
@@ -105,7 +93,7 @@ export default defineConfig({
         viewport: { width: 1280, height: 800 },
         // Headless Firefox on Linux has no WebGL at all, so the universe could never be
         // drawn there. With a display it gets software WebGL: run this project under a
-        // virtual one (`xvfb-run -a pnpm test:e2e --project=firefox-desktop`), as CI does.
+        // virtual one (`xvfb-run -a pnpm test:e2e --project=firefox-desktop`), as `standards run` does.
         ...(process.platform === "linux" ? { headless: false } : {}),
       },
     },

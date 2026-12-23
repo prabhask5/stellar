@@ -33,7 +33,7 @@ Open the app and finish `/setup` with the dev-only keys in [`dev/supabase/dev.en
 | `pnpm test:e2e [--project=<name>]`             | Playwright against the standalone build (needs the stack and a build)                  |
 | `pnpm test:firefox`                            | Real-Firefox extension smoke test (needs the stack, a build and Firefox)               |
 | `pnpm test:all`                                | All four suites                                                                        |
-| `tests/image.test.sh`                          | Builds the Docker image and checks a fresh instance (needs Docker)                     |
+| `standards run image`                          | Builds the Docker image and checks a fresh instance (needs Docker)                     |
 | `pnpm tokens`                                  | Regenerate the CSS from `tokens.json`                                                  |
 | `pnpm screenshots`                             | Regenerate the README images in `.github/assets/screenshots/` from demo mode           |
 | `pnpm --filter @stellar/db bundle`             | Re-embed the migrations after adding one                                               |
@@ -46,24 +46,19 @@ For the end-to-end suites, install the browsers once: `pnpm exec playwright inst
 
 ## CI
 
-CI is the shared pipeline ([prabhask5/standards](https://github.com/prabhask5/standards)); this repository's stages are in [`tests/ci.toml`](../tests/ci.toml):
+CI is [prabhask5/standards](https://github.com/prabhask5/standards), which finds the tests by itself. [`tests/ci.toml`](../tests/ci.toml) says only what it cannot see: which suites need the local stack and a build. With its command [installed](https://github.com/prabhask5/standards#on-your-computer):
 
-| Stage               | Runs                                                                                      |
-| ------------------- | ----------------------------------------------------------------------------------------- |
-| `static`            | format, lint, typecheck, Markdown links                                                   |
-| `unit`              | `pnpm test`                                                                               |
-| `db`                | `pnpm test:db` against the stack                                                          |
-| `build`             | `pnpm build`, `pnpm budgets`, and an archive of the build for the browser stages          |
-| `e2e`               | one job per Playwright project (read from `tests/playwright.config.ts`), under `xvfb-run` |
-| `extension-firefox` | `pnpm test:firefox`                                                                       |
-| `image`             | `tests/image.test.sh`                                                                     |
-
-Every test file must be covered by a stage (the sync check fails otherwise). The pre-push hook runs the `[quick]` list (format, lint, typecheck); skip it once with `git push --no-verify`. A stage's commands are plain shell, so a failure can be reproduced by running them locally; the e2e stage also uploads `e2e-report-<project>` with the Playwright report and traces.
+| Command                                                | What it does                                                                                                                                    |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `standards suites`                                     | What is tested                                                                                                                                  |
+| `standards check`                                      | Format, lint, types and the tests your change can affect. The pre-push hook runs it before every push; skip it once with `git push --no-verify` |
+| `standards run e2e tests/e2e/tasks.spec.ts:12@desktop` | One browser test as CI runs it: the build, the stack on its own, a display for Firefox                                                          |
+| `standards wait`                                       | After a push: every failure, as soon as it is known                                                                                             |
 
 ## Making a change
 
 1. Read the section of [ARCHITECTURE.md](../ARCHITECTURE.md) for the part you change, and the matching row of CLAUDE.md's "Common tasks".
 2. Write or change the test first, then the code.
-3. Run the quick checks and `pnpm test`, push, and open a pull request. CI runs everything else.
+3. Run `standards check`, push, and open a pull request. CI runs everything else.
 4. Update ARCHITECTURE.md in the same pull request when how something works changes, and README.md for what a user sees.
 5. Merge (squash) when `ci / required` is green.

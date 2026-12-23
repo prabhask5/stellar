@@ -80,7 +80,7 @@ Internal packages export TypeScript source (`./src/*.ts`); Next (`transpilePacka
 | `packages/universe`  | The galaxy: the WebGL2 renderer, the worker, the cosmic events and their bus                         |
 | `dev/`               | Local Supabase stacks                                                                                |
 | `tests/`             | Every test                                                                                           |
-| `scripts/`           | `check-budgets.mjs`, `check-links.mjs`, `playwright-browser.mjs`                                     |
+| `scripts/`           | `check-budgets.mjs`                                                                                  |
 
 ## Data: rules in Postgres
 
@@ -319,11 +319,11 @@ All tests are in `tests/`, found by glob ([tests/README.md](tests/README.md)).
 | Database             | `tests/db/**/*.test.ts` (Vitest)    | SQL behaviour against the local stack: RLS, triggers, RPCs, migrations re-runnable, and **parity** with the TypeScript on shared fixtures                                  |
 | End to end           | `tests/e2e/*.spec.ts` (Playwright)  | Every spec in every project (desktop Chrome, two Chromium phones, three WebKit iPhones incl. landscape, Firefox desktop), against the standalone build and the local stack |
 | Extension in Firefox | `tests/extension-firefox/smoke.mjs` | The real extension in real Firefox (Selenium + geckodriver, because Playwright can't load extensions into Firefox)                                                         |
-| Image                | `tests/image.test.sh`               | The image starts unconfigured, answers health, sends pages to setup, serves both extensions, runs as `node` with `/data` a volume                                          |
+| Image                | `tests/image.toml`                  | The image starts unconfigured, answers health, sends pages to setup, serves both extensions, runs as `node` with `/data` a volume                                          |
 
 End-to-end tests run **with animations on**, because reduced motion once hid a navigation that froze the page, and every test ends with the screen-wide invariants in `tests/e2e/support/invariants.ts`. WebKit with iPhone descriptors is the primary mobile target; on Linux it renders at 1× because WebKit paints in software there. Firefox runs under a virtual display (`xvfb-run`), because headless Firefox on Linux has no WebGL.
 
-**CI** is the shared pipeline ([prabhask5/standards](https://github.com/prabhask5/standards)) with the stages in `tests/ci.toml`: `static`, `unit`, `db`, `build` (build, budgets, an archive of the build), `e2e` (one job per Playwright project, read from `tests/playwright.config.ts`, so adding a project adds a job), `extension-firefox`, and `image`. The e2e and Firefox stages download the build archive instead of rebuilding. Playwright retries a failed test once and reports it as flaky, which the pipeline shows in the run summary and the notification; a test that fails both attempts fails the job. The `ci / required` check gates merges into `main`, which takes squash-merged pull requests only.
+**CI** is [prabhask5/standards](https://github.com/prabhask5/standards). It finds the unit tests, format, lint, types, links and the image by itself; `tests/ci.toml` says what it cannot see: that the database, browser and Firefox suites need the local stack, and the last two a build. The browser suite is split over several machines by what its tests took lately, every project of `tests/playwright.config.ts` included. A test that fails runs once more by itself, with a trace, and is reported as flaky if it then passes. The `ci / required` check gates merges into `main`, which takes squash-merged pull requests only.
 
 ## Decisions
 
