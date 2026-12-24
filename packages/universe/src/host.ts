@@ -34,6 +34,8 @@ export interface UniverseHostOptions {
   /** The first galaxy frame is on the canvas. */
   onReady: (info: EngineInfo & { path: EnginePath }) => void;
   onQuality?: (tier: QualityTier, still: boolean) => void;
+  /** Whether the sky blurs what is behind the glass, so that the browser need not. */
+  onFrost?: (on: boolean) => void;
   /** No WebGL2 here at all: the CSS starfield stays. */
   onFailed: () => void;
 }
@@ -44,6 +46,8 @@ export interface UniverseHost {
   setFocusing: (focusing: boolean) => void;
   setDevices: (devices: readonly DeviceStar[]) => void;
   setSurroundings: (on: boolean) => void;
+  /** Where the interface's glass is (see `frost.ts`), in pixels of the viewport. */
+  setPanes: (panes: Float32Array) => void;
   /** What the engine is doing right now. Resolves null when there is no engine. */
   probe: () => Promise<(ProbeResult & { path: EnginePath }) | null>;
   destroy: () => void;
@@ -181,6 +185,7 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
   let drawn = false;
   let watchdog: ReturnType<typeof setTimeout> | null = null;
   let nextProbe = 1;
+  let panes: Float32Array | null = null;
   const probes = new Map<number, (result: ProbeResult | null) => void>();
 
   const size = () => ({
@@ -200,6 +205,7 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
     } else if (message.type === "place") options.onPlace?.(message.at, starIds);
     else if (message.type === "stars") starIds = message.ids;
     else if (message.type === "quality") options.onQuality?.(message.tier, message.still);
+    else if (message.type === "frost") options.onFrost?.(message.on);
     else if (message.type === "suggest") saveCap(message.tier, message.still === true);
     else if (message.type === "probe") {
       const { type: _type, id, ...result } = message;
@@ -223,6 +229,7 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
     console.warn("[universe] no galaxy here; the static sky stays:", String(reason));
     stop();
     send = null;
+    options.onFrost?.(false);
     container.replaceChildren();
     for (const resolve of probes.values()) resolve(null);
     probes.clear();
@@ -251,6 +258,7 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
       canvas instanceof HTMLCanvasElement ? undefined : [canvas],
     );
     send = deliver;
+    if (panes) deliver({ type: "panes", panes, y: window.scrollY });
   };
 
   const startInline = async () => {
@@ -320,10 +328,14 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
   // The galaxy rises with the page. One message a frame at most, and none where it does not.
   let scrollFrame = 0;
   const onScroll = () => {
-    if (scrollFrame || !scrolls(page)) return;
+    if (scrollFrame || !(scrolls(page) || panes)) return;
     scrollFrame = requestAnimationFrame(() => {
       scrollFrame = 0;
-      send?.({ type: "scroll", by: window.scrollY / Math.max(1, window.innerHeight) });
+      send?.({
+        type: "scroll",
+        by: window.scrollY / Math.max(1, window.innerHeight),
+        y: window.scrollY,
+      });
     });
   };
   window.addEventListener("scroll", onScroll, { passive: true });
@@ -392,6 +404,10 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
       if (next === surroundings) return;
       surroundings = next;
       send?.({ type: "surroundings", on: surroundings });
+    },
+    setPanes(next) {
+      panes = next;
+      send?.({ type: "panes", panes, y: window.scrollY });
     },
     probe() {
       if (!send) return Promise.resolve(null);

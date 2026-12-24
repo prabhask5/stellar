@@ -48,10 +48,16 @@ export function TimerRing({
     lit.current = running || paused;
     const ring = ref.current;
     if (was || !running || !ring) return;
-    play(ring, [{ "--p": 0.002 }, { "--p": share.current }], {
+    // Drawn anew in every frame of this, so in a layer of its own while it lasts.
+    const arc = ring.querySelector<HTMLElement>(".arc");
+    const run = play(ring, [{ "--p": 0.002 }, { "--p": share.current }], {
       duration: 1150,
       easing: "cubic-bezier(0.5, 0.05, 0.2, 1)",
     });
+    if (run && arc) {
+      arc.style.willChange = "transform";
+      run.onfinish = run.oncancel = () => (arc.style.willChange = "");
+    }
     play(
       ring.querySelector(".halo"),
       [

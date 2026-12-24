@@ -97,7 +97,7 @@ function NextUp({ event, today }: { event: CountdownEvent; today: DateStr }) {
   return (
     <Link
       href="/goals"
-      className="glass wash-blue block min-h-32 overflow-hidden rounded-[24px] px-5 py-[18px]"
+      className="glass wash-blue block min-h-32 rounded-[24px] px-5 py-[18px]"
       data-testid="next-up"
     >
       <Limb size={230} right={-74} top={58} />

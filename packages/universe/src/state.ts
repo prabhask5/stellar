@@ -117,6 +117,40 @@ export function setSkyPlace(at: ArrayLike<number>, ids: readonly string[]): void
   for (const l of placeListeners) l();
 }
 
+/**
+ * Where the galaxy will stand when the camera has arrived. The glass takes its light from there
+ * at once: following the flight would paint every card again in every frame of it.
+ */
+let heading: { x: number; y: number; until: number } | null = null;
+
+export function setSkyHeading(x: number, y: number, ms: number): void {
+  heading = ms > 0 ? { x, y, until: performance.now() + ms } : null;
+  for (const l of placeListeners) l();
+}
+
+/** Null when the sky is where it is going. */
+export function skyHeading(): { x: number; y: number; until: number } | null {
+  if (heading && performance.now() >= heading.until) heading = null;
+  return heading;
+}
+
+/**
+ * Where the glass is, for the sky to frost what is behind it (`renderer/frost.ts`). Kept, so a
+ * sky that comes later finds it.
+ */
+let panes: Float32Array | null = null;
+let panesListener: ((panes: Float32Array) => void) | null = null;
+
+export function setSkyPanes(next: Float32Array): void {
+  panes = next;
+  panesListener?.(next);
+}
+
+export function onSkyPanes(listener: ((panes: Float32Array) => void) | null): void {
+  panesListener = listener;
+  if (listener && panes) listener(panes);
+}
+
 export function setSkyDrawn(drawn: boolean): void {
   if (place.drawn === drawn) return;
   place.drawn = drawn;

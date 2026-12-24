@@ -265,6 +265,8 @@ A spiral galaxy drawn behind the interface, with momentary events for what the o
 - **Modes** (`modes.ts`): _Home_ is explorable (drag to orbit with inertia, pinch or scroll to zoom, double tap to reset, a slow orbit after 4 s idle); _Focus_ has a closer, lower framing with the core below the timer; every other page shows the galaxy wide and dimmer behind content, still turning. Between pages the camera eases. A hidden tab draws nothing.
 - **Reduced motion**: the sky is still on every page. The galaxy is drawn once and no frame is requested while idle; an event wakes it for a soft glow of at most 400 ms (the cached galaxy plus the glow; the stars aren't redrawn).
 
+- **As many frames as it needs** (`pace()` in `engine.ts`): at most about 60 a second, also on a 120 Hz screen, and about 30 when the galaxy only turns. Anything the page says to it brings the full rate back for a moment.
+
 ### Around the galaxy
 
 - `renderer/surroundings.ts` generates it once from fixed seeds. The neighbour is the one part that is really simulated: a finished goal brings it past on a closed orbit, while its stars and our outer gas move under the gravity of both.
@@ -308,8 +310,10 @@ The app calls `emitCosmic()` (`bus.ts`); events emitted before the host loads ar
 
 The glass is lit by the galaxy behind it, and pages, sheets and loading are lit moments rather than spinners. All of it is `apps/web/app/nebula.css` plus one lazy chunk, `lib/client/light/` (reached only through `lib/client/light.ts`), so nothing here stands between the owner and the first paint: until the chunk is there, everything works and simply does not shine.
 
-- **Glass** (`light/glass.ts`): each pane has `--lx/--ly`, where the galaxy's core is seen from its corner, and `--fl/--fc`, a wave of light crossing it. They are registered, non-inherited properties, so moving the light restyles a pane and its rim and nothing written on it. It is one layout read per change, on the frames the galaxy moved.
-- **Changing pages** (`components/light/stage.tsx`, `light/stage.ts`): the new page is there, whole and taking input, in the same frame. The old one is a picture of itself that falls back for 240 ms; then the new title comes in letter by letter and the panes from the galaxy outward, about half a second in all.
+- **Glass** (`light/glass.ts`): each pane has `--lx/--ly`, where the galaxy's core is seen from its corner. They are registered, non-inherited properties, so moving the light restyles a pane and its rim and nothing written on it. It is one layout read per change. While the camera flies, the glass is lit for where the core will be, once; while a page scrolls, the light follows a few times a second and exactly when it stops.
+- **Frost** (`renderer/frost.ts`): what is behind the glass is blurred by the sky, once for all panes, from a small copy of its own picture; the page only says where the panes are (`setSkyPanes()`). While it does (`html[data-frost]`) no card has a `backdrop-filter`, which costs the browser a picture of its own per card in every frame the sky moves. Without a live galaxy with bloom, and for what lies over the page (sheets, menus), the browser blurs as usual.
+- **Waves** (`flare()`): light that crosses a pane is an element painted once at its strongest, and only its opacity moves.
+- **Changing pages** (`components/light/stage.tsx`, `light/stage.ts`): the new page is there, whole and taking input, in the same frame. The old one is a picture of itself that falls back for 240 ms; then the new title comes in letter by letter and the panes from the galaxy outward, about half a second in all. Everything that moves keeps its layer until all of it rests (`hold()`, `[data-moving]`): a layer given back in the middle makes the browser sort and paint the rest again.
 - **Loading** (`light/dust.ts`): a page that waits is laid out with sample content (`data/sample.ts`) that is hidden from sight and from the accessibility tree; dust in its exact shape is drawn from it, and one comet flies over the page and lights what it passes. When the data is there the comet bursts and its light turns dust into words. A page whose data takes under 160 ms just shows it. Without an answer the comet burns out, the shapes stay, and one card says what is going on. A page waits for what it cannot do without; for the rest (`useWaiting`) only while an answer can come, so offline the timer can be started although its chart was never brought to this device.
 - **Things that change places** (`components/light/slide.tsx`): rows and panes marked `data-flip` slide to where they now are.
 - **Sheets** grow out of what was pressed and go back into it (`ui/sheet-impl.tsx`, `lib/client/pressed.ts`).
@@ -335,7 +339,14 @@ The glass is lit by the galaxy behind it, and pages, sheets and loading are lit 
 
 `pnpm budgets` (`scripts/check-budgets.mjs`, after a build) holds initial JavaScript to ≤ 200 KB gzip on `/`, `/lock` and `/setup`, ≤ 230 KB on the other pages, with none of the universe in it; the universe itself (layer and worker) to ≤ 45 KB gzip, with one copy of the engine; and three.js not installed. `tests/e2e/universe.spec.ts` holds the runtime budgets: a still sky draws no frames while idle, and an event burst while a list scrolls causes no main-thread task over 50 ms (120 ms in CI's WebKit, which paints the scroll in software on the main thread).
 
-Keeping them means: zod stays out of the browser, `@supabase/supabase-js` and Motion's engine load lazily, and sheets, popovers and the command bar fetch their code on idle or first open (`lib/client/preloadable.tsx`). Emoji data is self-hosted, fonts come through `next/font` from a file in the repository, and the GPU tier is classified locally: no third-party requests at runtime.
+**Fluid** means that what moves is moved by the graphics card and painted once (`tests/e2e/fluid.spec.ts`):
+
+- Animate `transform`, `opacity` and `filter` only. A bar fills by sliding, a colour changes by fading a copy in that colour, a glow grows by fading in.
+- No mask on a card, not even for its rim (which is drawn in eight pieces instead): each costs two pictures of the card whenever a part of it is painted. Clip an inner wrapper, not the glass, or its light is cut off.
+- No picture (`url()`) in a CSS variable: Chrome takes it for a new one each time it looks at the style, and paints the whole element in every frame (`tests/unit/web/client/styles.test.ts`).
+- No `backdrop-filter` on anything that is there often or many times.
+
+Keeping the budgets means: zod stays out of the browser, `@supabase/supabase-js` and Motion's engine load lazily, and sheets, popovers and the command bar fetch their code on idle or first open (`lib/client/preloadable.tsx`). Emoji data is self-hosted, fonts come through `next/font` from a file in the repository, and the GPU tier is classified locally: no third-party requests at runtime.
 
 ## Infrastructure and deployment
 

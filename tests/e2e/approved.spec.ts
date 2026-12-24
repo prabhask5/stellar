@@ -22,12 +22,16 @@ import {
 
 test.use({ timezoneId: "UTC" });
 
-/** What a frame may differ by while things move: a few of them are half a frame apart. */
-const MOVING = 3;
+/**
+ * What a frame may differ by while things move. A few of them are half a frame apart, and the
+ * glass is lit for where the galaxy will be from the start: following it there would paint
+ * every card again in every frame (`lightNow` in lib/client/light/glass.ts).
+ */
+const MOVING = 4.5;
 /** And once everything is at rest. */
 const STILL = 1.5;
 /** In the square where they differ most: nothing is missing, and nothing stands elsewhere. */
-const WORST = { moving: 24, still: 13 };
+const WORST = { moving: 34, still: 13 };
 
 /** Presses the last visible element that matches, the way a finger does. */
 const press = (page: Page, selector: string) =>
@@ -134,7 +138,9 @@ async function evenOut(page: Page): Promise<void> {
       el.classList.add("film-bar");
     for (const el of document.querySelectorAll("[data-testid=session-log] ~ button"))
       el.classList.add("film-more");
-    for (const el of document.querySelectorAll("[data-testid=session-log] *"))
+    for (const el of document.querySelectorAll(
+      "[data-testid=session-log] *, [data-testid=next-up] .tnum, .near b",
+    ))
       el.classList.add("film-log");
   });
   await page.addStyleTag({
@@ -145,6 +151,8 @@ async function evenOut(page: Page): Promise<void> {
       .film-more, [data-testid=session-log] ~ button { display: none !important }
       /* A second more or less since each was opened. */
       .count .sx b, [data-unit=seconds] { visibility: hidden !important }
+      /* Whole days until an event: by the calendar in the app, by the clock in the approved one. */
+      .near b, [data-testid=next-up] .tnum { visibility: hidden !important }
       /* Totals and the log of a real timer. How many devices are connected. */
       .nums b, .sp-focus-page .sp-stat > p + p, .sess .row *, .film-log, [data-testid=session-log] *,
       #sync i, .sp-stars i, #sync, [data-sync-status] { visibility: hidden !important }`,

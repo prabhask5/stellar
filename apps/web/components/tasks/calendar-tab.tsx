@@ -341,42 +341,44 @@ export function CalendarTab({
       </div>
 
       <DndContext sensors={sensors} onDragEnd={onDragEnd}>
-        <div role="grid" aria-label={title} className="glass overflow-hidden rounded-list">
-          <div role="row" className="grid grid-cols-7 border-b border-separator">
-            {weekdayOrder(weekStart).map((d) => (
-              <span
-                key={d}
-                role="columnheader"
-                aria-label={weekdayName(d)}
-                className="py-2 text-center text-caption text-fg-2"
-              >
-                {desktop ? weekdayName(d, true) : weekdayName(d, true).charAt(0)}
-              </span>
-            ))}
-          </div>
-          {weeks.map((week) => (
-            <div
-              role="row"
-              key={week[0]?.date}
-              className="grid grid-cols-7 [&>*:nth-child(7)]:border-r-0 last:[&>*]:border-b-0"
-            >
-              {week.map((cell) => (
-                <DayCell
-                  key={cell.date}
-                  date={cell.date}
-                  day={cell.day}
-                  inMonth={cell.inMonth}
-                  isToday={cell.date === today}
-                  selected={cell.date === selected}
-                  tasks={byDay.get(cell.date) ?? []}
-                  onSelect={select}
-                  onOpen={onOpen}
-                  desktop={desktop}
-                  tall={view === "week"}
-                />
+        <div className="glass rounded-list">
+          <div role="grid" aria-label={title} className="overflow-hidden rounded-[inherit]">
+            <div role="row" className="grid grid-cols-7 border-b border-separator">
+              {weekdayOrder(weekStart).map((d) => (
+                <span
+                  key={d}
+                  role="columnheader"
+                  aria-label={weekdayName(d)}
+                  className="py-2 text-center text-caption text-fg-2"
+                >
+                  {desktop ? weekdayName(d, true) : weekdayName(d, true).charAt(0)}
+                </span>
               ))}
             </div>
-          ))}
+            {weeks.map((week) => (
+              <div
+                role="row"
+                key={week[0]?.date}
+                className="grid grid-cols-7 [&>*:nth-child(7)]:border-r-0 last:[&>*]:border-b-0"
+              >
+                {week.map((cell) => (
+                  <DayCell
+                    key={cell.date}
+                    date={cell.date}
+                    day={cell.day}
+                    inMonth={cell.inMonth}
+                    isToday={cell.date === today}
+                    selected={cell.date === selected}
+                    tasks={byDay.get(cell.date) ?? []}
+                    onSelect={select}
+                    onOpen={onOpen}
+                    desktop={desktop}
+                    tall={view === "week"}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
       </DndContext>
       {desktop && (

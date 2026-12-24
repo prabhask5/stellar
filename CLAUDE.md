@@ -44,6 +44,7 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 **Performance**
 
 - Initial JavaScript ≤ 200 KB gzip on `/`, `/lock`, `/setup` and ≤ 230 KB elsewhere, none of the universe in it; the universe ≤ 45 KB gzip (`pnpm budgets`). zod stays out of the browser; supabase-js, Motion and sheets load lazily.
+- **What moves is painted once**: animate `transform`, `opacity` and `filter` only; no mask or `backdrop-filter` on cards (the sky frosts them), no `url()` in a CSS variable. "Fluid" in ARCHITECTURE.md has the reasons.
 - No third-party requests at runtime.
 
 **Code**

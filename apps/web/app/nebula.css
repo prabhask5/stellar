@@ -9,14 +9,30 @@
      --fl --fc   how strongly a wave of light is crossing the card, and its colour
 --------------------------------------------------------------------------- */
 @property --lx {
-  syntax: "<length-percentage>";
+  syntax: "<length>";
   inherits: false;
-  initial-value: 80%;
+  initial-value: 300px;
 }
 @property --ly {
   syntax: "<length>";
   inherits: false;
   initial-value: -200px;
+}
+/* How large the card is, and how round, for its rim (`relight` in light/glass.ts). */
+@property --gw {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 400px;
+}
+@property --gh {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 200px;
+}
+@property --gr {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 24px;
 }
 @property --fl {
   syntax: "<number>";
@@ -63,31 +79,99 @@
     0 18px 50px -18px rgba(3, 2, 14, 0.7),
     0 0 calc(var(--fl) * 46px) color-mix(in srgb, var(--fc) calc(var(--fl) * 46%), transparent);
 
-  /* The rim catches the light on the side that faces the core. */
+  /* The rim catches the light on the side that faces the core. It is drawn in eight pieces: a
+     strip for every side, under the same light, and an arc for every corner, in the colour that
+     light has there. One gradient behind a mask looks the same and costs two pictures of the whole
+     card whenever a piece of it is painted, which is all the time while a long list scrolls. */
   &::before {
     --lx: inherit;
     --ly: inherit;
     --fl: inherit;
     --fc: inherit;
+    --gw: inherit;
+    --gh: inherit;
+    --gr: inherit;
+    --near: color-mix(in srgb, rgba(255, 232, 190, 0.78), var(--fc) calc(var(--fl) * 70%));
+    --mid: color-mix(in srgb, rgba(196, 184, 255, 0.32), var(--fc) calc(var(--fl) * 80%));
+    --far: color-mix(in srgb, rgba(255, 255, 255, 0.1), var(--fc) calc(var(--fl) * 70%));
+    /* How far each corner is from the light, as a part of its reach. */
+    --x2: calc(var(--lx) - var(--gw));
+    --y2: calc(var(--ly) - var(--gh));
+    --d1: tan(atan2(hypot(var(--lx), var(--ly)), 620px));
+    --d2: tan(atan2(hypot(var(--x2), var(--ly)), 620px));
+    --d3: tan(atan2(hypot(var(--x2), var(--y2)), 620px));
+    --d4: tan(atan2(hypot(var(--lx), var(--y2)), 620px));
+    --arc: transparent calc(var(--gr) - 1.25px);
+    --lit: var(--near), var(--mid) 40%, var(--far) 78%;
+    --c1: color-mix(
+      in srgb,
+      color-mix(in srgb, var(--near), var(--mid) clamp(0%, var(--d1) * 250%, 100%)),
+      var(--far) clamp(0%, (var(--d1) - 0.4) * 263.158%, 100%)
+    );
+    --c2: color-mix(
+      in srgb,
+      color-mix(in srgb, var(--near), var(--mid) clamp(0%, var(--d2) * 250%, 100%)),
+      var(--far) clamp(0%, (var(--d2) - 0.4) * 263.158%, 100%)
+    );
+    --c3: color-mix(
+      in srgb,
+      color-mix(in srgb, var(--near), var(--mid) clamp(0%, var(--d3) * 250%, 100%)),
+      var(--far) clamp(0%, (var(--d3) - 0.4) * 263.158%, 100%)
+    );
+    --c4: color-mix(
+      in srgb,
+      color-mix(in srgb, var(--near), var(--mid) clamp(0%, var(--d4) * 250%, 100%)),
+      var(--far) clamp(0%, (var(--d4) - 0.4) * 263.158%, 100%)
+    );
     content: "";
     position: absolute;
     inset: 0;
-    border-radius: inherit;
-    padding: 1px;
     pointer-events: none;
     z-index: 3;
-    background: radial-gradient(
-      620px circle at var(--lx) var(--ly),
-      color-mix(in srgb, rgba(255, 232, 190, 0.78), var(--fc) calc(var(--fl) * 70%)),
-      color-mix(in srgb, rgba(196, 184, 255, 0.32), var(--fc) calc(var(--fl) * 80%)) 40%,
-      color-mix(in srgb, rgba(255, 255, 255, 0.1), var(--fc) calc(var(--fl) * 70%)) 78%
-    );
-    -webkit-mask:
-      linear-gradient(#000 0 0) content-box exclude,
-      linear-gradient(#000 0 0);
-    mask:
-      linear-gradient(#000 0 0) content-box exclude,
-      linear-gradient(#000 0 0);
+    background:
+      radial-gradient(
+          circle at 100% 100%,
+          var(--arc),
+          var(--c1) calc(var(--gr) - 0.75px) calc(var(--gr) - 0.25px),
+          transparent calc(var(--gr) + 0.25px)
+        )
+        0 0 / var(--gr) var(--gr),
+      radial-gradient(
+          circle at 0 100%,
+          var(--arc),
+          var(--c2) calc(var(--gr) - 0.75px) calc(var(--gr) - 0.25px),
+          transparent calc(var(--gr) + 0.25px)
+        )
+        100% 0 / var(--gr) var(--gr),
+      radial-gradient(
+          circle at 0 0,
+          var(--arc),
+          var(--c3) calc(var(--gr) - 0.75px) calc(var(--gr) - 0.25px),
+          transparent calc(var(--gr) + 0.25px)
+        )
+        100% 100% / var(--gr) var(--gr),
+      radial-gradient(
+          circle at 100% 0,
+          var(--arc),
+          var(--c4) calc(var(--gr) - 0.75px) calc(var(--gr) - 0.25px),
+          transparent calc(var(--gr) + 0.25px)
+        )
+        0 100% / var(--gr) var(--gr),
+      radial-gradient(620px circle at calc(var(--lx) - var(--gr)) var(--ly), var(--lit)) var(--gr)
+        0 / calc(100% - 2 * var(--gr)) 1px,
+      radial-gradient(
+          620px circle at calc(var(--lx) - var(--gr)) calc(var(--ly) - var(--gh) + 1px),
+          var(--lit)
+        )
+        var(--gr) 100% / calc(100% - 2 * var(--gr)) 1px,
+      radial-gradient(620px circle at var(--lx) calc(var(--ly) - var(--gr)), var(--lit)) 0
+        var(--gr) / 1px calc(100% - 2 * var(--gr)),
+      radial-gradient(
+          620px circle at calc(var(--lx) - var(--gw) + 1px) calc(var(--ly) - var(--gr)),
+          var(--lit)
+        )
+        100% var(--gr) / 1px calc(100% - 2 * var(--gr));
+    background-repeat: no-repeat;
   }
   /* Matte, like paper. */
   &::after {
@@ -95,12 +179,73 @@
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background: var(--grain);
+    /* Written out, never through a variable: Chrome takes a picture from a variable for a new one
+       whenever the card's style is looked at, and paints the whole card in every frame it moves. */
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
     opacity: 0.09;
     mix-blend-mode: overlay;
     pointer-events: none;
     z-index: -1;
   }
+}
+
+/* A wave of light crossing a card (see `flare` in light/glass.ts), as strong as it gets. */
+.sp-flare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--fc) calc(var(--fl) * 75%), transparent),
+    0 0 calc(var(--fl) * 46px) color-mix(in srgb, var(--fc) calc(var(--fl) * 46%), transparent);
+}
+/* Layers for all that moves while a page arrives, until it is all at rest (`hold` in stage.ts). */
+[data-moving]
+  :is(
+    .glass,
+    [data-arrive],
+    .sp-row,
+    .sp-title > span,
+    .sp-bar > i,
+    .sp-planet,
+    .sp-limb > i,
+    .sp-week > div > i
+  ) {
+  will-change: transform, opacity;
+}
+[data-page-head] .eyebrow {
+  transform-origin: 0 50%;
+}
+[data-moving] .sp-title > span {
+  will-change: transform, opacity, filter;
+}
+[data-moving] .sp-title > span::after {
+  will-change: opacity;
+}
+[data-arrived] svg[data-icon],
+[data-arrived] [data-icon] svg {
+  will-change: transform;
+}
+/* The page that leaves is a picture on its way out: there is nothing behind it to blur. */
+.sp-ghost .glass,
+.sp-ghost .sp-counts::before,
+.sp-ghost .sp-ctl {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Where the sky frosts what is behind the glass itself (light/glass.ts), the browser does not. */
+html[data-frost] :is(.sp-app .glass, .sp-app .sp-ctl, .sp-side) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Glass inside glass, and the one button that is not see-through. */
+.glass .glass,
+.sp-ctl--play {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* A wash of one pastel from a corner. */
@@ -167,8 +312,16 @@
 }
 /* Each letter arrives by itself. */
 .sp-title > span {
+  position: relative;
   display: inline-block;
   white-space: pre;
+}
+.sp-title > span::after {
+  content: attr(data-c);
+  position: absolute;
+  inset: 0;
+  color: var(--sp-star-0);
+  opacity: 0;
 }
 
 /* The very first page builds itself in CSS: the code that lights every later one is still on
@@ -178,7 +331,11 @@
     opacity: 0;
     filter: blur(9px);
     transform: translateY(0.3em) scale(1.12);
-    color: var(--sp-star-0);
+  }
+}
+@keyframes sp-letter-gold {
+  from {
+    opacity: 1;
   }
 }
 @keyframes sp-arrive {
@@ -193,6 +350,9 @@
 @media (prefers-reduced-motion: no-preference) {
   html[data-first] .sp-title > span {
     animation: sp-letter 0.62s calc(0.11s + var(--i, 0) * 22ms) var(--out) backwards;
+  }
+  html[data-first] .sp-title > span::after {
+    animation: sp-letter-gold 0.62s calc(0.11s + var(--i, 0) * 22ms) var(--out) backwards;
   }
   html[data-first] .sp-app :is(.glass, [data-arrive]) {
     animation: sp-arrive 0.76s 0.14s var(--out) backwards;
@@ -485,6 +645,9 @@
     0 0 10px 2px var(--c),
     0 0 24px 4px color-mix(in srgb, var(--c) 50%, transparent);
 }
+.sp-bar[data-running] {
+  clip-path: inset(-30px -30px -30px 0);
+}
 .sp-bar[data-none] > i {
   opacity: 0;
 }
@@ -502,7 +665,7 @@
   inset: 0;
   border-radius: inherit;
   overflow: hidden;
-  z-index: -1;
+  z-index: -2;
   pointer-events: none;
   transition: opacity 0.9s;
 }
@@ -540,7 +703,7 @@
       transparent 14% 19%,
       rgba(60, 40, 120, 0.14) 22% 26%
     ),
-    var(--grain);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
   opacity: 0.8;
   mix-blend-mode: soft-light;
 }
@@ -572,15 +735,55 @@
   border-radius: 17px;
   background: rgba(20, 16, 50, 0.56);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+}
+/* The planet behind the tiles is blurred once for all of them, not once for each. */
+.sp-counts {
+  position: relative;
+  isolation: isolate;
+}
+.sp-counts::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 17px;
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
+}
+@media (min-width: 768px) {
+  .sp-counts::before {
+    clip-path: path(
+      "M17 0h42a17 17 0 0 1 17 17v50a17 17 0 0 1-17 17h-42a17 17 0 0 1-17-17v-50a17 17 0 0 1 17-17zM101 0h42a17 17 0 0 1 17 17v50a17 17 0 0 1-17 17h-42a17 17 0 0 1-17-17v-50a17 17 0 0 1 17-17zM185 0h42a17 17 0 0 1 17 17v50a17 17 0 0 1-17 17h-42a17 17 0 0 1-17-17v-50a17 17 0 0 1 17-17zM269 0h42a17 17 0 0 1 17 17v50a17 17 0 0 1-17 17h-42a17 17 0 0 1-17-17v-50a17 17 0 0 1 17-17zM353 0h42a17 17 0 0 1 17 17v50a17 17 0 0 1-17 17h-42a17 17 0 0 1-17-17v-50a17 17 0 0 1 17-17z"
+    );
+  }
 }
 .sp-count[data-lead] {
   box-shadow: inset 0 0 0 1px var(--sp-accent-line);
 }
+.sp-planet {
+  position: relative;
+  display: block;
+}
+.sp-planet > svg {
+  display: block;
+}
 .sp-moon {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
   animation: sp-spin var(--sp, 14s) linear infinite;
-  transform-origin: 32px 32px;
+}
+.sp-moon::before {
+  content: "";
+  position: absolute;
+  left: calc((var(--far) - 1.9) * var(--u));
+  top: calc(-1.9 * var(--u));
+  width: calc(3.8 * var(--u));
+  height: calc(3.8 * var(--u));
+  border-radius: 50%;
+  background: currentColor;
 }
 
 /* ── Routines: a day is a ring, full days in a row are a constellation ──── */

@@ -4,7 +4,7 @@
  * from its first frame, while its title, its glass and what is written on it come in.
  */
 import { calm, OUT, play, SOFT, SPRING } from "../motion";
-import { heart, lightNow } from "./glass";
+import { flare, heart, lightNow, panesMove, panesRest } from "./glass";
 
 const phone = (): boolean => window.innerWidth < 768;
 const all = <T extends Element = HTMLElement>(root: ParentNode, selector: string): T[] => [
@@ -79,13 +79,32 @@ export function leave(root: HTMLElement, dir: number): void {
   fall.onfinish = fall.oncancel = () => ghost.remove();
 }
 
+let still: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Everything that is about to move gets its layer now and keeps it until all of it has come to
+ * rest. Left to itself the browser takes each layer away as its animation ends, and paints the
+ * page under it again, some forty times on the way.
+ */
+function hold(root: HTMLElement, ms: number): void {
+  root.dataset.moving = "";
+  if (still) clearTimeout(still);
+  still = setTimeout(() => {
+    still = null;
+    delete root.dataset.moving;
+    panesRest();
+  }, ms);
+}
+
 /** The page builds itself: the title in light, then the glass from the galaxy outward, then its words. */
 export function arrive(root: HTMLElement, dir: number, { title = true } = {}): void {
   lightNow();
   if (calm() || document.hidden) return;
+  hold(root, 1900);
+  panesMove();
   const axis = phone() ? "X" : "Y";
   if (title) {
-    all(root, ".sp-title > span").forEach((letter, i) =>
+    all(root, ".sp-title > span").forEach((letter, i) => {
       play(
         letter,
         [
@@ -93,16 +112,23 @@ export function arrive(root: HTMLElement, dir: number, { title = true } = {}): v
             opacity: 0,
             filter: "blur(9px)",
             transform: "translateY(0.3em) scale(1.12)",
-            color: "var(--sp-star-0)",
           },
-          { opacity: 1, filter: "none", transform: "none", color: "var(--sp-text-primary)" },
+          { opacity: 1, filter: "none", transform: "none" },
         ],
         { duration: 620, delay: 110 + i * 22, fill: "backwards" },
-      ),
-    );
+      );
+      // It comes in the colour of starlight: a copy in that colour, which goes.
+      play(letter, [{ opacity: 1 }, { opacity: 0 }], {
+        duration: 620,
+        delay: 110 + i * 22,
+        fill: "backwards",
+        pseudoElement: "::after",
+      });
+    });
+    // Drawn together from wide apart; letter-spacing would lay it out again in every frame.
     play(
       root.querySelector("[data-page-head] .eyebrow"),
-      [{ opacity: 0, letterSpacing: "0.2em" }, {}],
+      [{ opacity: 0, transform: "scaleX(1.16)" }, {}],
       { duration: 700, delay: 110, fill: "backwards" },
     );
   }
@@ -130,11 +156,12 @@ export function arrive(root: HTMLElement, dir: number, { title = true } = {}): v
       { duration: 760, delay: 110 + Math.min(i, 9) * 34, easing: SOFT, fill: "backwards" },
     );
     if (!el.classList.contains("glass")) return;
-    el.style.setProperty("--fc", "var(--sp-champagne)");
-    play(el, [{ "--fl": 0 }, { "--fl": 0.75, offset: 0.35 }, { "--fl": 0 }], {
+    flare(el, {
+      color: "var(--sp-champagne)",
+      power: 0.75,
       duration: 1100,
       delay: 120 + i * 50,
-      easing: "ease-in-out",
+      at: 0.41,
     });
   });
   grow(root, 260);
@@ -161,14 +188,19 @@ export function grow(root: ParentNode, delay = 0, rows = true): void {
           { duration: 480, delay: delay * 0.6 + i * 32, fill: "backwards" },
         ),
       );
-  seen(".sp-bar > i").forEach((el, i) =>
-    play(el, [{ width: "0%" }, { width: getComputedStyle(el).width }], {
+  // A bar runs in from its left end, which hides what has not come out yet.
+  seen(".sp-bar > i").forEach((el, i) => {
+    const bar = el.parentElement!;
+    const run = play(el, [{ transform: "translateX(calc(-100% + 8px))" }, { transform: "none" }], {
       duration: 1100,
       delay: delay + i * 60,
       easing: SOFT,
       fill: "backwards",
-    }),
-  );
+    });
+    if (!run) return;
+    bar.dataset.running = "";
+    run.onfinish = run.oncancel = () => delete bar.dataset.running;
+  });
   seen(".sp-week > div > i").forEach((el, i) =>
     play(el, [{ transform: "scaleY(0)" }, { transform: "none" }], {
       duration: 900,
@@ -177,6 +209,13 @@ export function grow(root: ParentNode, delay = 0, rows = true): void {
       fill: "backwards",
     }),
   );
+  // The rings are drawn anew in every frame while they fill: in a layer of their own, the glass
+  // under them is not.
+  const month = root.querySelector<HTMLElement>(".sp-month");
+  if (month) {
+    month.style.willChange = "transform";
+    setTimeout(() => (month.style.willChange = ""), delay + RING_MS + 1400);
+  }
   const ringAt = (i: number) => delay * 0.4 + 160 + i * 22;
   seen(".sp-day").forEach((day, i) => {
     play(

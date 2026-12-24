@@ -31,8 +31,10 @@ export type ToEngine =
     }
   | { type: "resize"; width: number; height: number; dpr: number }
   | { type: "page"; page: PageView }
-  /** How far the page is scrolled, in parts of the viewport's height. */
-  | { type: "scroll"; by: number }
+  /** How far the page is scrolled, in parts of the viewport's height and in pixels. */
+  | { type: "scroll"; by: number; y: number }
+  /** The interface's glass (see `frost.ts`), on a page scrolled by `y` pixels. */
+  | { type: "panes"; panes: Float32Array; y: number }
   | { type: "devices"; devices: readonly DeviceStar[] }
   | { type: "surroundings"; on: boolean }
   | { type: "quality"; setting: QualitySetting; signals: HostSignals }
@@ -89,6 +91,8 @@ export interface ProbeResult {
 export type FromEngine =
   | ({ type: "ready" } & EngineInfo)
   | { type: "quality"; tier: QualityTier; still: boolean }
+  /** The sky frosts the glass itself from this frame on, or leaves it to the browser again. */
+  | { type: "frost"; on: boolean }
   /** Auto found this tier too heavy here (or motion itself): remember that for next time. */
   | { type: "suggest"; tier: QualityTier; still?: boolean }
   /**

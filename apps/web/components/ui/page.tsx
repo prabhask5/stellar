@@ -132,7 +132,7 @@ export function PageTitle({ children, className }: { children: string; className
   return (
     <h1 className={cx("sp-title", className)} aria-label={children}>
       {[...children].map((c, i) => (
-        <span key={i} aria-hidden="true" style={{ "--i": i } as CSSProperties}>
+        <span key={i} aria-hidden="true" data-c={c} style={{ "--i": i } as CSSProperties}>
           {c}
         </span>
       ))}
