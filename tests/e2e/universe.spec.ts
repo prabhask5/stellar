@@ -492,10 +492,11 @@ test.describe("universe", () => {
         (window as unknown as W).__stellarUniverse.emit({
           type: "task_completed",
           id: `burst-${i}`,
+          // From another device: no spark carries it up first, so it plays as it is sent.
+          device: "another",
         });
         await new Promise((r) => setTimeout(r, 30));
       }
-      // Without an origin no spark carries them up first, so they arrive as they were sent.
       let most = 0;
       for (const until = performance.now() + 3000; performance.now() < until;) {
         const probed = await (window as unknown as W).__stellarUniverse.probe();
