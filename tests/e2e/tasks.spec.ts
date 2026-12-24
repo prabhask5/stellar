@@ -438,7 +438,9 @@ test.describe("tasks", () => {
     await page.goto("/tasks");
     const swipe = async (text: string, dx: number) => {
       const row = page.getByTestId("task-row").filter({ hasText: text });
-      await row.scrollIntoViewIfNeeded();
+      // To the middle of the screen: on a small phone the last rows are behind the tab bar, and
+      // scrolling to reach a button there puts the open row away, as it does under a finger.
+      await row.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
       // The swipe is raw touch input, which skips the checks Playwright makes before its own
       // taps. Make them here: the row is visible, has stopped moving (it was just rendered and
       // scrolled to) and can receive touches. Without this the gesture could start 15 ms

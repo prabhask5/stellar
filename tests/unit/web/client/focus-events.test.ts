@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { focusEventsFor } from "@web/lib/client/data/focus";
+import { cosmicLog } from "@stellar/universe/bus";
+import { describe, expect, it, vi } from "vitest";
+import { keys, queryClient } from "@web/lib/client/cache";
+import { focusEventsFor, timerAction, watchFocusEvents } from "@web/lib/client/data/focus";
+
+// What is tapped is on screen at once; sending it is the outbox's own test.
+vi.mock(import("@web/lib/client/outbox"), async (original) => ({
+  ...(await original()),
+  enqueue: vi.fn(),
+}));
 
 type Moment = Parameters<typeof focusEventsFor>[0];
 
@@ -60,5 +68,26 @@ describe("focus events from timer changes", () => {
 
   it("says nothing when the same state arrives again (the server's echo)", () => {
     for (const s of [idle, focusing, paused, breaking]) expect(events(s, { ...s })).toEqual([]);
+  });
+});
+
+describe("the device's own tap", () => {
+  it("is an event also before the ticker, which loads when the browser is idle, watches", () => {
+    queryClient.setQueryData(keys.focus, {
+      state: { ...idle, version: 3, round: 1, started_at: null, ends_at: null, paused_at: null },
+      settings: {
+        focus_min: 25,
+        short_break_min: 5,
+        long_break_min: 15,
+        rounds_before_long: 4,
+        auto_start_breaks: false,
+        auto_start_focus: false,
+        active_block_list_ids: [],
+      },
+    });
+    const before = cosmicLog().length;
+    expect(timerAction("start")).toBe(true);
+    expect(cosmicLog().slice(before)).toEqual(["focus_started"]);
+    watchFocusEvents()();
   });
 });

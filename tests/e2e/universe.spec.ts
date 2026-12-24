@@ -8,6 +8,7 @@ import {
   expect,
   isWebKit,
   realtimeChange,
+  realtimeDelivering,
   realtimeReady,
   signIn,
   sql,
@@ -44,10 +45,14 @@ type W = { __stellarUniverse: Hook };
 
 const events = (page: Page) =>
   page.evaluate(() => [...(window as unknown as W).__stellarUniverse.events()]);
+/** What the engine is doing. It answers between two frames, and where WebGL is drawn in software a frame
+ *  can take longer than the hook waits for: then it is asked again. */
 const probe = async (page: Page): Promise<Probe> => {
-  const result = await page.evaluate(() => (window as unknown as W).__stellarUniverse.probe());
-  if (!result) throw new Error("The universe did not answer.");
-  return result;
+  for (let asked = 0; asked < 5; asked++) {
+    const result = await page.evaluate(() => (window as unknown as W).__stellarUniverse.probe());
+    if (result) return result;
+  }
+  throw new Error("The universe did not answer.");
 };
 const state = (page: Page) => probe(page).then((p) => p.state);
 
@@ -390,6 +395,7 @@ test.describe("universe", () => {
       // The other device is on another page.
       await other.goto("/tasks");
       await Promise.all(ready);
+      await realtimeDelivering(page, other);
       // The second device is only asked what it emitted. Its window is behind the first
       // one, and a browser may give a window nobody can see no frames to draw with.
       const focus = page.getByTestId("focus");
