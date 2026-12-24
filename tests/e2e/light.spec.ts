@@ -145,6 +145,9 @@ test.describe("the light", () => {
     baseURL,
   }, info) => {
     test.setTimeout(240_000);
+    // Auto, as on a real device: where WebGL is drawn in software the sky holds still, and two
+    // windows with live ones would leave the browser no time for what is measured here.
+    await sql(`update sp_settings set quality_tier = 'auto'`);
     await sql(
       `insert into sp_tasks (user_id, name, due_date) values (${OWNER}, 'Theirs', ${today}), (${OWNER}, 'Mine', ${today})`,
     );
