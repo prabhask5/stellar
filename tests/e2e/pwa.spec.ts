@@ -126,31 +126,36 @@ test.describe("PWA", () => {
     await expect(hint).toHaveCount(0);
   });
 
-  test("a server that stays away takes nothing from the device, launch after launch", async ({
-    page,
-  }) => {
-    await sql(
-      `insert into sp_tasks (user_id, name, due_date) values (${OWNER}, 'Cached task', sp__today(${OWNER}))`,
-    );
-    await page.goto("/tasks");
-    await expect(page.getByTestId("today-tab")).toContainText("Cached task");
-    await waitForSavedCache(page, ["sp_tasks", "sp_goals", "settings", "focus", "focus_stats"]);
+  test.describe("without the service worker", () => {
+    // WebKit does not show a test the requests of a page that a service worker controls.
+    test.use({ serviceWorkers: "block" });
 
-    // The connection is fine; the database does not answer. Every refresh fails for good.
-    let refused = 0;
-    await page.route("**/rest/v1/**", (route) => {
-      if (route.request().url().includes("/sp_tasks")) refused++;
-      return route.abort();
-    });
-    for (let launch = 1; launch <= 2; launch++) {
-      refused = 0;
-      await page.reload();
+    test("a server that stays away takes nothing from the device, launch after launch", async ({
+      page,
+    }) => {
+      await sql(
+        `insert into sp_tasks (user_id, name, due_date) values (${OWNER}, 'Cached task', sp__today(${OWNER}))`,
+      );
+      await page.goto("/tasks");
       await expect(page.getByTestId("today-tab")).toContainText("Cached task");
-      // The first try and its two repeats have failed, and the copy was saved again since.
-      await expect.poll(() => refused, { timeout: 30_000 }).toBeGreaterThanOrEqual(3);
-      await page.waitForTimeout(1500); // the throttle of the saved copy (persist.ts)
       await waitForSavedCache(page, ["sp_tasks", "sp_goals", "settings", "focus", "focus_stats"]);
-    }
+
+      // The connection is fine; the database does not answer. Every refresh fails for good.
+      let refused = 0;
+      await page.route("**/rest/v1/**", (route) => {
+        if (route.request().url().includes("/sp_tasks")) refused++;
+        return route.abort();
+      });
+      for (let launch = 1; launch <= 2; launch++) {
+        refused = 0;
+        await page.reload();
+        await expect(page.getByTestId("today-tab")).toContainText("Cached task");
+        // The first try and its two repeats have failed, and the copy was saved again since.
+        await expect.poll(() => refused, { timeout: 30_000 }).toBeGreaterThanOrEqual(3);
+        await page.waitForTimeout(1500); // the throttle of the saved copy (persist.ts)
+        await waitForSavedCache(page, ["sp_tasks", "sp_goals", "settings", "focus", "focus_stats"]);
+      }
+    });
   });
 
   test("opens offline from the service worker, queues changes, and replays them on reconnect", async ({
