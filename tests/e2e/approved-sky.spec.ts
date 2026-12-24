@@ -225,6 +225,8 @@ test.describe("the approved sky", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "one GPU is enough to compare on");
   test.beforeEach(({ page }, info) => {
     test.skip(info.project.name !== "desktop", "the camera is the same on every screen");
+    // Every frame is drawn twice, without a graphics card: slow, and that is not what is measured.
+    test.setTimeout(240_000);
     return open(page);
   });
 
