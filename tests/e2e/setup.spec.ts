@@ -7,6 +7,7 @@ import {
   DATABASE_URL,
   enterPin,
   expect,
+  hydrated,
   PIN,
   resetInstance,
   SERVICE_KEY,
@@ -177,6 +178,7 @@ test.describe("setup wizard", () => {
       });
     });
     await page.goto("/setup");
+    await hydrated(page);
     await page.getByRole("button", { name: "Get started" }).click();
     await page.getByLabel("Address").fill(SUPABASE_URL);
     await page.getByLabel("Public key").fill(ANON_KEY);

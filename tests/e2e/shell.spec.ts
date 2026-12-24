@@ -119,6 +119,7 @@ test.describe("app shell", () => {
       "insert into sp_tasks (user_id, name) select id, 'Exported task' from auth.users where email = 'owner@stellar.local'",
     );
     await page.goto("/settings");
+    await hydrated(page);
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Export" }).click(),

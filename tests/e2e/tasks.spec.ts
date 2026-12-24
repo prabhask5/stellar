@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import {
   ensureConfigured,
   expect,
+  hydrated,
   listsInTab,
   pickersInSheet,
   isTouch,
@@ -216,6 +217,7 @@ test.describe("tasks", () => {
   test("task detail: edit, move to a list (clears dates), delete with undo", async ({ page }) => {
     await seedSample();
     await page.goto("/tasks");
+    await hydrated(page);
     await page.getByRole("button", { name: "Edit Call Mom" }).click();
     const sheet = page.getByTestId("task-sheet");
     await sheet.getByLabel("Name").fill("Call Mom and Dad");

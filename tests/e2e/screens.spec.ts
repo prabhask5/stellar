@@ -8,6 +8,7 @@ import {
   DATABASE_URL,
   ensureConfigured,
   expect,
+  hydrated,
   isPhone,
   listsInTab,
   signIn,
@@ -164,6 +165,7 @@ test.describe("screens", () => {
     });
     await step("tasks/all", async () => {
       await page.goto("/tasks");
+      await hydrated(page);
       await page.getByRole("radio", { name: "All", exact: true }).click();
       await expect(page.getByTestId("all-tab")).toBeVisible();
     });
@@ -197,6 +199,7 @@ test.describe("screens", () => {
       // From a fresh page: the previous step leaves a sheet with a popover on it, and
       // counting on Escape presses to close both is a race with their closing animations.
       await page.goto("/tasks");
+      await hydrated(page);
       if (listsInTab(info.project.name))
         await page.getByRole("radio", { name: "Lists", exact: true }).click();
       await page.getByRole("button", { name: /^Open A list with/ }).click();

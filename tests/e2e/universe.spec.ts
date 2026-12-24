@@ -6,6 +6,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import {
   ensureConfigured,
   expect,
+  hydrated,
   isWebKit,
   realtimeChange,
   realtimeDelivering,
@@ -634,6 +635,7 @@ test.describe("universe", () => {
       `insert into sp_tasks (user_id, name, due_date) select ${OWNER}, 'Task ' || lpad(g::text, 3, '0'), sp__today(${OWNER}) + (g % 9) from generate_series(1, 120) g`,
     );
     await page.goto("/tasks?tab=all");
+    await hydrated(page);
     await page.getByRole("radio", { name: "All", exact: true }).click();
     await expect(page.getByTestId("all-tab")).toContainText("Task 120");
     await galaxyReady(page, null);

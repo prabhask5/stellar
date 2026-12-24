@@ -1,4 +1,4 @@
-import { ensureConfigured, expect, signIn, sql, test, wipeData } from "./support/helpers";
+import { ensureConfigured, expect, hydrated, signIn, sql, test, wipeData } from "./support/helpers";
 
 const OWNER = "(select id from auth.users where email = 'owner@stellar.local')";
 
@@ -148,6 +148,7 @@ test.describe("goals", () => {
        select ${OWNER}, l.id, 'Run', 'progress', 100, 'km', 40 from l`,
     );
     await page.goto("/goals");
+    await hydrated(page);
     await page.getByRole("button", { name: "Open Health" }).click();
     await page.getByRole("button", { name: "Edit Run" }).click();
     const sheet = page.getByTestId("goal-sheet");

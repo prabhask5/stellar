@@ -3,6 +3,7 @@
 import {
   ensureConfigured,
   expect,
+  hydrated,
   listsInTab,
   pickersInSheet,
   isTouch,
@@ -103,6 +104,7 @@ test.describe("regressions", () => {
     await sql(`with l as (insert into sp_goal_lists (user_id, name) values (${OWNER}, 'Health') returning id)
       insert into sp_goals (user_id, list_id, name, type, total_amount) select ${OWNER}, id, 'Water', 'progress', 100 from l`);
     await page.goto("/goals");
+    await hydrated(page);
     await page.getByRole("button", { name: "Open Health" }).click();
     const row = page.getByTestId("goal-row").filter({ hasText: "Water" });
     const plus = row.getByRole("button", { name: "Increase Water" });
@@ -131,6 +133,7 @@ test.describe("regressions", () => {
 
   test("double-activating Create makes one list", async ({ page }, info) => {
     await page.goto("/tasks");
+    await hydrated(page);
     if (listsInTab(info.project.name))
       await page.getByRole("radio", { name: "Lists", exact: true }).click();
     const panel = page.getByTestId("task-lists").filter({ visible: true });
@@ -296,6 +299,7 @@ test.describe("regressions", () => {
     await sql(`with l as (insert into sp_goal_lists (user_id, name) values (${OWNER}, 'Health') returning id)
       insert into sp_goals (user_id, list_id, name, type, total_amount) select ${OWNER}, id, 'Water', 'progress', 100 from l`);
     await page.goto("/goals");
+    await hydrated(page);
     await page.getByRole("button", { name: "Open Health" }).click();
     await page.waitForTimeout(1500);
     await goOffline(context, page);
@@ -453,6 +457,7 @@ test.describe("regressions", () => {
     test.skip(isTouch(info.project.name), "keyboard path");
     await sql(`update sp_settings set lock_after_minutes = 5`);
     await page.goto("/tasks");
+    await hydrated(page);
     await page.getByLabel("Task name").click();
     // The lock arms once the settings have loaded and stamps the time of last activity.
     await page.waitForFunction(() => localStorage.getItem("sp-last-active") !== null);
@@ -561,6 +566,7 @@ test.describe("regressions", () => {
       if (m.type() === "error" || m.type() === "warning") warnings.push(m.text());
     });
     await page.goto("/tasks");
+    await hydrated(page);
     await page.getByRole("radio", { name: "All", exact: true }).click();
     await page.getByRole("switch", { name: "Show completed" }).click();
     await expect(page.getByTestId("all-tab")).toContainText("Old done 2");

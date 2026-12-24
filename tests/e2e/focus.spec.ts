@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import {
   ensureConfigured,
   expect,
+  hydrated,
   isPhone,
   realtimeDelivering,
   realtimeReady,
@@ -228,6 +229,7 @@ test.describe("focus", () => {
 
   test("timer settings, keyboard control and fullscreen", async ({ page }, info) => {
     await page.goto("/focus");
+    await hydrated(page);
     await page.getByRole("button", { name: "Timer settings" }).click();
     const sheet = page.getByTestId("focus-settings");
     await sheet.getByRole("button", { name: "Increase Focus" }).click();

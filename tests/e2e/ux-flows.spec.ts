@@ -7,6 +7,7 @@ import {
   atRest,
   ensureConfigured,
   expect,
+  hydrated,
   isPhone,
   isTouch,
   listsInTab,
@@ -46,6 +47,7 @@ test.describe("ux flows", () => {
        insert into sp_tasks (user_id, name, list_id) select ${OWNER}, 'Milk', id from l`,
     );
     await page.goto("/tasks");
+    await hydrated(page);
     if (listsInTab(info.project.name))
       await page.getByRole("radio", { name: "Lists", exact: true }).click();
     const lists = page.getByTestId("task-lists").filter({ visible: true });
@@ -201,6 +203,7 @@ test.describe("ux flows", () => {
 
   test("the emoji picker opens in place, with one scrollbar and whole rows", async ({ page }) => {
     await page.goto("/goals");
+    await hydrated(page);
     await page.getByRole("button", { name: "New goal list" }).click();
     await page.getByRole("button", { name: /^Emoji/ }).click();
     const search = page.getByLabel("Search emoji");
@@ -257,6 +260,7 @@ test.describe("ux flows", () => {
       await route.continue();
     });
     await page.goto("/tasks");
+    await hydrated(page);
     await page.getByTestId("task-lists").filter({ visible: true }).getByText("Groceries").click();
     await page.getByRole("button", { name: "Edit list" }).click();
     const tile = page.getByRole("button", { name: /emoji/i }).first();
@@ -304,6 +308,7 @@ test.describe("ux flows", () => {
   }, info) => {
     test.skip(!isPhone(info.project.name), "the sheet is the phone layout");
     await page.goto("/goals");
+    await hydrated(page);
     await page.getByRole("button", { name: "New goal list" }).click();
     await page.getByRole("button", { name: /^Emoji/ }).click();
     await expect(page.getByRole("gridcell").first()).toBeVisible();
@@ -339,6 +344,7 @@ test.describe("ux flows", () => {
          (values ('Under', 5, 1), ('Beyond', 15, 2), ('Stellar', 25, 3), ('Supernova', 40, 4)) as v(name, cur, ord)`,
     );
     await page.goto("/goals");
+    await hydrated(page);
     await page.getByText("Reading").first().click();
     const bar = (name: string) => page.getByRole("progressbar", { name: `${name} progress` });
     await expect(bar("Under")).not.toHaveAttribute("data-over");
