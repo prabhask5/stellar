@@ -212,7 +212,16 @@ test.describe("native feel", () => {
     const before = (
       await sql(`select count(*)::int as n from sp_tasks where deleted_at is null`)
     )[0]!.n;
-    await page.evaluate(() => window.scrollTo(0, 0));
+    // Scrolling lets go of a row, so the page has said that it scrolled before the swipe begins.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const said = () => requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          if (window.scrollY === 0) return said();
+          window.addEventListener("scroll", said, { once: true });
+          window.scrollTo(0, 0);
+        }),
+    );
     await swipeRow("09", -290);
     await expect(page.getByText("Task deleted")).toBeVisible();
     await expect
