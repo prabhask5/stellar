@@ -140,7 +140,7 @@ test.describe("routines", () => {
     await panel.getByLabel("Water amount").press("Enter");
     await expect(panel.getByTestId("day-percent")).toHaveText("100%");
     await expect(ring).toHaveAttribute("data-percent", "100");
-    await expect(summary).toContainText("All done");
+    await expect(summary).toContainText("2 of 2 done");
     await page.waitForTimeout(400);
     const full = await look();
     expect(full.number, "the colour did not change with progress").not.toBe(empty.number);

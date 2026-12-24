@@ -404,6 +404,10 @@ function Pane({
       <Dialog.Content
         asChild
         forceMount
+        // An Undo beside the sheet is not a way out of it.
+        onInteractOutside={(e) => {
+          if ((e.target as Element | null)?.closest("[data-toasts]")) e.preventDefault();
+        }}
         // Focus goes to the sheet itself, unless a field in it has already taken it: a ring
         // around the first button would say that something is chosen.
         onOpenAutoFocus={(e) => {

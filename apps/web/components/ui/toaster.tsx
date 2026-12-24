@@ -84,6 +84,9 @@ export function Toaster() {
     <div
       role="region"
       aria-label="Notifications"
+      // Stays readable, and its Undo within reach, while a sheet is open.
+      aria-live="polite"
+      data-toasts
       className="pointer-events-none fixed right-0 z-[80] flex flex-col items-center gap-2 px-4"
       style={{ left: "var(--nav-w)", bottom: "calc(var(--toast-bottom) + var(--kb))" }}
     >

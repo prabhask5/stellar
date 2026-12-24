@@ -30,7 +30,7 @@ test.describe("app shell", () => {
     );
     const card = page.getByTestId("today-card");
     await expect(card.getByText("Nothing left in orbit today.")).toBeVisible();
-    await expect(card.getByText("None today")).toBeVisible();
+    await expect(card.getByText("None", { exact: true })).toBeVisible();
     await shot("home-empty");
 
     // Navigation adapts: floating tab bar on phones, sidebar on desktop.

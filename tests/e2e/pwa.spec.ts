@@ -152,9 +152,7 @@ test.describe("PWA", () => {
     await name.press("Enter");
     await expect(page.getByTestId("today-tab")).toContainText("Written offline");
     await page.getByRole("checkbox", { name: "Complete “Cached task”" }).click();
-    await expect(page.getByTestId("task-row").filter({ hasText: "Cached task" })).toBeHidden({
-      timeout: 4000,
-    });
+    await expect(page.getByRole("list", { name: "Completed today" })).toContainText("Cached task");
     expect(
       (await sql(`select count(*)::int as n from sp_tasks where name = 'Written offline'`))[0]?.n,
     ).toBe(0);
@@ -424,7 +422,7 @@ test.describe("safe areas across the device matrix", () => {
         if (device.width < 768) {
           // Floating tab bar: above the home indicator, inside the side insets, and content can scroll clear of it.
           expect(Math.round(device.height - m.nav!.bottom), where).toBe(
-            Math.max(12, device.bottom),
+            Math.max(14, device.bottom),
           );
           expect(m.nav!.left, where).toBeGreaterThanOrEqual(Math.max(16, device.side) - 0.5);
           expect(m.nav!.right, where).toBeLessThanOrEqual(

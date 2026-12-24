@@ -92,7 +92,9 @@ test.describe("regressions", () => {
     });
     expect(seen).toEqual([0, 0, 0, 0]);
     await expect(page.getByText("4 tasks completed")).toBeVisible();
-    await expect(page.getByTestId("today-tab").getByTestId("task-row")).toHaveCount(1);
+    await expect(
+      page.getByRole("list", { name: "Today's tasks" }).getByTestId("task-row"),
+    ).toHaveCount(1);
   });
 
   test("ten rapid + taps on a progress goal add exactly ten and never step back", async ({

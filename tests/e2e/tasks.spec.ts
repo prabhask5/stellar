@@ -177,7 +177,7 @@ test.describe("tasks", () => {
   }) => {
     await seedSample();
     await page.goto("/tasks");
-    const row = page.getByTestId("task-row").filter({ hasText: "Grocery run" });
+    const row = rows(page, "Today's tasks").filter({ hasText: "Grocery run" });
     const box = row.getByRole("checkbox");
     await box.click();
     // Optimistic: checked immediately, still visible while it lingers.
@@ -203,12 +203,14 @@ test.describe("tasks", () => {
       )
       .toBe(false);
 
-    // "Show completed" reveals finished tasks, struck through.
+    // What is done stays below, struck through, and folds away.
     await row.getByRole("checkbox").click();
     await expect(row).toBeHidden({ timeout: 3000 });
-    await page.getByRole("switch", { name: "Show completed" }).click();
     await expect(rows(page, "Completed today")).toHaveText([/Grocery run/]);
-    await page.getByRole("switch", { name: "Show completed" }).click();
+    await page.getByRole("button", { name: /^Done today, 1/ }).click();
+    await expect(rows(page, "Completed today")).toHaveCount(0);
+    await page.getByRole("button", { name: /^Done today, 1/ }).click();
+    await expect(rows(page, "Completed today")).toHaveCount(1);
   });
 
   test("task detail: edit, move to a list (clears dates), delete with undo", async ({ page }) => {

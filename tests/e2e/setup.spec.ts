@@ -7,7 +7,6 @@ import {
   DATABASE_URL,
   enterPin,
   expect,
-  isTouch,
   PIN,
   resetInstance,
   SERVICE_KEY,

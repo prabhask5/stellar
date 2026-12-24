@@ -24,7 +24,7 @@
   /* Space a scroll container must leave free below its content. */
   --bottom-clearance: calc(var(--tabbar-h) + var(--tabbar-bottom) + 44px);
   /* Above the title: clear of the status bar, and never tight. */
-  --page-top: max(60px, calc(var(--sat) + 1px));
+  --page-top: max(60px, calc(var(--sat) + 8px));
   --nav-w: 0px;
   color-scheme: dark;
 }
