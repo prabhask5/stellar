@@ -155,24 +155,26 @@ export function LockScreen({ mode, onSuccess }: LockScreenProps) {
     >
       <section
         ref={card}
-        className="glass wash-gold w-[340px] max-w-full rounded-[32px] px-[30px] pb-[26px] pt-[34px] text-center short:pb-5 short:pt-6"
+        className="glass wash-gold w-[340px] max-w-full rounded-[32px] px-[30px] pb-[26px] pt-[34px] text-center short:pb-5 short:pt-6 flat:grid flat:w-[600px] flat:grid-cols-2 flat:items-center flat:py-3"
         data-testid="lock-card"
       >
-        <h1 id="lock-title" className="text-[26px] font-semibold leading-8 tracking-[-0.014em]">
-          Welcome back
-        </h1>
-        <p
-          className={cx(
-            "mt-1 text-balance text-[15px] leading-[18px]",
-            locked || error ? "text-warning" : "text-fg-2",
-          )}
-          role="alert"
-          aria-live="assertive"
-        >
-          {locked
-            ? `Too many attempts. Try again in ${formatWait(waitSeconds)}.`
-            : (error ?? "Enter your PIN")}
-        </p>
+        <div>
+          <h1 id="lock-title" className="text-[26px] font-semibold leading-8 tracking-[-0.014em]">
+            Welcome back
+          </h1>
+          <p
+            className={cx(
+              "mt-1 text-balance text-[15px] leading-[18px]",
+              locked || error ? "text-warning" : "text-fg-2",
+            )}
+            role="alert"
+            aria-live="assertive"
+          >
+            {locked
+              ? `Too many attempts. Try again in ${formatWait(waitSeconds)}.`
+              : (error ?? "Enter your PIN")}
+          </p>
+        </div>
         <PinPad
           label="PIN"
           value={pin}

@@ -491,11 +491,10 @@ test.describe("universe", () => {
         (window as unknown as W).__stellarUniverse.emit({
           type: "task_completed",
           id: `burst-${i}`,
-          origin: { x: 80, y: 300 + i * 20 },
         });
         await new Promise((r) => setTimeout(r, 30));
       }
-      // Each is carried into the sky by a spark first, and plays when that lands.
+      // Without an origin no spark carries them up first, so they arrive as they were sent.
       let most = 0;
       for (const until = performance.now() + 3000; performance.now() < until;) {
         const probed = await (window as unknown as W).__stellarUniverse.probe();
@@ -578,8 +577,11 @@ test.describe("universe", () => {
     await quality.getByRole("radio", { name: /^Low/ }).click();
     await expect(page.locator("html")).toHaveAttribute("data-tier", "low");
     await expect.poll(async () => (await probe(page)).tier).toBe("low");
-    // It draws. How much of the galaxy is on a small screen here depends on where it stands.
-    await expect.poll(async () => (await probe(page)).lit).toBeGreaterThan(20);
+    // It draws: at home, where the whole galaxy is.
+    const nav = page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
+    await nav.getByRole("link", { name: "Universe" }).click();
+    await expect.poll(async () => (await probe(page)).lit).toBeGreaterThan(200);
+    await page.goBack();
     await quality.getByRole("radio", { name: /^High/ }).click();
     await expect(page.locator("html")).toHaveAttribute("data-tier", "high");
     await expect.poll(async () => (await probe(page)).tier).toBe("high");

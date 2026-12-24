@@ -769,6 +769,10 @@ html[data-aside] .sp-app {
   transform: scale(0.94);
   pointer-events: none;
 }
+/* Whenever the page is away, so is the small title over it on a phone. */
+html:is([data-aside], [data-cinema], [data-away], [data-fullscreen]) .sp-compact-bar {
+  opacity: 0 !important;
+}
 html[data-aside] .sp-side {
   transform: translateX(-100%);
   opacity: 0;

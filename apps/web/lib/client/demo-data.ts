@@ -178,8 +178,9 @@ export function seedDemo(): void {
     routines.forEach((r, i) => {
       const weekday = new Date(`${day(d)}T12:00:00Z`).getUTCDay();
       if (r.frequency === "weekdays" && !r.weekdays?.includes(weekday)) return;
-      // A fixed pattern, so the calendar shows full, partial and missed days.
-      const score = (d * 7 + i * 13 + 100) % 10;
+      // A fixed pattern, so the calendar shows streaks of full days, and partial ones between.
+      const full = d < 0 && [0, 1, 2, 4, 5, 7].includes((d + 900) % 9);
+      const score = full ? 9 : (d * 7 + i * 13 + 1000) % 10;
       if (d === 0 && i > 1) return; // leave something to do today
       if (score < 2) return;
       const total = r.total_amount ?? 0;

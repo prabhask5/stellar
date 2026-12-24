@@ -190,8 +190,12 @@ test.describe("the light", () => {
     await sql(
       `insert into sp_tasks (user_id, name, due_date) values (${OWNER}, 'Later', ${today})`,
     );
+    const live = realtimeReady(page);
     await page.goto("/tasks");
     await expect(page.getByTestId("today-tab")).toContainText("Later");
+    // The parts that say so load when the browser is idle; a late "connected" would say online.
+    await live;
+    await expect(page.locator("[data-toasts]")).toBeAttached();
     await goOffline(context, page);
     await expect(page.getByText("You're offline. Keep going.")).toBeVisible();
     await page.getByRole("checkbox", { name: "Complete “Later”" }).click();

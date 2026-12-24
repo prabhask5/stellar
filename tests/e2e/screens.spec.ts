@@ -87,6 +87,12 @@ async function problemsOn(page: Page, screen: string, axe: boolean): Promise<str
   for (const el of facts.overflow) out.push(`${screen}: overflows sideways: ${el}`);
   for (const name of facts.selectable) out.push(`${screen}: selectable control "${name}"`);
   if (axe) {
+    // What the data brought has faded in: half-way there, its contrast is nobody's design.
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll(".sp-known, .sp-known *")].every((el) =>
+        el.getAnimations().every((a) => a.playState !== "running"),
+      ),
+    );
     const res = await new AxeBuilder({ page }).exclude(".sp-sky").exclude(".sp-universe").analyze();
     for (const v of res.violations)
       if (v.impact === "serious" || v.impact === "critical")
