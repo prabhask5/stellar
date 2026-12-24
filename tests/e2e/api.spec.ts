@@ -613,7 +613,13 @@ test.describe("REST API v1", () => {
     );
     expect(next.body.reset).toBe(false);
     expect(next.body.tables.tasks.deleted_ids).toContain(task.body.id);
-    expect(next.body.tables.quotes.data).toEqual([]);
+    // The last five seconds before that time are sent again (a change commits after it is stamped),
+    // and the quotes of a planner made just now can be among them. Nothing older is.
+    const from = Date.parse(all.body.server_time as string) - 5000;
+    const older = (next.body.tables.quotes.data as Json[]).filter(
+      (q) => Date.parse(q.updated_at) <= from,
+    );
+    expect(older).toEqual([]);
 
     const old = encodeURIComponent(new Date(Date.now() - 31 * 86_400_000).toISOString());
     expect((await api.get(`/sync?updated_since=${old}`)).body.reset).toBe(true);

@@ -275,7 +275,7 @@ A spiral galaxy drawn behind the interface, with momentary events for what the o
 
 ### Quality
 
-`renderer/quality.ts`: a tier sets star count, pixel budget and bloom only — High 190k stars / 2.4 MP / bloom, Balanced 110k / 1.4 MP / bloom, Low 60k / 0.9 MP / none. _Auto_ reads the GPU string, memory, cores, data saver and battery, then judges the first 120 live frames. A step down is remembered for a week and **never applied mid-view**, only at the next navigation under a cross-fade. Software rendering, data saver, and a device that manages under about 12 frames a second get Low and a still sky.
+`renderer/quality.ts`: a tier sets star count, pixel budget and bloom only — High 190k stars / 2.4 MP / bloom, Balanced 110k / 1.4 MP / bloom, Low 60k / 0.9 MP / none. _Auto_ reads the GPU string, memory, cores, data saver and battery, then judges the first 120 live frames. A step down is remembered for a week and **never applied mid-view**, only at the next navigation under a cross-fade. Software rendering, data saver, and a device that manages under about 12 frames a second get Low and a still sky. A tier chosen in Settings is kept, also there, but after each slow frame the engine rests for as long as the frame took (`restAfter`): drawn flat out in software, a galaxy takes the processor from the interface.
 
 ### Events
 
