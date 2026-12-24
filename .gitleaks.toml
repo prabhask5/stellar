@@ -12,3 +12,8 @@ paths = [
   # a made-up value in the tests of the encryption
   '''^(apps/web/lib/server|tests/unit/web/server)/crypto\.test\.ts$''',
 ]
+regexTarget = "match"
+regexes = [
+  # not a key: the template that puts the header back around one that is pasted in
+  '''-----BEGIN PRIVATE KEY-----\\n\$\{body\.match''',
+]
