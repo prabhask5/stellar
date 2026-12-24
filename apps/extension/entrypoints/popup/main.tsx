@@ -12,6 +12,7 @@ import {
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
 import { ApiError, findInstance, type InstanceInfo, pinLogin } from "../../lib/api.ts";
+import { localEndsAt } from "../../lib/blocking.ts";
 import { clientFor } from "../../lib/client.ts";
 import { Face } from "../../lib/face.tsx";
 import { setConnection, setStatus } from "../../lib/storage.ts";
@@ -332,7 +333,7 @@ function Timer({
   connection: Connection;
   status: LinkStatus;
 }) {
-  const now = useNow(250);
+  const now = useNow(250, localEndsAt(snapshot));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { state, settings, blocking } = snapshot;

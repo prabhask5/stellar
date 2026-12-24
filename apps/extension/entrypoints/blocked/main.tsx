@@ -67,7 +67,7 @@ function useWayBack(target: string | null, open: boolean): void {
  */
 function Blocked() {
   const { loaded, connection, snapshot, status } = useLink();
-  const now = useNow(250);
+  const now = useNow(250, snapshot ? localEndsAt(snapshot) : null);
   const { site, target } = useMemo(
     () => parseBlockedLocation(window.location.search, window.location.hash),
     [],

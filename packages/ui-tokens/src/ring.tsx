@@ -109,7 +109,7 @@ export function TimerRing({
   );
 }
 
-/** "24:59": the digits that change drop into place while the timer runs. */
+/** "24:59": while the timer runs the last digit just changes; the others drop into place. */
 export function Clock({
   value,
   running,
@@ -126,7 +126,7 @@ export function Clock({
     last.current = value;
     if (!running || was === value || was.length !== value.length || !ref.current) return;
     [...ref.current.children].forEach((digit, i) => {
-      if (was[i] === value[i]) return;
+      if (was[i] === value[i] || i === value.length - 1) return;
       play(digit, [{ transform: "translateY(24%)", opacity: 0 }, {}], {
         duration: 420,
         easing: SPRING,

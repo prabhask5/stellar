@@ -225,8 +225,15 @@ export async function settle(page: Page, until: () => Promise<boolean>, ms = 0):
   throw new Error("the page did not get there");
 }
 
-/** How far two pictures of the same size are apart: the average per channel, 0…255. */
-export function difference(page: Page, a: Buffer, b: Buffer): Promise<number> {
+/**
+ * How far two pictures of the same size are apart, per channel, 0…255: on average, and in the
+ * square of 40 pixels where they differ most, since one missing thing is lost in an average.
+ */
+export function difference(
+  page: Page,
+  a: Buffer,
+  b: Buffer,
+): Promise<{ all: number; worst: number; at: string }> {
   return page.evaluate(
     async ([a, b]) => {
       const pixels = async (data: string) => {
@@ -237,10 +244,26 @@ export function difference(page: Page, a: Buffer, b: Buffer): Promise<number> {
         return ctx.getImageData(0, 0, image.width, image.height);
       };
       const [x, y] = [await pixels(a!), await pixels(b!)];
-      if (x.width !== y.width || x.height !== y.height) return 255;
+      const { width, height } = x;
+      if (width !== y.width || height !== y.height) return { all: 255, worst: 255, at: "size" };
+      const SIDE = 40;
+      const across = Math.ceil(width / SIDE);
+      const squares = new Float64Array(across * Math.ceil(height / SIDE));
       let sum = 0;
-      for (let i = 0; i < x.data.length; i++) sum += Math.abs(x.data[i]! - y.data[i]!);
-      return sum / (x.width * x.height * 3);
+      for (let i = 0; i < x.data.length; i++) {
+        const d = Math.abs(x.data[i]! - y.data[i]!);
+        if (!d) continue;
+        sum += d;
+        const pixel = i >> 2;
+        const row = Math.floor(Math.floor(pixel / width) / SIDE);
+        squares[row * across + Math.floor((pixel % width) / SIDE)]! += d;
+      }
+      const most = squares.reduce((m, v, i) => (v > squares[m]! ? i : m), 0);
+      return {
+        all: sum / (width * height * 3),
+        worst: squares[most]! / (SIDE * SIDE * 3),
+        at: `${(most % across) * SIDE},${Math.floor(most / across) * SIDE}`,
+      };
     },
     [a.toString("base64"), b.toString("base64")],
   );

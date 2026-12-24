@@ -69,7 +69,7 @@ export function ListCard({
         onClick={onOpen}
         className={cx(
           "no-hit flex size-full flex-col items-start rounded-[inherit] p-4 text-left",
-          kind === "goal" ? "min-h-[150px]" : "min-h-[132px]",
+          kind === "goal" ? "min-h-[150px]" : "min-h-[132px] justify-center",
         )}
       >
         <span className="sp-ink block w-full">
@@ -85,7 +85,9 @@ export function ListCard({
             {name}
           </span>
           {children}
-          <span className="block text-[13px] leading-[18px] text-fg-2 tnum">{meta}</span>
+          <span className={kind === "goal" ? "block text-[13px] leading-[18px]" : "block"}>
+            <span className="text-[13px] leading-[18px] text-fg-2 tnum">{meta}</span>
+          </span>
         </span>
       </button>
       {handle && (

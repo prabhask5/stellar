@@ -38,7 +38,11 @@ export const phaseColor = (phase: TimerPhase): string =>
 /** What is left of the phase, in milliseconds and as a share of it. */
 function useRemaining(state: FocusState, settings: FocusSettings) {
   const running = state.status === "running";
-  const now = useTick(250, running);
+  const now = useTick(
+    250,
+    running,
+    state.phase_ends_at ? Date.parse(state.phase_ends_at) : undefined,
+  );
   const cfg = toTimerSettings(settings);
   const total = state.phase_total_ms ?? phaseDurationMs(state.phase, cfg);
   // Never more than the phase is long: this device's guess at the start time and the

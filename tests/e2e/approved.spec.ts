@@ -26,6 +26,8 @@ test.use({ timezoneId: "UTC" });
 const MOVING = 3;
 /** And once everything is at rest. */
 const STILL = 1.5;
+/** In the square where they differ most: nothing is missing, and nothing stands elsewhere. */
+const WORST = { moving: 24, still: 13 };
 
 /** Presses the last visible element that matches, the way a finger does. */
 const press = (page: Page, selector: string) =>
@@ -51,6 +53,8 @@ interface Film {
   /** Only this part of the picture. */
   part?: { app: string; approved: string };
   phone?: boolean;
+  /** In place of `WORST.moving`. */
+  worst?: number;
   /** In place of `STILL`. */
   still?: number;
 }
@@ -108,6 +112,8 @@ const FILMS: Record<string, Film> = {
     from: "/focus",
     press: { app: ".sp-ctl--play", approved: ".fx .play" },
     at: [...steps(2000, 280), 5400, 5800, 6400, 7000],
+    // The seconds are the server's, so a digit may drop into place a moment earlier or later.
+    worst: 60,
   },
   "a task is done": {
     from: "/tasks",
@@ -122,13 +128,25 @@ const FILMS: Record<string, Film> = {
 
 /** What the owner's data, not the design, decides: the same in both, or in neither. */
 async function evenOut(page: Page): Promise<void> {
+  // By a class, which the picture of a page that leaves keeps; it has no names for tests.
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll("[data-testid=manage-routines]"))
+      el.classList.add("film-bar");
+    for (const el of document.querySelectorAll("[data-testid=session-log] ~ button"))
+      el.classList.add("film-more");
+    for (const el of document.querySelectorAll("[data-testid=session-log] *"))
+      el.classList.add("film-log");
+  });
   await page.addStyleTag({
     content: `
       #try-open, .sp-sky, .sp-universe { visibility: hidden !important }
       /* What the app can do besides, that the approved pictures have no place for. */
-      [role=dialog] button[aria-label^=Edit], [data-testid=manage-routines] { visibility: hidden !important }
+      [role=dialog] button[aria-label^=Edit], .film-bar, [data-testid=manage-routines] { visibility: hidden !important }
+      .film-more, [data-testid=session-log] ~ button { display: none !important }
+      /* A second more or less since each was opened. */
+      .count .sx b, [data-unit=seconds] { visibility: hidden !important }
       /* Totals and the log of a real timer. How many devices are connected. */
-      .nums b, .sp-stat > p + p, .sess .row *, [data-testid=session-log] *,
+      .nums b, .sp-focus-page .sp-stat > p + p, .sess .row *, .film-log, [data-testid=session-log] *,
       #sync i, .sp-stars i, #sync, [data-sync-status] { visibility: hidden !important }`,
   });
 }
@@ -175,18 +193,81 @@ test.describe("the approved design", () => {
         app.evaluate(
           () =>
             !document.querySelector("[data-waiting]") &&
+            // The glass is lit: the code of the light is here, however busy the machine.
+            [...document.querySelectorAll<HTMLElement>("main .glass")].some((el) =>
+              el.style.getPropertyValue("--lx"),
+            ) &&
             !!document.querySelector('.sp-universe[data-ready="true"]'),
         ),
       10,
     );
-    await evenOut(app);
     await run(app, 5000);
+    // The other pages are being fetched now that this one is quiet: whole when they are opened.
+    await app.waitForLoadState("networkidle");
+    await run(app, 200);
+    await evenOut(app);
     await approved.goto(`${APPROVED}#${from.slice(1) || "universe"}`);
     await approved.waitForFunction(() => "stellar" in window);
     await evenOut(approved);
     await run(approved, 3600);
     return { app, approved };
   };
+
+  /** Every word on a page: where it stands, how large, how heavy, in which colour. */
+  const wordsOf = (page: Page) =>
+    page.evaluate(() => {
+      const out: { text: string; at: number[]; look: string }[] = [];
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      while (walk.nextNode()) {
+        const node = walk.currentNode as Text;
+        const text = node.data.trim();
+        const el = node.parentElement!;
+        if (!text || el.closest(".sr-only, script, style, #try-open")) continue;
+        const from = node.data.indexOf(text);
+        range.setStart(node, from);
+        range.setEnd(node, from + text.length);
+        const { x, y, width, height } = range.getBoundingClientRect();
+        const css = getComputedStyle(el);
+        if (!width || css.visibility === "hidden") continue;
+        const look = [css.fontSize, css.fontWeight, css.letterSpacing, css.color].join(" ");
+        out.push({ text, at: [x + scrollX, y + scrollY, width, height], look });
+      }
+      return out;
+    });
+
+  for (const from of ["/", "/tasks", "/goals", "/routines", "/focus"])
+    test(`every word stands where it was approved: ${from}`, async ({ context }, info) => {
+      const phone = info.project.name !== "desktop";
+      test.skip(phone && info.project.name !== "iphone-15-pro", "on a desktop and one phone");
+      // There the app's own two controls stand between the timer and the numbers.
+      test.skip(phone && from === "/focus", "on a desktop");
+      test.setTimeout(120_000);
+      const { app, approved } = await openBoth(context, from, phone);
+      await quoteOf(app);
+      await quoteOf(approved);
+      const ours = await wordsOf(app);
+      const wrong: string[] = [];
+      let found = 0;
+      for (const word of await wordsOf(approved)) {
+        const away = (w: (typeof ours)[number]) =>
+          Math.abs(w.at[0]! - word.at[0]!) + Math.abs(w.at[1]! - word.at[1]!);
+        // What the app says in other words, or in two pieces, is for the films to compare.
+        const [same] = ours.filter((w) => w.text === word.text).sort((a, b) => away(a) - away(b));
+        if (!same) continue;
+        found++;
+        ours.splice(ours.indexOf(same), 1);
+        const off = same.at.map((v, i) => v - word.at[i]!);
+        if (off.some((d) => Math.abs(d) > 1) || same.look !== word.look)
+          wrong.push(
+            `“${word.text}” by ${off.map((d) => d.toFixed(1)).join(", ")}: ${same.look}, not ${word.look}`,
+          );
+      }
+      expect(wrong).toEqual([]);
+      expect(found).toBeGreaterThan(20);
+      await app.close();
+      await approved.close();
+    });
 
   for (const [name, film] of Object.entries(FILMS)) {
     test(name, async ({ context }, info) => {
@@ -207,11 +288,12 @@ test.describe("the approved design", () => {
         await run(approved, moment - at);
         at = moment;
         const [a, b] = await photographs(app, approved, film.part);
-        const d = await difference(approved, a, b);
-        seen.push(`${moment}: ${d.toFixed(2)}`);
+        const { all: d, worst, at: where } = await difference(approved, a, b);
+        seen.push(`${moment}: ${d.toFixed(2)} (${worst.toFixed(1)} at ${where})`);
         const last = moment === film.at.at(-1);
         const allowed = last ? (film.still ?? STILL) : MOVING;
-        if (d > allowed) {
+        const spot = last ? WORST.still : (film.worst ?? WORST.moving);
+        if (d > allowed || worst > spot || process.env.KEEP) {
           for (const [of, body] of [
             ["approved", b],
             ["app", a],
@@ -222,6 +304,7 @@ test.describe("the approved design", () => {
           }
         }
         expect.soft(d, `${moment} ms after the press`).toBeLessThanOrEqual(allowed);
+        expect.soft(worst, `${moment} ms after the press, at ${where}`).toBeLessThanOrEqual(spot);
       }
       info.annotations.push({ type: "difference", description: seen.join(", ") });
       if (process.env.SHOW_DIFFERENCE) console.info(name, seen.join(", "));

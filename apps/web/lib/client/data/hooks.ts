@@ -114,8 +114,12 @@ export function useToday(): DateStr {
   return todayIn(tz, hydrated && now ? now : serverNow());
 }
 
-/** A fast clock for countdowns: re-renders every `intervalMs` while mounted and visible. */
-export function useTick(intervalMs = 250, active = true): number {
+/**
+ * A fast clock for countdowns: re-renders every `intervalMs` while mounted and visible. With
+ * `edge`, the moment that is counted down to, also exactly as each whole second passes, so
+ * that every device shows the same second.
+ */
+export function useTick(intervalMs = 250, active = true, edge?: number): number {
   const [now, setNow] = useState(() => serverNow());
   // The clock is read again in the very render that turns ticking on. Otherwise the first
   // frame after Start or Resume is drawn with the time this was last looked at, and the
@@ -127,8 +131,17 @@ export function useTick(intervalMs = 250, active = true): number {
   }
   useEffect(() => {
     if (!active) return;
-    const t = setInterval(() => setNow(serverNow()), intervalMs);
-    return () => clearInterval(t);
-  }, [intervalMs, active]);
+    let t: ReturnType<typeof setTimeout>;
+    const next = () => {
+      const left = edge === undefined ? Infinity : (((edge - serverNow()) % 1000) + 1000) % 1000;
+      t = setTimeout(tick, Math.min(intervalMs, left + 1));
+    };
+    const tick = () => {
+      setNow(serverNow());
+      next();
+    };
+    next();
+    return () => clearTimeout(t);
+  }, [intervalMs, active, edge]);
   return now;
 }

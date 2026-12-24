@@ -71,7 +71,9 @@ function StatTile({
 }) {
   return (
     <div className="sp-stat min-w-0 px-3 pb-[11px] pt-3">
-      <p className="text-[13px] text-fg-2">{label}</p>
+      <p>
+        <span className="text-[13px] leading-[18px] text-fg-2">{label}</span>
+      </p>
       <p
         className={cx(
           "mt-0.5 truncate font-semibold leading-8 tracking-[-0.02em] text-fg tnum",
@@ -131,6 +133,8 @@ function ReachControl() {
   return (
     <SegmentedControl
       label="How far to look"
+      fit="content"
+      className="!w-full"
       value={reach}
       onChange={(next) => setUniverseState({ reach: next })}
       options={REACHES}

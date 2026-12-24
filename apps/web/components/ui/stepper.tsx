@@ -103,7 +103,7 @@ export function Stepper({
       onContextMenu={(e) => e.preventDefault()}
       className="flex h-[38px] w-11 items-center justify-center text-fg transition-colors duration-100 hover:bg-fill-selected active:bg-fill-thumb disabled:text-fg-2/40"
     >
-      <span aria-hidden="true" className="pb-0.5 text-[20px] leading-9">
+      <span aria-hidden="true" className="text-[20px] leading-9">
         {dir > 0 ? "+" : "−"}
       </span>
     </button>
@@ -120,7 +120,7 @@ export function Stepper({
       data-bone="block"
     >
       {button(-1)}
-      <span className="w-px self-stretch bg-separator" aria-hidden="true" />
+      <span className="z-[1] -ml-px w-px self-stretch bg-separator" aria-hidden="true" />
       {showValue && (
         <>
           {editing ? (
@@ -154,7 +154,7 @@ export function Stepper({
               {formatAmount(value)}
             </button>
           )}
-          <span className="w-px self-stretch bg-separator" aria-hidden="true" />
+          <span className="z-[1] -ml-px w-px self-stretch bg-separator" aria-hidden="true" />
         </>
       )}
       {button(1)}

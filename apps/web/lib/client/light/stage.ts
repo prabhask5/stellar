@@ -16,6 +16,19 @@ const onScreen = (r: DOMRect): boolean => r.bottom > 0 && r.top < window.innerHe
 /** More than this is a long list, and copying it would cost the new page its first frame. */
 const MAX_COPY = 1600;
 
+/** A planet is painted by a gradient it finds by its id; the copy finds its own, under another name. */
+function keepPaint(copy: HTMLElement): void {
+  for (const el of all<SVGElement>(copy, "svg [id]")) el.id = `was-${el.id}`;
+  for (const el of all<SVGElement>(
+    copy,
+    '[fill^="url(#"], [stroke^="url(#"], [clip-path^="url(#"]',
+  ))
+    for (const name of ["fill", "stroke", "clip-path"]) {
+      const value = el.getAttribute(name);
+      if (value?.startsWith("url(#")) el.setAttribute(name, value.replace("url(#", "url(#was-"));
+    }
+}
+
 /** Called just before React replaces the page. `dir` is 1 towards a later page, -1 back. */
 export function leave(root: HTMLElement, dir: number): void {
   const page = root.querySelector<HTMLElement>("main");
@@ -23,9 +36,10 @@ export function leave(root: HTMLElement, dir: number): void {
   if (page.getElementsByTagName("*").length > MAX_COPY) return;
   const rect = page.getBoundingClientRect();
   const copy = page.cloneNode(true) as HTMLElement;
+  keepPaint(copy);
   // It is only a picture: nothing in it may be found, read out, focused or submitted.
   for (const el of [copy, ...all(copy, "[id],[data-testid],[name],[data-flip]")]) {
-    el.removeAttribute("id");
+    if (!el.closest("svg")) el.removeAttribute("id");
     el.removeAttribute("data-testid");
     el.removeAttribute("name");
     el.removeAttribute("data-flip");

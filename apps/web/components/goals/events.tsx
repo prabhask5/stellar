@@ -110,7 +110,7 @@ function Tiles({ c }: { c: Countdown }) {
             >
               <Roll value={c[u]} />
             </span>
-            <span className="text-[10px] font-semibold uppercase leading-3 tracking-[0.03em] text-[#cbc6e6] md:text-[11px] md:leading-4 md:tracking-[0.06em]">
+            <span className="text-[10px] font-semibold uppercase leading-[22px] tracking-[0.03em] text-[#cbc6e6] md:text-[11px] md:leading-5 md:tracking-[0.06em]">
               {unitName(u, c[u])}
             </span>
           </div>
@@ -317,7 +317,7 @@ export function UpcomingEvents() {
   const tz = useTimeZone();
   const today = useToday();
   const wide = useIsWide();
-  const now = useTick(1000, rows.length > 0);
+  const now = useTick(1000, rows.length > 0, 0);
   const [editing, setEditing] = useState<CountdownEvent | "new" | null>(null);
 
   const ordered = useMemo(
