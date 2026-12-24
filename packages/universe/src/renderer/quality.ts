@@ -213,6 +213,18 @@ export class FrameProbe {
   }
 }
 
+/** The longest pause between two slow frames: with it, the slowest sky still moves about twice a second. */
+const LONGEST_REST_MS = 250;
+
+/**
+ * How long the engine rests after a frame that took `tookMs`. A device that manages fewer frames
+ * than Auto would let move draws half of the time only, whatever the setting: the other half is
+ * the interface's, which shares the processor with a galaxy drawn in software.
+ */
+export function restAfter(tookMs: number): number {
+  return tookMs > FrameProbe.STOP_MS ? Math.min(tookMs, LONGEST_REST_MS) : 0;
+}
+
 /**
  * Holds the tier on screen and the one waiting. A new tier is only ever taken at a boundary
  * (a mode change, a navigation, an explicit choice in Settings), where a cross-fade covers it.

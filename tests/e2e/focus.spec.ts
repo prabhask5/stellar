@@ -199,7 +199,8 @@ test.describe("focus", () => {
     // Both press Skip at the same moment: the version check lets exactly one through.
     // Scheduled inside both pages for the same instant: two clicks sent from the test runner
     // can be far enough apart (Firefox) for the second page to have already seen the first
-    // skip, which makes its own skip a legitimate second one.
+    // skip, which makes its own skip a legitimate second one. A page so busy that it sees the
+    // other's skip before its own time comes does not press: nobody skips what has ended.
     const at = Date.now() + 700;
     await Promise.all(
       [page, page2].map((p) =>
@@ -208,7 +209,8 @@ test.describe("focus", () => {
             new Promise<void>((resolve) =>
               setTimeout(
                 () => {
-                  document.querySelector<HTMLElement>('button[aria-label="Skip phase"]')?.click();
+                  if (document.querySelector('[data-phase="focus"]'))
+                    document.querySelector<HTMLElement>('button[aria-label="Skip phase"]')?.click();
                   resolve();
                 },
                 Math.max(0, t - Date.now()),

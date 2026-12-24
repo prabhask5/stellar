@@ -89,7 +89,8 @@ export async function wipeData(): Promise<void> {
         rounds_before_long = 4, auto_start_breaks = false, auto_start_focus = false, active_block_list_ids = '{}'
         where user_id = uid;
       update public.sp_settings set timezone = 'UTC', week_start = 1, birthdate = null, lifespan_years = 85,
-        quality_tier = 'auto', show_completed = false, lock_after_minutes = null where user_id = uid;
+        quality_tier = 'auto', show_completed = false, lock_after_minutes = null,
+        sky_neighbours = true, sky_remote = true, sky_aside = true where user_id = uid;
     end $$;`);
 }
 

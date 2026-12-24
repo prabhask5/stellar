@@ -38,6 +38,7 @@ import {
   QualityPlan,
   type QualitySetting,
   type QualityTier,
+  restAfter,
   stepDown,
   TIERS,
 } from "./quality.ts";
@@ -203,6 +204,8 @@ export class Engine {
   private startedAt = 0;
   private announced = false;
   private frameMs = 0;
+  /** The pause before the frame that comes next: a slow device's interface gets its turn. */
+  private rest = 0;
   private workMs = 0;
   private readonly sample = new Uint8Array(32 * 32 * 4);
 
@@ -212,6 +215,7 @@ export class Engine {
   };
   private readonly onRestored = () => this.restore();
   private readonly tickBound = (now: number) => this.tick(now);
+  private readonly askBound = () => void this.requestFrame(this.tickBound);
 
   constructor(canvas: OffscreenCanvas | HTMLCanvasElement, post: (message: FromEngine) => void) {
     this.canvas = canvas as Surface;
@@ -692,7 +696,8 @@ export class Engine {
   private wake(): void {
     if (this.scheduled || this.disposed || !this.visible) return;
     this.scheduled = true;
-    this.requestFrame(this.tickBound);
+    if (this.rest > 0) setTimeout(this.askBound, this.rest);
+    else this.requestFrame(this.tickBound);
   }
 
   private get live(): boolean {
@@ -717,8 +722,11 @@ export class Engine {
     const live = this.live;
     const gap = now - this.lastTick;
     // The first frame after a pause is not a long frame. A slow device still gets real
-    // time (up to a quarter second a frame), so a camera move takes as long there as anywhere.
-    const dt = this.lastLive && live ? clamp(gap / 1000, 0, 0.25) : 0;
+    // time (up to half a second a frame), so a camera move takes as long there as anywhere.
+    const dt = this.lastLive && live ? clamp(gap / 1000, 0, 0.5) : 0;
+    // What the frame before took is the gap without the pause after it.
+    const took = Math.max(0, gap - this.rest);
+    this.rest = dt > 0 ? restAfter(took) : 0;
     this.lastTick = now;
 
     const stage = this.stage;
@@ -738,7 +746,7 @@ export class Engine {
         stage.pulse += dt;
         if (stage.pulse > 9) stage.pulse = -1;
       }
-      neighbour?.step(dt);
+      neighbour?.step(Math.min(dt, 0.25)); // (gravity in longer steps throws its stars out)
       this.devices.step(dt);
     }
     this.camera.push = stage.boost * 0.12;
@@ -808,8 +816,8 @@ export class Engine {
     if (drew) {
       this.frames++;
       if (live && dt > 0) {
-        this.frameMs = this.frameMs === 0 ? gap : this.frameMs * 0.95 + gap * 0.05;
-        if (this.probe.frame(gap)) this.judge();
+        this.frameMs = this.frameMs === 0 ? took : this.frameMs * 0.95 + took * 0.05;
+        if (this.probe.frame(took)) this.judge();
       }
       const work = performance.now() - began;
       this.workMs = this.workMs === 0 ? work : this.workMs * 0.95 + work * 0.05;

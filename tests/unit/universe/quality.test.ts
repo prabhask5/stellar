@@ -4,6 +4,7 @@ import {
   chooseQuality,
   type DeviceSignals,
   FrameProbe,
+  restAfter,
   gpuTierFromRenderer,
   QualityPlan,
   stepDown,
@@ -183,6 +184,15 @@ describe("frame probe", () => {
     const probe = new FrameProbe(TIERS.high.frameBudgetMs, false);
     expect(probe.verdict).toBe("ok");
     expect(feed(probe, 500, 400)).toBe(0);
+  });
+});
+
+describe("the pause after a slow frame", () => {
+  it("is as long as the frame was, and none on a device that keeps up", () => {
+    expect(restAfter(16.7)).toBe(0);
+    expect(restAfter(1000 / 13)).toBe(0);
+    expect(restAfter(120)).toBe(120);
+    expect(restAfter(900)).toBe(250);
   });
 });
 
