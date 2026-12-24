@@ -61,7 +61,14 @@ const go = (from: string, to: string, at = steps(1400, 170)): Film => ({
     app: `nav a[href="/${to}"]:not([aria-label="Stellar Planner"])`,
     approved: `[data-go=${to || "universe"}]`,
   },
-  until: (p) => p.evaluate((path) => location.pathname === path, `/${to}`),
+  // The address changes a moment before the page does: it is the page that has to be there.
+  until: (p) =>
+    p.evaluate(
+      ([path, title]) =>
+        location.pathname === path &&
+        !!document.querySelector(".sp-app main h1")?.ariaLabel?.startsWith(title!),
+      [`/${to}`, to ? to[0]!.toUpperCase() + to.slice(1) : "Good"],
+    ),
   at,
   phone: true,
 });
