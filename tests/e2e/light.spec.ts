@@ -150,6 +150,8 @@ test.describe("the light", () => {
     const second = await browser.newContext({
       ...info.project.use,
       baseURL,
+      // Two live skies drawn in software would starve each other; only the first is watched.
+      reducedMotion: "reduce",
       extraHTTPHeaders: { "x-forwarded-for": uniqueIp() },
     });
     try {

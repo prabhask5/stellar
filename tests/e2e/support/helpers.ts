@@ -290,8 +290,14 @@ export async function realtimeDelivering(...pages: Page[]): Promise<void> {
   pages.forEach((page, i) => {
     const ws = realtimeSockets.get(page);
     if (!ws) throw new Error("Call realtimeReady(page) before navigating.");
-    ws.on("framereceived", (frame) => {
-      if (String(frame.payload).includes('"sp_focus_settings"')) seen[i] = true;
+    const listen = (socket: WebSocket) =>
+      socket.on("framereceived", (frame) => {
+        if (String(frame.payload).includes('"sp_focus_settings"')) seen[i] = true;
+      });
+    listen(ws);
+    // The app connects again when a connection is lost, and goes on from there.
+    page.on("websocket", (socket) => {
+      if (socket.url().includes("/realtime/")) listen(socket);
     });
   });
   const TICK_SECONDS = 5;

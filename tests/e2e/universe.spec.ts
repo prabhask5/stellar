@@ -462,7 +462,8 @@ test.describe("universe", () => {
   }) => {
     await setQuality("balanced");
     await sql(
-      `insert into sp_tasks (user_id, name, due_date) values (${OWNER}, 'Light the sky', sp__today(${OWNER}))`,
+      // Two, so that the list is not cleared, which is an event of its own.
+      `insert into sp_tasks (user_id, name, due_date) values (${OWNER}, 'Light the sky', sp__today(${OWNER})), (${OWNER}, 'Later', sp__today(${OWNER}))`,
     );
     await page.goto("/tasks");
     await galaxyReady(page);
