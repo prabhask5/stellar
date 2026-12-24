@@ -5,8 +5,10 @@ import { type DateStr, todayIn, type WeekStart } from "@stellar/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { create } from "zustand";
+import { useMounted } from "@/components/ui/use-media";
 import { type Collections, type CollectionTable, type FocusCache, keys } from "../cache";
 import { serverNow } from "../session";
+import { useSync } from "../sync-store";
 import { fallbackTimeZone, fetchFocus, fetchSettings, loadCollection } from "./core";
 
 /** True once a session (or the remembered connection details) is available, so queries may run. */
@@ -24,6 +26,17 @@ export function useCollection<T extends CollectionTable>(
     enabled: ready,
   });
   return { rows: q.data ?? (EMPTY as unknown as Collections[T][]), loading: q.data === undefined };
+}
+
+/**
+ * Whether a page still waits for its data. It cannot do without `main`. For the `rest` it
+ * waits only while an answer can come: offline, or with a server that does not answer, what
+ * is known can be used, however little of the rest was ever brought to this device.
+ */
+export function useWaiting(main: boolean, rest: boolean): boolean {
+  const mounted = useMounted();
+  const hopeless = useSync((s) => !s.online || s.lost);
+  return !mounted || main || (rest && !hopeless);
 }
 
 export function useSettings(): Settings | undefined {

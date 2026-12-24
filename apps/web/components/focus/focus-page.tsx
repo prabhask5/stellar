@@ -13,11 +13,10 @@ import { Chip } from "@/components/ui/chip";
 import { BellIcon, ExitFullscreenIcon, FullscreenIcon, SlidersIcon } from "@/components/ui/icons";
 import { Page, PageHeader } from "@/components/ui/page";
 import { SegmentedControl } from "@/components/ui/segmented";
-import { useMounted } from "@/components/ui/use-media";
 import { timerAction } from "@/lib/client/data/focus";
 import { focusStats } from "@/lib/client/data/focus-stats";
 import { SAMPLE_BLOCKING, SAMPLE_FOCUS } from "@/lib/client/data/sample";
-import { useCollection, useFocus } from "@/lib/client/data/hooks";
+import { useCollection, useFocus, useWaiting } from "@/lib/client/data/hooks";
 import { BlockingCard } from "./blocking";
 import { FocusSettingsSheet } from "./settings-sheet";
 import { FocusStats } from "./stats";
@@ -32,7 +31,6 @@ const RANGES = [
 ] as const;
 
 export function FocusPage() {
-  const mounted = useMounted();
   const loaded = useFocus();
   const focus = loaded ?? SAMPLE_FOCUS;
   const blockLists = useCollection("sp_block_lists");
@@ -41,13 +39,13 @@ export function FocusPage() {
   const stats = useQuery({ ...focusStats, enabled: loaded !== undefined });
   // Until all of it is known the page has its shape already, but nothing in it can be pressed.
   // The timer does not wait for its chart when counting it fails.
-  const waiting =
-    !mounted ||
-    !loaded ||
+  const waiting = useWaiting(
+    !loaded,
     blockLists.loading ||
-    blockSites.loading ||
-    log.loading ||
-    (stats.isLoading && stats.failureCount === 0);
+      blockSites.loading ||
+      log.loading ||
+      (stats.isLoading && stats.failureCount === 0),
+  );
   const { lists, sites } = waiting
     ? SAMPLE_BLOCKING
     : { lists: blockLists.rows, sites: blockSites.rows };

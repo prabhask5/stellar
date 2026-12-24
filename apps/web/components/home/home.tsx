@@ -43,7 +43,14 @@ import { Roll } from "@/components/ui/roll";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { useMounted } from "@/components/ui/use-media";
 import { withLingering } from "@/lib/client/complete";
-import { useCollection, useFocus, useMinute, useTimeZone, useToday } from "@/lib/client/data/hooks";
+import {
+  useCollection,
+  useFocus,
+  useMinute,
+  useTimeZone,
+  useToday,
+  useWaiting,
+} from "@/lib/client/data/hooks";
 import { dayFraction } from "@/lib/client/data/routines";
 import { sampleEvents, sampleTasks } from "@/lib/client/data/sample";
 import { serverNow } from "@/lib/client/session";
@@ -149,7 +156,7 @@ export function Home() {
   const { rows, loading: tasksLoading } = useCollection("sp_tasks");
   const { rows: events } = useCollection("sp_events");
   const { rows: routines, loading: routinesLoading } = useCollection("sp_routines");
-  const waiting = !mounted || tasksLoading || routinesLoading;
+  const waiting = useWaiting(tasksLoading, routinesLoading);
   const tasks = useMemo(() => (waiting ? sampleTasks(today) : rows), [waiting, rows, today]);
   const { rows: logs } = useCollection("sp_routine_logs");
   const { rows: sessions } = useCollection("sp_focus_sessions");

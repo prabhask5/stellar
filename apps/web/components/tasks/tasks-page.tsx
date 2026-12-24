@@ -8,7 +8,7 @@ import { DateSheet } from "@/components/ui/date-chip";
 import { Page, PageTitle } from "@/components/ui/page";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { useIsDesktop, useMounted } from "@/components/ui/use-media";
-import { useCollection, useToday, useWeekStart } from "@/lib/client/data/hooks";
+import { useCollection, useToday, useWaiting, useWeekStart } from "@/lib/client/data/hooks";
 import { sampleTasks } from "@/lib/client/data/sample";
 import { updateTask } from "@/lib/client/data/tasks";
 import { useUi } from "@/lib/client/ui-store";
@@ -38,7 +38,7 @@ export function TasksPage() {
   const { rows, loading } = useCollection("sp_tasks");
   const { rows: lists, loading: listsLoading } = useCollection("sp_task_lists");
   // Until the first answer the page is laid out with sample rows nobody sees (see Page).
-  const waiting = loading || listsLoading || !mounted;
+  const waiting = useWaiting(loading, listsLoading);
   const tasks = useMemo(() => (waiting ? sampleTasks(today) : rows), [waiting, rows, today]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [rescheduleId, setRescheduleId] = useState<string | null>(null);

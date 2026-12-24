@@ -15,6 +15,7 @@ import {
   sql,
   test,
   uniqueIp,
+  waitForServiceWorker,
   wipeData,
 } from "./support/helpers";
 
@@ -183,6 +184,22 @@ test.describe("the light", () => {
     } finally {
       await second.close();
     }
+  });
+
+  test("offline, the timer does not wait for a chart that was never brought here", async ({
+    page,
+    context,
+  }) => {
+    // These two are never answered.
+    await page.route(/\/rest\/v1\/(rpc\/sp_focus_stats|sp_focus_sessions)/, () => {});
+    await page.goto("/focus");
+    await waitForServiceWorker(page);
+    await expect(page.locator("main")).toHaveAttribute("data-waiting", "true");
+    await context.setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await page.getByRole("button", { name: "Start focus" }).click();
+    await expect(page.getByTestId("focus")).toHaveAttribute("data-status", "running");
+    await context.setOffline(false);
   });
 
   test("offline, what waits is marked, and goes up when the way is open", async ({
