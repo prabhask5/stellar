@@ -6,16 +6,16 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 
 ## Layout
 
-| Path                 | What                                                                                 |
-| -------------------- | ------------------------------------------------------------------------------------ |
-| `apps/web`           | Next.js app: UI, service worker, setup wizard, `/api/v1`, scheduler                  |
-| `apps/extension`     | Stellar Focus (WXT, Manifest V3)                                                     |
-| `packages/shared`    | Pure logic for both apps: dates, recurrence, timer, progress, zod schemas, OpenAPI   |
-| `packages/db`        | Migrations, the embedded bundle and runner, generated table types                    |
-| `packages/ui-tokens` | `tokens.json` → CSS variables and the Tailwind theme                                 |
-| `packages/universe`  | The galaxy: WebGL2 renderer in a worker, cosmic events, the event bus                |
-| `dev/`               | Local Supabase stacks ([dev/README.md](dev/README.md))                               |
-| `tests/`             | Every test ([tests/README.md](tests/README.md)); `ci.toml` says what its suites need |
+| Path                 | What                                                                                          |
+| -------------------- | --------------------------------------------------------------------------------------------- |
+| `apps/web`           | Next.js app: UI, service worker, setup wizard, `/api/v1`, scheduler                           |
+| `apps/extension`     | Stellar Focus (WXT, Manifest V3)                                                              |
+| `packages/shared`    | Pure logic for both apps: dates, recurrence, timer, progress, zod schemas, OpenAPI            |
+| `packages/db`        | Migrations, the embedded bundle and runner, generated table types                             |
+| `packages/ui-tokens` | `tokens.json` → CSS variables and the Tailwind theme; the ring, curves and font both apps use |
+| `packages/universe`  | The galaxy: WebGL2 renderer in a worker, cosmic events, the event bus                         |
+| `dev/`               | Local Supabase stacks ([dev/README.md](dev/README.md))                                        |
+| `tests/`             | Every test ([tests/README.md](tests/README.md)); `ci.toml` says what its suites need          |
 
 ## Rules
 
@@ -30,15 +30,15 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 **Client**
 
 - **Never block the UI on a write.** Mutations update the cache, emit their cosmic event and enqueue in the outbox; failures are the outbox's job, not the caller's.
-- Emitters live in the client data layer and fire on the owner's own optimistic mutation, never on its Realtime echo; Undo emits the inverse. Only the focus events play on every device.
+- Emitters live in the client data layer and fire on the owner's own optimistic mutation, never on its Realtime echo; Undo emits the inverse. Every action plays on every open device, out of the star of the device it was done on (`lib/client/light/remote.ts`).
 - **Pages are static shells**: no server-rendered data, so every page can be precached. The service worker never caches API or Supabase responses.
 - **The universe's frame loop allocates nothing**; effect programs write into `Particles`. No three.js.
 
 **Design**
 
-- Tokens only from `packages/ui-tokens/tokens.json` (`pnpm tokens`; the generated CSS is committed and tested). Dark only, one accent (Starlight Gold), **one glow per view**, no emoji as icons.
+- Tokens only from `packages/ui-tokens/tokens.json` (`pnpm tokens`; the generated CSS is committed and tested). Dark only, one accent (Starlight Gold), **one glow per view**, no emoji as icons. The approved design is `tests/approved`; `approved.spec.ts` compares the app with it.
 - **Safe areas**: never hardcode an inset; use `--sat/--sar/--sab/--sal` (only `env(safe-area-inset-*)`), `dvh`/`svh`, never bare `100vh`. Targets at least 44×44, inputs at least 16px on phones.
-- Motion is quick and springy; navigation is immediate; with `prefers-reduced-motion` loops stop, events become a glow, transitions become fades.
+- Motion is quick and springy. A new page takes input from its first frame; what is seen of it arrives within about half a second. Everything that moves is in `lib/client/light` (a lazy chunk) or `nebula.css`, never in the way of a tap. The page steps aside only for a reached goal and a timer left alone for 5 s, and any touch brings it back. With `prefers-reduced-motion` loops stop, events become a glow, transitions become fades.
 - Copy: warm, calm, second person, sentence case; no exclamation marks, no space puns in errors.
 
 **Performance**

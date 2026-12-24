@@ -101,7 +101,7 @@ export function TaskSheet({ task: current, onClose, lists, today, weekStart }: T
   const inList = task.list_id !== null;
 
   return (
-    <Sheet open={current !== null} onOpenChange={(o) => !o && close()} title="Task" hideTitle>
+    <Sheet open={current !== null} onOpenChange={(o) => !o && close()} title="Task">
       <div className="flex flex-col gap-4 pt-1" data-testid="task-sheet">
         <TextField
           label="Name"
@@ -177,6 +177,7 @@ export function TaskSheet({ task: current, onClose, lists, today, weekStart }: T
           <Button
             variant="danger"
             size="lg"
+            className="max-md:!px-3.5"
             icon={<TrashIcon size={18} />}
             onClick={() => {
               deleteTask(task.id);
@@ -188,7 +189,7 @@ export function TaskSheet({ task: current, onClose, lists, today, weekStart }: T
           <Button
             variant="secondary"
             size="lg"
-            className="flex-1"
+            className="flex-1 max-md:!px-2"
             onClick={() => {
               toggleTask(task);
               close();
@@ -196,7 +197,7 @@ export function TaskSheet({ task: current, onClose, lists, today, weekStart }: T
           >
             {task.completed ? "Mark as not done" : "Complete"}
           </Button>
-          <Button variant="primary" size="lg" className="flex-1" onClick={close}>
+          <Button variant="primary" size="lg" className="flex-1 max-md:!px-2" onClick={close}>
             Save
           </Button>
         </div>

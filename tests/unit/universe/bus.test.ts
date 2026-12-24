@@ -6,6 +6,7 @@ import {
   emitCosmic,
   onCosmic,
   resetCosmicBus,
+  setConductor,
 } from "@stellar/universe/bus";
 import { fromRoot } from "../../support/paths.ts";
 
@@ -38,9 +39,9 @@ describe("event bus", () => {
     expect(cosmicLog()).toEqual(["task_completed", "task_uncompleted"]);
   });
 
-  it("knows the twelve events of the catalog", () => {
-    expect(COSMIC_EVENT_TYPES).toHaveLength(12);
-    expect(new Set(COSMIC_EVENT_TYPES).size).toBe(12);
+  it("knows the fifteen events of the catalog", () => {
+    expect(COSMIC_EVENT_TYPES).toHaveLength(15);
+    expect(new Set(COSMIC_EVENT_TYPES).size).toBe(15);
   });
 
   it("imports nothing at run time, so emitting never pulls in the renderer", () => {
@@ -49,5 +50,26 @@ describe("event bus", () => {
       const runtimeImports = [...source.matchAll(/^import\s+(?!type\b).*$/gm)].map((m) => m[0]);
       expect(runtimeImports, file).toEqual([]);
     }
+  });
+});
+
+describe("the conductor", () => {
+  it("decides when an event reaches the sky, and is out of the way again when it leaves", () => {
+    resetCosmicBus();
+    const heard: string[] = [];
+    onCosmic((e) => heard.push(e.type));
+    let release = () => {};
+    setConductor((event, deliver) => {
+      release = () => deliver(event);
+    });
+    emitCosmic({ type: "task_completed", id: "t1" });
+    // Logged when it happened, played when the light has arrived.
+    expect(cosmicLog()).toEqual(["task_completed"]);
+    expect(heard).toEqual([]);
+    release();
+    expect(heard).toEqual(["task_completed"]);
+    setConductor(null);
+    emitCosmic({ type: "task_deleted", id: "t1" });
+    expect(heard).toEqual(["task_completed", "task_deleted"]);
   });
 });

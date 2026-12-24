@@ -1,0 +1,333 @@
+/* ---------------------------------------------------------------------------
+   What the planner and its browser extension both draw: the eclipse that is the
+   timer, its controls, the slow nebula, the PIN pad, and the curves everything
+   moves on.
+   Written by hand (the other two files in this folder are generated).
+--------------------------------------------------------------------------- */
+/* The part of a phase that is left, 1 to 0. */
+@property --p {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+:root {
+  --spring: linear(
+    0,
+    0.009,
+    0.035 2.1%,
+    0.141 4.4%,
+    0.723 12.9%,
+    0.938 16.7%,
+    1.017 19.4%,
+    1.067 22.6%,
+    1.077 25.6%,
+    1.061 30.1%,
+    1.01 39.3%,
+    0.995 46.1%,
+    0.998 60%,
+    1
+  );
+  --out: cubic-bezier(0.2, 0.85, 0.25, 1);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+}
+
+@keyframes sp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sp-nebula {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  z-index: -1;
+  transition: opacity 0.9s;
+}
+.sp-nebula > i {
+  position: absolute;
+  inset: -25%;
+  background:
+    radial-gradient(38% 46% at 74% 30%, rgba(243, 176, 200, 0.42), transparent 70%),
+    radial-gradient(34% 40% at 88% 66%, rgba(246, 199, 110, 0.26), transparent 70%),
+    radial-gradient(44% 50% at 52% 84%, rgba(122, 150, 255, 0.36), transparent 72%),
+    radial-gradient(30% 34% at 30% 20%, rgba(157, 140, 255, 0.34), transparent 70%);
+  animation: sp-nebula 38s ease-in-out infinite alternate;
+}
+@keyframes sp-nebula {
+  from {
+    transform: translate(-3%, 2%) rotate(-3deg);
+  }
+  to {
+    transform: translate(4%, -3%) rotate(5deg) scale(1.08);
+  }
+}
+.sp-ring {
+  position: relative;
+  width: var(--size, 312px);
+  height: var(--size, 312px);
+  max-width: 100%;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  border-radius: 50%;
+}
+@media (min-width: 768px) {
+  .sp-ring {
+    --size: 324px;
+  }
+}
+.sp-ring > i {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 50%;
+}
+.sp-ring .disc {
+  inset: 14px;
+  background: radial-gradient(circle at 50% 42%, rgba(20, 16, 48, 0.9), rgba(7, 6, 21, 0.94) 70%);
+  box-shadow: inset 0 0 40px rgba(120, 95, 220, 0.24);
+}
+.sp-ring .corona {
+  inset: -34%;
+  opacity: 0.42;
+  transition: opacity 1.4s;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 226, 176, 0) 0 4deg,
+    rgba(255, 220, 170, 0.2) 7deg,
+    rgba(196, 178, 255, 0) 12deg,
+    rgba(243, 176, 200, 0.16) 17deg,
+    rgba(255, 226, 176, 0) 23deg 25deg
+  );
+  -webkit-mask: radial-gradient(
+    closest-side,
+    transparent 57%,
+    #000 60%,
+    rgba(0, 0, 0, 0.35) 74%,
+    transparent 98%
+  );
+  mask: radial-gradient(
+    closest-side,
+    transparent 57%,
+    #000 60%,
+    rgba(0, 0, 0, 0.35) 74%,
+    transparent 98%
+  );
+  filter: blur(5px);
+  animation: sp-spin 140s linear infinite;
+}
+.sp-ring .corona + .corona {
+  animation: sp-spin 90s linear infinite reverse;
+  opacity: 0.3;
+  inset: -28%;
+}
+.sp-ring .halo {
+  inset: -22%;
+  background: radial-gradient(
+    closest-side,
+    transparent 64%,
+    rgba(255, 214, 150, 0.34) 69%,
+    rgba(243, 176, 200, 0.16) 78%,
+    rgba(157, 140, 255, 0.08) 88%,
+    transparent
+  );
+  opacity: 0.55;
+  transition: opacity 1.4s;
+}
+.sp-ring[data-on] .halo {
+  animation: sp-breathe 5.2s ease-in-out infinite;
+}
+.sp-ring[data-on] .corona {
+  opacity: 0.85;
+}
+.sp-ring[data-on] .corona + .corona {
+  opacity: 0.6;
+}
+@keyframes sp-breathe {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.025);
+  }
+}
+.sp-ring .track {
+  inset: 8px;
+  box-shadow: inset 0 0 0 6px rgba(255, 255, 255, 0.09);
+}
+.sp-ring .arc {
+  inset: 8px;
+  background: conic-gradient(
+    rgba(185, 173, 255, 0.55),
+    #f3b0c8 calc(var(--p) * 110deg),
+    var(--sp-accent) calc(var(--p) * 230deg),
+    #fff0cf calc(var(--p) * 360deg),
+    transparent calc(var(--p) * 360deg + 0.1deg)
+  );
+  -webkit-mask: radial-gradient(
+    closest-side,
+    transparent calc(100% - 6.5px),
+    #000 calc(100% - 6px)
+  );
+  mask: radial-gradient(closest-side, transparent calc(100% - 6.5px), #000 calc(100% - 6px));
+}
+.sp-ring .head {
+  inset: 8px;
+  transform: rotate(calc(var(--p) * 360deg));
+}
+.sp-ring .head::before,
+.sp-ring .head::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.sp-ring .head::before {
+  width: 46px;
+  height: 46px;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 240, 205, 0.95),
+    rgba(255, 214, 150, 0.42) 34%,
+    transparent
+  );
+}
+.sp-ring .head::after {
+  width: 13px;
+  height: 13px;
+  background: #fff8e8;
+}
+.sp-ring .ticks {
+  position: absolute;
+  inset: 24px;
+  opacity: 0.5;
+}
+.sp-ring[data-paused] .arc,
+.sp-ring[data-paused] .head {
+  opacity: 0.5;
+}
+.sp-ring[data-paused] .corona {
+  opacity: 0.2;
+}
+.sp-ring .clock > span {
+  display: inline-block;
+}
+.sp-ring .clock > .c {
+  margin: 0 -0.02em;
+  position: relative;
+  top: -0.05em;
+}
+/* A break is the same ring in lilac. */
+.sp-ring[data-break] .arc {
+  background: conic-gradient(
+    rgba(163, 211, 255, 0.5),
+    #a3d3ff calc(var(--p) * 110deg),
+    #b9adff calc(var(--p) * 230deg),
+    #f3efff calc(var(--p) * 360deg),
+    transparent calc(var(--p) * 360deg + 0.1deg)
+  );
+}
+.sp-ring[data-break] .corona {
+  filter: blur(5px) hue-rotate(195deg);
+}
+.sp-ring[data-break] .halo {
+  background: radial-gradient(
+    closest-side,
+    transparent 64%,
+    rgba(185, 173, 255, 0.36) 69%,
+    rgba(163, 211, 255, 0.16) 78%,
+    transparent
+  );
+}
+.sp-ring[data-break] .head::before {
+  background: radial-gradient(
+    closest-side,
+    rgba(240, 236, 255, 0.95),
+    rgba(185, 173, 255, 0.42) 34%,
+    transparent
+  );
+}
+.sp-ctl {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: rgba(38, 32, 80, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  transition:
+    transform 0.14s,
+    filter 0.2s,
+    opacity 0.2s;
+}
+.sp-ctl:active {
+  transform: scale(0.93);
+}
+.sp-ctl--play {
+  width: 84px;
+  height: 84px;
+  color: var(--sp-accent-ink);
+  background: radial-gradient(circle at 34% 26%, #ffe9be, #f6c76e 58%, #e9b257);
+  box-shadow:
+    0 0 44px rgba(246, 199, 110, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+@media (hover: hover) {
+  .sp-ctl--play:hover {
+    filter: brightness(1.05);
+  }
+}
+.sp-focus[data-break] .sp-ctl--play {
+  background: radial-gradient(circle at 34% 26%, #f3efff, #b9adff 58%, #9f90f5);
+  box-shadow:
+    0 0 44px rgba(157, 140, 255, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+/* The PIN: its dots, and the keys they light up from. */
+.sp-pin-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.6px #aaa3d6;
+  transition:
+    transform 0.3s var(--spring),
+    background 0.15s,
+    box-shadow 0.2s;
+}
+.sp-pin-dot[data-on] {
+  background: var(--sp-champagne);
+  transform: scale(1.18);
+  box-shadow: 0 0 16px 3px rgba(246, 199, 110, 0.6);
+}
+@keyframes sp-hop {
+  40% {
+    transform: translateY(-13px);
+  }
+}
+.sp-pin-dot[data-hop] {
+  animation: sp-hop 0.42s var(--out);
+}
+.sp-key {
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  font-weight: 300;
+  transition:
+    background 0.4s,
+    transform 0.12s;
+}
+.sp-key:active {
+  background: rgba(255, 226, 176, 0.4);
+  transform: scale(0.94);
+  transition: none;
+}

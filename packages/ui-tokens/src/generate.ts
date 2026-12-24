@@ -28,7 +28,7 @@ export interface Tokens {
   universe: UniverseTokens;
 }
 
-/** Colours of the galaxy and its events. Read by `packages/universe`, never emitted as CSS. */
+/** Colours of the sky, read by `packages/universe`. Only the device stars are CSS too. */
 export interface UniverseTokens {
   bg: string;
   young: string;
@@ -38,7 +38,10 @@ export interface UniverseTokens {
   core: string;
   /** How strongly the dust lanes absorb, 0…1. */
   dust: number;
-  fx: Record<"done" | "born" | "gone" | "focus" | "goal" | "routine" | "comet", string>;
+  /** The pastels of everything around the galaxy, and of the events. */
+  light: Record<"lilac" | "rose" | "sea" | "sky" | "sun" | "cream" | "ember", string>;
+  /** A device's star, by its number. The same in the sky, in lists and in what falls from it. */
+  stars: string[];
 }
 
 const HEADER = "Generated from packages/ui-tokens/tokens.json. Do not edit by hand.";
@@ -61,6 +64,7 @@ export function generateCss(t: Tokens): string {
     if (k.startsWith("breakpoint")) continue;
     lines.push(`  --sp-${kebab(k)}: ${v}px;`);
   }
+  t.universe.stars.forEach((c, i) => lines.push(`  --sp-star-${i}: ${c};`));
   lines.push("}", "");
   return lines.join("\n");
 }

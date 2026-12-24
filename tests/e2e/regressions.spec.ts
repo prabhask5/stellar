@@ -3,6 +3,7 @@
 import {
   ensureConfigured,
   expect,
+  hydrated,
   listsInTab,
   pickersInSheet,
   isTouch,
@@ -14,6 +15,7 @@ import {
   wipeData,
   goOffline,
   goOnline,
+  arrived,
 } from "./support/helpers";
 
 const OWNER = "(select id from auth.users where email = 'owner@stellar.local')";
@@ -76,6 +78,7 @@ test.describe("regressions", () => {
       select ${OWNER}, 'Row ' || g, ${today} from generate_series(1, 5) g`);
     await page.goto("/tasks");
     await expect(page.getByTestId("today-tab")).toContainText("Row 5");
+    await arrived(page);
     // 400 ms apart, timed inside the page: the first would be gone before the third.
     const seen = await page.evaluate(async () => {
       const row = (n: number) => document.querySelector<HTMLElement>(`[data-task="Row ${n}"]`);
@@ -90,7 +93,9 @@ test.describe("regressions", () => {
     });
     expect(seen).toEqual([0, 0, 0, 0]);
     await expect(page.getByText("4 tasks completed")).toBeVisible();
-    await expect(page.getByTestId("today-tab").getByTestId("task-row")).toHaveCount(1);
+    await expect(
+      page.getByRole("list", { name: "Today's tasks" }).getByTestId("task-row"),
+    ).toHaveCount(1);
   });
 
   test("ten rapid + taps on a progress goal add exactly ten and never step back", async ({
@@ -99,6 +104,7 @@ test.describe("regressions", () => {
     await sql(`with l as (insert into sp_goal_lists (user_id, name) values (${OWNER}, 'Health') returning id)
       insert into sp_goals (user_id, list_id, name, type, total_amount) select ${OWNER}, id, 'Water', 'progress', 100 from l`);
     await page.goto("/goals");
+    await hydrated(page);
     await page.getByRole("button", { name: "Open Health" }).click();
     const row = page.getByTestId("goal-row").filter({ hasText: "Water" });
     const plus = row.getByRole("button", { name: "Increase Water" });
@@ -127,6 +133,7 @@ test.describe("regressions", () => {
 
   test("double-activating Create makes one list", async ({ page }, info) => {
     await page.goto("/tasks");
+    await hydrated(page);
     if (listsInTab(info.project.name))
       await page.getByRole("radio", { name: "Lists", exact: true }).click();
     const panel = page.getByTestId("task-lists").filter({ visible: true });
@@ -253,7 +260,12 @@ test.describe("regressions", () => {
     expect(by["Seed 6"]?.gone, "Seed 6 deleted").toBe(true);
     expect(by["Offline 10"]?.gone, "Offline 10 deleted").toBe(true);
     // And the screen agrees with the database.
-    await expect(page.getByTestId("today-tab").getByTestId("task-row")).toHaveCount(8);
+    await expect(
+      page.getByRole("list", { name: "Today's tasks" }).getByTestId("task-row"),
+    ).toHaveCount(8);
+    await expect(
+      page.getByRole("list", { name: "Completed today" }).getByTestId("task-row"),
+    ).toHaveCount(6);
   });
 
   test("a request that never answers does not freeze sync for good", async ({ page }) => {
@@ -287,6 +299,7 @@ test.describe("regressions", () => {
     await sql(`with l as (insert into sp_goal_lists (user_id, name) values (${OWNER}, 'Health') returning id)
       insert into sp_goals (user_id, list_id, name, type, total_amount) select ${OWNER}, id, 'Water', 'progress', 100 from l`);
     await page.goto("/goals");
+    await hydrated(page);
     await page.getByRole("button", { name: "Open Health" }).click();
     await page.waitForTimeout(1500);
     await goOffline(context, page);
@@ -444,6 +457,7 @@ test.describe("regressions", () => {
     test.skip(isTouch(info.project.name), "keyboard path");
     await sql(`update sp_settings set lock_after_minutes = 5`);
     await page.goto("/tasks");
+    await hydrated(page);
     await page.getByLabel("Task name").click();
     // The lock arms once the settings have loaded and stamps the time of last activity.
     await page.waitForFunction(() => localStorage.getItem("sp-last-active") !== null);
@@ -482,7 +496,7 @@ test.describe("regressions", () => {
     const page = await ctx.newPage();
     await page.goto("/tasks");
     const name = page.getByLabel("Task name");
-    await expect(page.getByTestId("today-tab").getByText("Clear skies.")).toBeVisible();
+    await expect(page.getByTestId("today-tab").getByText("Clear skies")).toBeVisible();
     await name.fill("Zone check");
     await name.press("Enter");
     await expect(page.getByTestId("today-tab")).toContainText("Zone check");
@@ -552,6 +566,7 @@ test.describe("regressions", () => {
       if (m.type() === "error" || m.type() === "warning") warnings.push(m.text());
     });
     await page.goto("/tasks");
+    await hydrated(page);
     await page.getByRole("radio", { name: "All", exact: true }).click();
     await page.getByRole("switch", { name: "Show completed" }).click();
     await expect(page.getByTestId("all-tab")).toContainText("Old done 2");

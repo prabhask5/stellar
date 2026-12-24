@@ -25,6 +25,7 @@ This document explains every part at the level of real names. The rules for chan
 - [The installed app: service worker, push, iPhone](#the-installed-app-service-worker-push-iphone)
 - [Stellar Focus, the extension](#stellar-focus-the-extension)
 - [The universe](#the-universe)
+- [The interface in the light of the galaxy](#the-interface-in-the-light-of-the-galaxy)
 - [Demo mode](#demo-mode)
 - [Design system](#design-system)
 - [Performance budgets](#performance-budgets)
@@ -76,7 +77,7 @@ Internal packages export TypeScript source (`./src/*.ts`); Next (`transpilePacka
 | `apps/extension`     | The WXT (Manifest V3) extension for Chrome and Firefox                                               |
 | `packages/shared`    | Pure logic for both apps: dates, recurrence, the timer state machine, progress, zod schemas, OpenAPI |
 | `packages/db`        | SQL migrations, the embedded migration bundle and its runner, generated table types                  |
-| `packages/ui-tokens` | `tokens.json` → CSS variables and the Tailwind theme                                                 |
+| `packages/ui-tokens` | `tokens.json` → CSS variables and the Tailwind theme; the timer ring, curves and font both apps use  |
 | `packages/universe`  | The galaxy: the WebGL2 renderer, the worker, the cosmic events and their bus                         |
 | `dev/`               | Local Supabase stacks                                                                                |
 | `tests/`             | Every test                                                                                           |
@@ -129,7 +130,7 @@ Recurrence, streaks, the timer and site normalisation exist in both languages. T
 `apps/web/lib/client/data/*` is the only code that reads or writes data in the browser.
 
 - **One query per table.** Each table is one TanStack Query entry holding an array of rows. Every view (Today, a list, a routine's week) is a pure function from `packages/shared` over those arrays, so switching views never fetches.
-- **Persisted cache.** The query cache is persisted to IndexedDB, so a cold start renders the last known data at once, then refreshes.
+- **Persisted cache.** The query cache is persisted to IndexedDB, so a cold start renders the last known data at once, then refreshes. A refresh that fails takes nothing away: what is known is saved again, however long the server stays away.
 - **Mutations are optimistic.** A mutation updates the cache, emits its cosmic event, and enqueues an operation in the outbox. It returns at once; the outbox handles success, failure and rollback.
 
 ## The outbox
@@ -160,7 +161,9 @@ A refused operation is dropped rather than retried, so one bad operation can nev
 
 ## Realtime
 
-`apps/web/lib/client/realtime.ts` opens **one** authenticated channel, `sp:<userId>`, subscribed to Postgres changes on the tables in `REALTIME_TABLES` (the timer, its settings, block lists and sites, tasks, goals, routines, logs, events, settings, quotes) filtered to the owner, plus Presence, which drives the "N devices in sync" indicator.
+`apps/web/lib/client/realtime.ts` opens **one** authenticated channel, `sp:<userId>`, subscribed to Postgres changes on the tables in `REALTIME_TABLES` (the timer, its settings, block lists and sites, tasks, goals, routines, logs, events, settings, quotes) filtered to the owner, plus Presence, which says which devices are here (their stars are lit).
+
+- **Which device did it.** Every row carries `changed_by`. A change by another device goes through `lib/client/light/remote.ts`: when it means something (a task done, a goal moved on), it plays in the sky out of that device's star, and if its row is on the screen a light falls onto it first and the row changes as it lands.
 
 - **Echo suppression.** A change to a row with a pending outbox operation (`hasPending("<table>:<id>")`) is ignored: the cache already shows our intent, and the server's echo of an older state would flicker.
 - Hard-delete tables have an unfiltered `DELETE` listener, because a deleted row's filter column isn't in the payload.
@@ -231,24 +234,26 @@ There are no accounts: one owner, one PIN.
 
 ## Stellar Focus, the extension
 
-`apps/extension` (WXT, Manifest V3). Entrypoints: `background.ts`, `popup/`, `blocked/` (the block page); logic in `lib/`: `background.ts` (the sync loop), `client.ts` (supabase-js with a `storage.local` adapter), `rules.ts` (the rule builder), `blocking.ts` (the block decision and badge), `storage.ts`, `api.ts` (instance discovery and PIN sign-in).
+`apps/extension` (WXT, Manifest V3). Entrypoints: `background.ts`, `popup/`, `blocked/` (the block page); logic in `lib/`: `background.ts` (the sync loop), `client.ts` (supabase-js with a `storage.local` adapter), `rules.ts` (the rule builder), `blocking.ts` (the block decision), `icon.ts` (the toolbar icon), `sky.tsx` (the galaxy behind the block page), `face.tsx` (the timer), `storage.ts`, `api.ts` (instance discovery and PIN sign-in). The ring, its controls and the PIN keys are the app's own (`@stellar/ui-tokens/ring`, `css/eclipse.css`).
 
 - **Connect**: instance URL → `GET /api/v1/instance` → PIN → `POST /api/v1/auth/pin` with `kind: "extension"`, which returns tokens.
 - **No state in memory**, because a Manifest V3 background can be stopped at any moment: connection, session and the last snapshot are in `storage.local`. It re-syncs on install, browser start, a 30-second alarm, `online`, popup or block-page open and every Realtime event, reading everything in one call (`sp_focus_get`).
-- **Blocking** uses dynamic `declarativeNetRequest` redirect rules, one per blocked domain. `domainRegex()` matches a top-level navigation to the domain or any subdomain, over http or https, including the fully qualified form with a trailing dot (`youtube.com.`), and `regexSubstitution` carries the original URL to the block page, which can offer it once the phase ends. Chrome allows 1,000 regex rules, so past 900 domains, or for a domain whose regex the browser refuses, a plain `urlFilter` rule is used instead. An update replaces all rules at once (all-or-nothing), so one refused rule falls back rather than leaving nothing blocked. Tabs already open on a blocked site are redirected.
+- **Blocking** uses dynamic `declarativeNetRequest` redirect rules, one per blocked domain. `domainRegex()` matches a top-level navigation to the domain or any subdomain, over http or https, including the fully qualified form with a trailing dot (`youtube.com.`), and `regexSubstitution` carries the original URL to the block page, which opens it by itself when the phase ends. Chrome allows 1,000 regex rules, so past 900 domains, or for a domain whose regex the browser refuses, a plain `urlFilter` rule is used instead. An update replaces all rules at once (all-or-nothing), so one refused rule falls back rather than leaving nothing blocked. Tabs already open on a blocked site are redirected.
 - **Offline**: a running focus phase blocks until its cached end time, and an alarm lifts the block exactly then; a paused one blocks until a state change arrives. A session that is really gone (not merely offline) clears the cached state.
+- **The toolbar icon** is drawn (`OffscreenCanvas` → `action.setIcon`): a planet when ready, a gold ring that empties with the focus phase, the same ring in lilac for a break, an empty orbit when not connected. No number; the minutes are in its title. It is redrawn on every sync, so at least every 30 seconds.
+- **The block page** has no way through. It loads the planner's engine (`universe-worker.js`, the same file, in the extension's own package) after its first paint and puts the galaxy's core behind the ring. When it sees the block lift, the light bursts past the edge and, 2.8 s later and only while somebody is looking, it goes back to the page that was wanted. One page is opened by itself at most once in 15 s, so a rule that is still in place cannot make a loop.
 - **Firefox**: add-on id `stellar-focus@stellar.local`, minimum version 140, `data_collection_permissions: authenticationInfo`. Host permissions are optional there, so the popup asks for them on connect. `wxt zip` also builds the sources archive Mozilla's reviewers need.
 - The web build copies both zips into `apps/web/public/extension/`, so every instance serves its own extension.
 
 ## The universe
 
-A spiral galaxy drawn behind the interface, with momentary events for what the owner does. It shows nothing about the owner's data and stores nothing. **Priority, always: interaction latency, then frame rate and battery, then richness.**
+A spiral galaxy drawn behind the interface, with momentary events for what the owner does. Around it are other galaxies, two satellites with their streams, a neighbour that comes past, the cosmic web from far out, and one small star for each of the owner's devices. It shows nothing about the owner's data and stores nothing. **Priority, always: interaction latency, then frame rate and battery, then richness.**
 
 ### Engine and threads
 
 - **One custom WebGL2 renderer, no three.js.** `renderer/engine.ts` owns the GL context and the frame loop and is driven only by messages (`protocol.ts`). `host.ts` on the main thread creates the one canvas and forwards size, page, quality, focus, events with their screen origins, pointer input, visibility and reduced motion.
 - **Worker first.** The engine runs in a worker on the canvas's `OffscreenCanvas` wherever a worker can draw WebGL2 (Chrome 80, Firefox 114, Safari 17); otherwise the same engine runs on the main thread behind the same messages. The host asks the worker to _try_ before transferring the canvas, because a transfer can't be undone, and it never reads the user agent.
-- **Built outside Next.** The worker is bundled by esbuild (`apps/web/scripts/build-universe-worker.mjs`) into `public/universe-worker.js`. Turbopack passes a worker its chunk list in the URL fragment, and WebKit gives a worker its URL without one, so a Next-bundled worker would silently never start in Safari.
+- **Built outside Next.** The worker is bundled by esbuild (`packages/universe/scripts/build-worker.mjs`) into `public/universe-worker.js` of the app and of the extension. There is one copy of the engine: where the main thread has to draw, the page loads this same file with a script tag and takes the engine from it. Turbopack passes a worker its chunk list in the URL fragment, and WebKit gives a worker its URL without one, so a Next-bundled worker would silently never start in Safari.
 - **Lazy.** A server-rendered CSS starfield (`components/sky`) is the first paint. `UniverseHost` (mounted once in the root layout) imports `@stellar/universe/react` from an idle callback once signed in; the canvas fades in over the starfield (400 ms) after its first galaxy frame. Without WebGL2 the starfield stays. `bus.ts` and `state.ts` are the only universe modules in initial JavaScript, and they import nothing.
 - **Zero per-frame allocations.** The frame loop and every effect program write only into arrays that exist before the first frame.
 
@@ -260,6 +265,14 @@ A spiral galaxy drawn behind the interface, with momentary events for what the o
 - **Modes** (`modes.ts`): _Home_ is explorable (drag to orbit with inertia, pinch or scroll to zoom, double tap to reset, a slow orbit after 4 s idle); _Focus_ has a closer, lower framing with the core below the timer; every other page shows the galaxy wide and dimmer behind content, still turning. Between pages the camera eases. A hidden tab draws nothing.
 - **Reduced motion**: the sky is still on every page. The galaxy is drawn once and no frame is requested while idle; an event wakes it for a soft glow of at most 400 ms (the cached galaxy plus the glow; the stars aren't redrawn).
 
+### Around the galaxy
+
+- `renderer/surroundings.ts` generates it once from fixed seeds. The neighbour is the one part that is really simulated: a finished goal brings it past on a closed orbit, while its stars and our outer gas move under the gravity of both.
+- `renderer/devices.ts`: each device is a star on a wide circle; its colour and place come from `sp_devices.star`, so they are the same on every device. Online ones are lit, the others dim. No names in the sky.
+- `renderer/waves.ts`: up to four waves of light cross the disk at once.
+- Home looks out over three reaches (_Galaxy_, _Neighbours_, _Everything_); pinching or scrolling out does the same.
+- The engine tells the page where the galaxy's core and the device stars are on the screen (`place`), which is all the interface needs to be lit by them.
+
 ### Quality
 
 `renderer/quality.ts`: a tier sets star count, pixel budget and bloom only — High 190k stars / 2.4 MP / bloom, Balanced 110k / 1.4 MP / bloom, Low 60k / 0.9 MP / none. _Auto_ reads the GPU string, memory, cores, data saver and battery, then judges the first 120 live frames. A step down is remembered for a week and **never applied mid-view**, only at the next navigation under a cross-fade. Software rendering, data saver, and a device that manages under about 12 frames a second get Low and a still sky.
@@ -268,24 +281,42 @@ A spiral galaxy drawn behind the interface, with momentary events for what the o
 
 The app calls `emitCosmic()` (`bus.ts`); events emitted before the host loads are replayed. Each type is one spec (duration, origin, target, particle program) in `renderer/effects.ts`, and all particles come from one pool of 6,000. The target is a real star on a major arm picked by **hashing the item's id**, so the same item always lands in the same place.
 
-| Event                  | Trigger                             | Effect                                                  |
-| ---------------------- | ----------------------------------- | ------------------------------------------------------- |
-| `task_created`         | quick add, create, Undo of a delete | motes condense on an arm star, a pop and a small ring   |
-| `task_completed`       | checkbox, swipe, Today card         | a shooting star from the control, then an ignition      |
-| `task_uncompleted`     | uncheck, Undo                       | a flare, then a streak back towards the control         |
-| `task_deleted`         | delete                              | the star flickers and collapses into red embers         |
-| `overdue_postponed`    | "Move all to today"                 | a comet across the disk, its tail longer with the count |
-| `goal_progress`        | stepper, increment                  | a pulse along the star's arm, as strong as the step     |
-| `goal_completed`       | a goal reaches 100% or is checked   | a larger ignition with two staggered rings              |
-| `routine_checked`      | a routine's day is done             | a small shooting star                                   |
-| `routine_day_complete` | the day's routines reach 100%       | a meteor shower                                         |
-| `focus_started`        | a focus phase begins (any device)   | the camera pushes in, the core brightens, a ring wave   |
-| `focus_break`          | a break begins (any device)         | the core relaxes, a faint ring settles inwards          |
-| `focus_completed`      | a focus phase runs out (any device) | a core flare, a particle shell and a big ring           |
+| Event                  | Trigger                               | Effect                                                             |
+| ---------------------- | ------------------------------------- | ------------------------------------------------------------------ |
+| `task_created`         | quick add, create, Undo of a delete   | a star is born on an arm: motes fall together, a pop, a ring       |
+| `task_completed`       | checkbox, swipe, Today card           | its star goes supernova; a wave crosses the disk                   |
+| `task_uncompleted`     | uncheck, Undo                         | the light is taken back                                            |
+| `task_deleted`         | delete                                | the star is swallowed                                              |
+| `tasks_cleared`        | the last open task of the day is done | both arms light up from the core outward                           |
+| `overdue_postponed`    | "Move all to today"                   | a comet across the disk, its tail longer with the count            |
+| `goal_progress`        | stepper, increment                    | light runs along an arm, as far as the step was large              |
+| `goal_completed`       | a goal reaches 100% or is checked     | the neighbour galaxy comes past, and the page steps aside to watch |
+| `routine_checked`      | a routine's day is done               | a small shooting star                                              |
+| `routine_day_complete` | the day's routines reach 100%         | a meteor shower (in place of `routine_checked`)                    |
+| `event_arrived`        | a date counted down to is here        | a satellite falls into the core                                    |
+| `focus_started`        | a focus phase begins (any device)     | the camera pushes in, the core brightens, a ring wave              |
+| `focus_break`          | a break begins (any device)           | the core relaxes, a faint ring settles inwards                     |
+| `focus_completed`      | a focus phase runs out (any device)   | a core flare, a particle shell and a big ring                      |
+| `device_joined`        | a device not seen before connects     | its star falls in from far out                                     |
 
 - **Coalescing**: the same type again starts 120 ms after the one before; at most six of a type at once; a burst of more than six task completions becomes one meteor shower; nothing waits longer than 1.5 s.
-- **Where they come from**: the data layer emits when the owner's own optimistic mutation is applied, never on its Realtime echo, and Undo emits the inverse; changes from other devices emit nothing. The focus events are the exception: `watchFocusEvents` derives them from every change of the shared timer, so they play once on every open device.
+- **Where they come from**: the data layer emits when the owner's own optimistic mutation is applied, never on its own Realtime echo, and Undo emits the inverse. A change made on another device emits the same event with that device's id, and plays out of its star. The focus events are derived by `watchFocusEvents` from every change of the shared timer, so they play once on every open device.
+- **On the way there** (`setConductor()` in `bus.ts`): the interface stands between an event and the sky. A spark flies from the control into the galaxy, the event plays when it lands, and its light comes back as a wave through the glass. Offline, sparks wait and go up one after another when the connection returns.
 - **Test hook**: `window.__stellarUniverse` has `events()`, `emit()` and `probe()` (the engine's state, frame count and how many pixels around the centre are lit, read inside the engine because a transferred canvas can't be read from the page).
+
+## The interface in the light of the galaxy
+
+The glass is lit by the galaxy behind it, and pages, sheets and loading are lit moments rather than spinners. All of it is `apps/web/app/nebula.css` plus one lazy chunk, `lib/client/light/` (reached only through `lib/client/light.ts`), so nothing here stands between the owner and the first paint: until the chunk is there, everything works and simply does not shine.
+
+- **Glass** (`light/glass.ts`): each pane has `--lx/--ly`, where the galaxy's core is seen from its corner, and `--fl/--fc`, a wave of light crossing it. They are registered, non-inherited properties, so moving the light restyles a pane and its rim and nothing written on it. It is one layout read per change, on the frames the galaxy moved.
+- **Changing pages** (`components/light/stage.tsx`, `light/stage.ts`): the new page is there, whole and taking input, in the same frame. The old one is a picture of itself that falls back for 240 ms; then the new title comes in letter by letter and the panes from the galaxy outward, about half a second in all.
+- **Loading** (`light/dust.ts`): a page that waits is laid out with sample content (`data/sample.ts`) that is hidden from sight and from the accessibility tree; dust in its exact shape is drawn from it, and one comet flies over the page and lights what it passes. When the data is there the comet bursts and its light turns dust into words. A page whose data takes under 160 ms just shows it. Without an answer the comet burns out, the shapes stay, and one card says what is going on. A page waits for what it cannot do without; for the rest (`useWaiting`) only while an answer can come, so offline the timer can be started although its chart was never brought to this device.
+- **Things that change places** (`components/light/slide.tsx`): rows and panes marked `data-flip` slide to where they now are.
+- **Sheets** grow out of what was pressed and go back into it (`ui/sheet-impl.tsx`, `lib/client/pressed.ts`).
+- **The first time on a device** the app opens with a flight home from the cosmic web, as long as the data takes, once (`components/light/homecoming.tsx`).
+- **Stepping aside** (`components/light/lighting.tsx`): when a goal is reached, and when a running timer is left alone for 5 s, everything but the sky (and the ring) fades. Any touch or key brings it back, and nothing under a finger is ever taken away.
+- **Less motion** (`calm()`): none of the above is played. What was a movement becomes a short fade or nothing.
+- One set of curves for all of it: `@stellar/ui-tokens/motion`.
 
 ## Demo mode
 
@@ -294,14 +325,15 @@ The app calls `emitCosmic()` (`bus.ts`); events emitted before the host loads ar
 ## Design system
 
 - **Tokens** live in `packages/ui-tokens/tokens.json`; `pnpm tokens` generates `css/tokens.css` (`--sp-*` variables) and `css/theme.css` (Tailwind v4 `@theme`), both committed and checked by a test. The universe reads its `universe.*` colours through `renderer/palette.ts`.
-- **Palette "Nebula Gold", dark only**: void `#070615`, glass surfaces over the sky, Starlight Gold `#F6C76E` as the single accent, violet and azure for secondary data, `warning` for overdue (always with a word).
-- **Apple-clean controls**: the system font stack with Inter as fallback, Apple's type ramp, inset-grouped lists, hairline separators; depth from glass and light, not shadows. **One glow per view.** No emoji as icons: UI icons are one line set; emoji only as identities the owner picked.
+- **Palette "Nebula Gold", dark only**: void `#070615`, glass over the sky, Starlight Gold `#F6C76E` as the single accent, and matte pastels from the sky (lilac, azure, rose, mint, peach) for secondary data and washes; `warning` for overdue (always with a word).
+- **Apple-clean controls**: the system font with Inter as fallback (`packages/ui-tokens/fonts`), Apple's type ramp, hairline separators; depth from glass and light. **One glow per view.** No emoji as icons: UI icons are one line set; emoji only as identities the owner picked.
+- **The approved design is in the repository** (`tests/approved`): the prototype the owner signed off, with its own sky. `tests/e2e/approved.spec.ts` photographs the app and the prototype side by side, still and in motion on a stepped clock, and fails when they part: on average, or in any one square of 40 pixels. It also checks that every word stands where it was approved, in the same size, weight and colour.
 - **Touch**: targets at least 44×44 (invisible hit areas on coarse pointers), pressed state on pointerdown, chrome not selectable.
-- **Motion**: quick and springy (durations and springs are tokens); navigation immediate; tab switches never animate; ambient loops belong to the universe only.
+- **Motion**: quick and springy, on shared curves; input is live from the first frame of a page change, whatever is still arriving. Ambient loops belong to the universe, the timer's corona and the quote's nebula, and all stop with reduced motion.
 
 ## Performance budgets
 
-`pnpm budgets` (`scripts/check-budgets.mjs`, after a build) holds initial JavaScript to ≤ 200 KB gzip on `/`, `/lock` and `/setup`, ≤ 230 KB on the other pages, with none of the universe in it; the universe itself (layer, engine chunk and worker) to ≤ 45 KB gzip; and three.js not installed. `tests/e2e/universe.spec.ts` holds the runtime budgets: a still sky draws no frames while idle, and an event burst while a list scrolls causes no main-thread task over 50 ms (120 ms in CI's WebKit, which paints the scroll in software on the main thread).
+`pnpm budgets` (`scripts/check-budgets.mjs`, after a build) holds initial JavaScript to ≤ 200 KB gzip on `/`, `/lock` and `/setup`, ≤ 230 KB on the other pages, with none of the universe in it; the universe itself (layer and worker) to ≤ 45 KB gzip, with one copy of the engine; and three.js not installed. `tests/e2e/universe.spec.ts` holds the runtime budgets: a still sky draws no frames while idle, and an event burst while a list scrolls causes no main-thread task over 50 ms (120 ms in CI's WebKit, which paints the scroll in software on the main thread).
 
 Keeping them means: zod stays out of the browser, `@supabase/supabase-js` and Motion's engine load lazily, and sheets, popovers and the command bar fetch their code on idle or first open (`lib/client/preloadable.tsx`). Emoji data is self-hosted, fonts come through `next/font` from a file in the repository, and the GPU tier is classified locally: no third-party requests at runtime.
 

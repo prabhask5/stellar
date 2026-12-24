@@ -2,6 +2,7 @@
 
 import type { FocusSession, FocusState } from "@stellar/db";
 import {
+  addDays,
   formatDuration,
   formatShortDate,
   isBlockingActive,
@@ -9,37 +10,23 @@ import {
   todayIn,
 } from "@stellar/shared";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useState } from "react";
 import { cx } from "@/components/ui/cx";
-
-interface Stats {
-  today: string;
-  today_minutes: number;
-  total_minutes: number;
-  streak_days: number;
-  days: { date: string; minutes: number }[];
-}
-
-import { GlassCard } from "@/components/ui/glass-card";
-import { SegmentedControl } from "@/components/ui/segmented";
-import { keys, queryClient } from "@/lib/client/cache";
-import { isDemo } from "@/lib/client/demo";
+import { SectionHeader } from "@/components/ui/grouped-list";
+import { queryClient } from "@/lib/client/cache";
+import { focusStats } from "@/lib/client/data/focus-stats";
+import { sampleSessions, sampleStats } from "@/lib/client/data/sample";
 import { useReady, useTimeZone, useToday } from "@/lib/client/data/hooks";
 import { serverNow } from "@/lib/client/session";
-import { getSupabase } from "@/lib/client/supabase";
-
-async function fetchStats(days: number) {
-  if (isDemo()) return queryClient.getQueryData<Stats>(keys.focusStats(days))!;
-  const { data, error } = await (await getSupabase()).rpc("sp_focus_stats", { p_days: days });
-  if (error) throw Object.assign(new Error(error.message), error);
-  return data as unknown as Stats;
-}
+import { phaseColor } from "./timer";
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0 flex-1 rounded-[14px] bg-fill-subtle px-3 py-2.5">
-      <p className="text-caption text-fg-2">{label}</p>
-      <p className="mt-0.5 truncate text-[20px] font-semibold leading-6 text-fg tnum">{value}</p>
+    <div className="sp-stat min-w-0 !rounded-[15px] px-3.5 py-3">
+      <p className="text-[13px] text-fg-2">{label}</p>
+      <p className="mt-0.5 truncate text-[20px] font-semibold leading-[26px] text-fg tnum">
+        {value}
+      </p>
     </div>
   );
 }
@@ -55,24 +42,22 @@ function clock(iso: string, tz: string): string {
 export interface FocusStatsProps {
   state: FocusState;
   sessions: FocusSession[];
+  days: 7 | 30;
+  /** Laid out with sample numbers nobody sees while the real ones load. */
+  waiting?: boolean;
 }
 
 /** Today's focus minutes, a 7- or 30-day chart, the daily streak, and the recent session log. */
-export function FocusStats({ state, sessions }: FocusStatsProps) {
+export function FocusStats({ state, sessions: known, days, waiting }: FocusStatsProps) {
   const ready = useReady((s) => s.ready);
   const tz = useTimeZone();
   const today = useToday();
-  const [range, setRange] = useState<"7" | "30">("7");
-  const days = Number(range);
-  const stats = useQuery({
-    queryKey: keys.focusStats(30),
-    queryFn: () => fetchStats(30),
-    enabled: ready,
-    staleTime: 60_000,
-  }).data;
+  const { data } = useQuery({ ...focusStats, enabled: ready });
+  const stats = waiting ? sampleStats(today) : data;
+  const sessions = waiting ? sampleSessions(today) : known;
 
   // Finished phases change the totals.
-  const lastSession = sessions[0]?.id;
+  const lastSession = known[0]?.id;
   useEffect(() => {
     if (lastSession) void queryClient.invalidateQueries({ queryKey: ["focus_stats"] });
   }, [lastSession]);
@@ -90,72 +75,63 @@ export function FocusStats({ state, sessions }: FocusStatsProps) {
   const series = useMemo(() => (stats?.days ?? []).slice(-days), [stats, days]);
   const max = Math.max(25, ...series.map((d) => d.minutes));
   const todayMinutes = (stats?.today === today ? stats.today_minutes : 0) + liveMinutes;
-  const recent = sessions.slice(0, 12);
+  const [more, setMore] = useState(false);
+  const recent = sessions.slice(0, more ? 12 : 4);
 
   return (
-    <section aria-labelledby="focus-stats-title" data-testid="focus-stats">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 id="focus-stats-title" className="text-title3">
-          Stats
-        </h2>
-        <SegmentedControl
-          label="Chart range"
-          size="sm"
-          fit="content"
-          value={range}
-          onChange={setRange}
-          options={[
-            { value: "7", label: "7 days" },
-            { value: "30", label: "30 days" },
-          ]}
-        />
-      </div>
-      <GlassCard radius="card" className="p-4">
-        <div className="flex gap-2">
-          <Tile label="Today" value={formatDuration(todayMinutes)} />
-          <Tile
-            label="Streak"
-            value={stats ? (stats.streak_days === 1 ? "1 day" : `${stats.streak_days} days`) : "…"}
-          />
-          <Tile
-            label="All time"
-            value={stats ? formatDuration(stats.total_minutes + liveMinutes) : "…"}
-          />
-        </div>
-        <div
-          className="mt-5 flex h-[120px] items-end gap-[3px]"
-          role="img"
-          aria-label={`Focus minutes for the last ${days} days`}
-          data-testid="focus-chart"
-        >
-          {series.map((d) => {
-            const minutes = d.date === today ? d.minutes + liveMinutes : d.minutes;
-            const h = Math.max(minutes > 0 ? 4 : 2, Math.round((minutes / max) * 104));
-            return (
-              <div
-                key={d.date}
-                className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5"
-                title={`${formatShortDate(d.date, today)}: ${formatDuration(minutes)}`}
-              >
+    <section aria-label="Stats" data-testid="focus-stats">
+      <div className="glass wash-lilac rounded-card px-5 py-[18px]">
+        <div className="sp-ink">
+          <div className="grid grid-cols-3 gap-2">
+            <Tile label="Today" value={formatDuration(todayMinutes)} />
+            <Tile
+              label="Streak"
+              value={
+                stats ? (stats.streak_days === 1 ? "1 day" : `${stats.streak_days} days`) : "…"
+              }
+            />
+            <Tile
+              label="All time"
+              value={stats ? formatDuration(stats.total_minutes + liveMinutes) : "…"}
+            />
+          </div>
+          <div
+            className={cx(
+              "sp-week mt-[18px] flex h-[150px] items-end",
+              days === 7 ? "gap-2.5" : "gap-[3px]",
+            )}
+            role="img"
+            aria-label={`Focus minutes for the last ${days} days`}
+            data-testid="focus-chart"
+          >
+            {series.map((d) => {
+              const minutes = d.date === today ? d.minutes + liveMinutes : d.minutes;
+              return (
                 <div
-                  className={cx(
-                    "w-full max-w-7 rounded-[4px] transition-[height] duration-[350ms] ease-out",
-                    minutes > 0 ? (d.date === today ? "bg-accent" : "bg-violet") : "bg-track",
+                  key={d.date}
+                  data-now={d.date === today || undefined}
+                  data-zero={minutes <= 0 || undefined}
+                  className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2 text-[12px] leading-5 text-fg-2"
+                  title={`${formatShortDate(d.date, today)}: ${formatDuration(minutes)}`}
+                >
+                  <i
+                    data-bone="block"
+                    className="transition-[height] duration-[350ms] ease-out"
+                    style={{ height: `${Math.max(3, (minutes / max) * 82)}%` }}
+                    data-minutes={Math.round(minutes)}
+                  />
+                  {days === 7 && (
+                    <span>
+                      {new Date(`${d.date}T00:00:00Z`).toLocaleDateString("en-US", {
+                        weekday: "narrow",
+                        timeZone: "UTC",
+                      })}
+                    </span>
                   )}
-                  style={{ height: h }}
-                  data-minutes={Math.round(minutes)}
-                />
-                {days === 7 && (
-                  <span className="text-[10px] leading-none text-fg-2">
-                    {new Date(`${d.date}T00:00:00Z`).toLocaleDateString("en-US", {
-                      weekday: "narrow",
-                      timeZone: "UTC",
-                    })}
-                  </span>
-                )}
-              </div>
-            );
-          })}
+                </div>
+              );
+            })}
+          </div>
         </div>
         {/* The wrapper is what hides this: a table's caption is not clipped by rules on the table itself. */}
         <div className="sr-only">
@@ -171,54 +147,66 @@ export function FocusStats({ state, sessions }: FocusStatsProps) {
             </tbody>
           </table>
         </div>
-      </GlassCard>
+      </div>
 
-      <h3 className="mb-2 mt-6 px-1 text-[15px] font-semibold text-fg-2">Recent sessions</h3>
+      <SectionHeader className="mt-6">Recent sessions</SectionHeader>
       {recent.length === 0 ? (
-        <p className="glass rounded-list px-4 py-5 text-subhead text-fg-2">
+        <p className="glass rounded-list px-5 py-5 text-subhead text-fg-2">
           No sessions yet. Your first focus phase will appear here.
         </p>
       ) : (
-        <ul
-          className="glass overflow-hidden rounded-list [&>*+*]:border-t [&>*+*]:border-separator"
-          aria-label="Recent sessions"
-          data-testid="session-log"
-        >
-          {recent.map((s) => {
-            const day = todayIn(tz, Date.parse(s.ended_at));
-            return (
-              <li key={s.id} className="flex min-h-[52px] items-center gap-3 px-4 py-2">
-                <span
-                  className={cx(
-                    "size-2 shrink-0 rounded-full",
-                    s.phase === "focus"
-                      ? "bg-accent"
-                      : s.phase === "long_break"
-                        ? "bg-azure"
-                        : "bg-violet",
-                  )}
-                  aria-hidden="true"
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-fg">{phaseLabel(s.phase)}</span>
-                  <span className="block text-footnote text-fg-2 tnum">
-                    {day === today ? "Today" : formatShortDate(day, today)},{" "}
-                    {clock(s.started_at, tz)} · {formatDuration(s.actual_seconds / 60)}
-                    {s.completed ? "" : ` of ${formatDuration(s.planned_seconds / 60)}`}
-                  </span>
-                </span>
-                <span
-                  className={cx(
-                    "shrink-0 text-footnote",
-                    s.completed ? "text-success" : "text-fg-2",
-                  )}
+        <div className="glass overflow-clip rounded-list">
+          <ul className="sp-ink sp-lines" aria-label="Recent sessions" data-testid="session-log">
+            {recent.map((s) => {
+              const day = todayIn(tz, Date.parse(s.ended_at));
+              return (
+                <li
+                  key={s.id}
+                  className="sp-row flex min-h-[54px] items-center gap-3.5 pl-5 pr-[18px]"
                 >
-                  {s.completed ? "Completed" : "Ended early"}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+                  <span
+                    className="sp-dot"
+                    data-bone="0.92"
+                    style={
+                      {
+                        "--c": s.completed ? phaseColor(s.phase) : "#8d87b4",
+                      } as CSSProperties
+                    }
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-fg">{phaseLabel(s.phase)}</span>
+                    <span className="block truncate text-[13px] leading-[18px] text-fg-2 tnum">
+                      {day === today
+                        ? "Today"
+                        : day === addDays(today, -1)
+                          ? "Yesterday"
+                          : formatShortDate(day, today)}
+                      , {clock(s.started_at, tz)} · {formatDuration(s.actual_seconds / 60)}
+                    </span>
+                  </span>
+                  <span
+                    className={cx(
+                      "shrink-0 text-[13px] leading-[18px]",
+                      s.completed ? "text-mint" : "text-fg-2",
+                    )}
+                  >
+                    {s.completed ? "Completed" : "Ended early"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {!more && sessions.length > 4 && (
+            <button
+              type="button"
+              onClick={() => setMore(true)}
+              className="sp-ink flex min-h-11 w-full items-center px-5 text-[13px] text-accent"
+            >
+              Show more
+            </button>
+          )}
+        </div>
       )}
     </section>
   );

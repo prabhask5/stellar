@@ -31,7 +31,8 @@ function ranksOf(listId: string | null): number[] {
     .map((t) => t.sort_order ?? 0);
 }
 
-export function createTask(input: NewTask): Task {
+/** `origin` is the control that was pressed; the new row unfolds from the light that leaves it. */
+export function createTask(input: NewTask, origin?: ScreenPoint): Task {
   const now = nowIso();
   const listId = input.list_id ?? null;
   const row: Task = {
@@ -59,7 +60,7 @@ export function createTask(input: NewTask): Task {
     ...send
   } = row;
   insertRow("sp_tasks", row, send);
-  emitCosmic({ type: "task_created", id: row.id });
+  emitCosmic({ type: "task_created", id: row.id, origin });
   return row;
 }
 
@@ -69,9 +70,9 @@ export function createTask(input: NewTask): Task {
  * device's day could be the wrong one. In that case the task is created as soon as the
  * settings arrive, with the right day.
  */
-export function createTaskForToday(input: Omit<NewTask, "due_date">): void {
-  if (zoneKnown()) createTask({ ...input, due_date: currentToday() });
-  else void whenZoneKnown().then(() => createTask({ ...input, due_date: currentToday() }));
+export function createTaskForToday(input: Omit<NewTask, "due_date">, origin?: ScreenPoint): void {
+  if (zoneKnown()) createTask({ ...input, due_date: currentToday() }, origin);
+  else void whenZoneKnown().then(() => createTask({ ...input, due_date: currentToday() }, origin));
 }
 
 export type TaskPatch = Partial<
@@ -126,7 +127,7 @@ export function deleteTask(id: string): void {
 }
 
 /** "Move all to today": every incomplete overdue non-list task, keeping its time. One round trip, with Undo. */
-export function postponeOverdue(): number {
+export function postponeOverdue(origin?: ScreenPoint): number {
   const today = currentToday();
   const overdue = getRows("sp_tasks").filter((t) => isOverdue(t, today));
   if (overdue.length === 0) return 0;
@@ -134,7 +135,7 @@ export function postponeOverdue(): number {
   for (const t of overdue) patchRow("sp_tasks", t.id, { due_date: today, updated_at: nowIso() });
   const rowKeys = moved.map((m) => `sp_tasks:${m.id}`);
   enqueue({ kind: "rpc", fn: "sp_postpone_overdue_to_today", args: {}, rowKeys });
-  emitCosmic({ type: "overdue_postponed", count: overdue.length });
+  emitCosmic({ type: "overdue_postponed", count: overdue.length, origin });
   toast(overdue.length === 1 ? "Moved 1 task to today" : `Moved ${overdue.length} tasks to today`, {
     undo: () => {
       for (const m of moved)

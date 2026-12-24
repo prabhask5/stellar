@@ -2,6 +2,7 @@
 
 import type { TaskList } from "@stellar/db";
 import type { DateStr, WeekStart } from "@stellar/shared";
+import { originOf } from "@stellar/universe/bus";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -27,6 +28,7 @@ export interface QuickAddBarProps {
   placeholder?: string;
   /** Respond to the global "N" shortcut. */
   shortcut?: boolean;
+  className?: string;
 }
 
 /**
@@ -42,6 +44,7 @@ export function QuickAddBar({
   fixedListId,
   placeholder = "Add a task…",
   shortcut = false,
+  className,
 }: QuickAddBarProps) {
   const [name, setName] = useState("");
   const [due, setDue] = useState<DateValue>({ date: defaultDate, time: null });
@@ -76,6 +79,7 @@ export function QuickAddBar({
   const list = lists.find((l) => l.id === listId) ?? null;
   const inList = Boolean(fixedListId ?? listId);
 
+  const form = useRef<HTMLFormElement>(null);
   const submit = () => {
     const trimmed = name.trim();
     if (!trimmed) {
@@ -89,12 +93,17 @@ export function QuickAddBar({
       due_time: inList ? null : due.time,
       list_id: fixedListId ?? listId,
     };
+    // The light leaves the Add button (whichever of the two is showing).
+    const add = [...(form.current?.querySelectorAll('[type="submit"]') ?? [])].find(
+      (b) => b.getClientRects().length > 0,
+    );
+    const origin = originOf(add);
     // An untouched default of "today" is resolved when the owner's time zone is known.
     if (!touched.current && input_.due_date !== null && input_.due_date === today) {
       const { due_date: _today, ...rest } = input_;
-      createTaskForToday(rest);
+      createTaskForToday(rest, origin);
     } else {
-      createTask(input_);
+      createTask(input_, origin);
     }
     setName("");
     setDescription("");
@@ -181,7 +190,8 @@ export function QuickAddBar({
       aria-pressed={undefined}
       onClick={wide ? undefined : () => setDescOpen(true)}
     >
-      Description
+      <span className="md:hidden">Note</span>
+      <span className="hidden md:inline">Description</span>
     </Chip>
   );
   const listChip = (
@@ -199,14 +209,18 @@ export function QuickAddBar({
 
   return (
     <form
+      ref={form}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
-      className="glass flex flex-col gap-2 rounded-card p-2 md:flex-row md:items-center md:gap-2 md:pl-4"
+      className={cx(
+        "glass flex flex-col gap-2 rounded-[18px] pb-2.5 pl-4 pr-2 pt-2 transition-shadow duration-300 focus-within:[--fl:0.45] md:flex-row md:items-center md:py-[9px] md:pl-5 md:pr-[9px]",
+        className,
+      )}
       data-testid="quick-add"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2 pl-2 md:pl-0">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         <label htmlFor={fixedListId ? "qa-name-list" : "qa-name"} className="sr-only">
           Task name
         </label>
@@ -219,7 +233,7 @@ export function QuickAddBar({
           maxLength={500}
           autoComplete="off"
           enterKeyHint="done"
-          className="h-11 min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-fg-2/70"
+          className="h-[46px] min-w-0 flex-1 bg-transparent text-[17px] text-fg outline-none placeholder:text-[#9b95c0] md:h-11 md:text-[16px]"
         />
         <span className="md:hidden">
           <Button type="submit" variant="primary" disabled={!name.trim()}>
@@ -227,7 +241,12 @@ export function QuickAddBar({
           </Button>
         </span>
       </div>
-      <div className="no-scrollbar -mt-1 flex items-center gap-2 overflow-x-auto overflow-y-hidden px-1 pb-1 pt-1 md:mt-0 md:overflow-visible md:p-0">
+      <div
+        className={cx(
+          "no-scrollbar flex items-center gap-2 overflow-x-auto overflow-y-hidden max-md:[&_button]:!h-10 md:overflow-visible",
+          fixedListId && "max-md:hidden",
+        )}
+      >
         {!fixedListId && (
           <DateChip
             value={due}

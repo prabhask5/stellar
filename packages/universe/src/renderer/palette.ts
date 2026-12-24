@@ -1,4 +1,4 @@
-/** The galaxy's colours, from the `universe.*` design tokens, as linear RGB for the shaders. */
+/** The sky's colours, from the `universe.*` design tokens, as linear RGB for the shaders. */
 import tokens from "@stellar/ui-tokens/tokens.json" with { type: "json" };
 import { linearRgb } from "./math.ts";
 
@@ -15,15 +15,14 @@ export const PALETTE = {
   core: linearRgb(u.core) as Rgb,
   /** How strongly the dust lanes absorb, 0…1. */
   dust: u.dust,
-  fx: {
-    done: linearRgb(u.fx.done) as Rgb,
-    born: linearRgb(u.fx.born) as Rgb,
-    gone: linearRgb(u.fx.gone) as Rgb,
-    focus: linearRgb(u.fx.focus) as Rgb,
-    goal: linearRgb(u.fx.goal) as Rgb,
-    routine: linearRgb(u.fx.routine) as Rgb,
-    comet: linearRgb(u.fx.comet) as Rgb,
-  },
+  lilac: linearRgb(u.light.lilac) as Rgb,
+  rose: linearRgb(u.light.rose) as Rgb,
+  sea: linearRgb(u.light.sea) as Rgb,
+  sky: linearRgb(u.light.sky) as Rgb,
+  sun: linearRgb(u.light.sun) as Rgb,
+  cream: linearRgb(u.light.cream) as Rgb,
+  ember: linearRgb(u.light.ember) as Rgb,
+  stars: u.stars.map((c) => linearRgb(c) as Rgb),
 } as const;
 
 export const WHITE: Rgb = [1, 1, 1];

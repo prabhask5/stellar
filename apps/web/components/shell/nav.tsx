@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ComponentType, MouseEvent } from "react";
+import {
+  type ComponentType,
+  type CSSProperties,
+  type MouseEvent,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { cx } from "@/components/ui/cx";
 import {
   FocusIcon,
@@ -13,6 +19,9 @@ import {
   TasksIcon,
   UniverseIcon,
 } from "@/components/ui/icons";
+import { Mark } from "@/components/ui/mark";
+import { play, SPRING } from "@/lib/client/motion";
+import { SkyStatus } from "./sky-status";
 
 export interface NavItem {
   href: string;
@@ -41,13 +50,55 @@ function onTab(e: MouseEvent<HTMLAnchorElement>, href: string, pathname: string)
   window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
 }
 
+/**
+ * The light behind the page you are on. It slides to the next one and stretches on the way.
+ * Its resting place is CSS alone (`--at` steps along the axis), so it is right from the first
+ * paint and at every size.
+ */
+function Thumb({ at, axis }: { at: number; axis: "X" | "Y" }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const last = useRef(at);
+  useLayoutEffect(() => {
+    const from = last.current;
+    last.current = at;
+    const el = ref.current;
+    if (!el || from === at || from < 0 || at < 0 || el.offsetWidth === 0) return;
+    const step = axis === "X" ? el.offsetWidth : el.offsetHeight + 4;
+    const stretch = 1 + Math.min(0.5, (Math.abs(at - from) * step) / 420);
+    const to = (n: number) => `translate${axis}(${n * step}px)`;
+    play(
+      el,
+      [
+        { transform: to(from) },
+        { transform: `${to((from + at) / 2)} scale${axis}(${stretch})`, offset: 0.13 },
+        { transform: to(at) },
+      ],
+      { duration: 520, easing: SPRING },
+    );
+  }, [at, axis]);
+  return (
+    <span
+      ref={ref}
+      aria-hidden="true"
+      className={cx(
+        "sp-side__thumb",
+        axis === "X"
+          ? "h-full w-1/5 [transform:translateX(calc(var(--at)*100%))]"
+          : "h-11 w-full [transform:translateY(calc(var(--at)*(100%+4px)))] lg:h-10",
+        at < 0 && "opacity-0",
+      )}
+      style={{ "--at": Math.max(0, at) } as CSSProperties}
+    />
+  );
+}
+
 /** Phone: floating glass pill with five destinations. */
 export function TabBar() {
   const pathname = usePathname();
   return (
     <nav
       aria-label="Main"
-      className="sp-tabbar glass fixed z-40 flex items-stretch rounded-tabbar !bg-[rgba(17,14,42,0.985)] p-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.35)] md:hidden"
+      className="sp-tabbar fixed z-40 p-1.5 md:hidden"
       style={{
         height: "var(--tabbar-h)",
         bottom: "var(--tabbar-bottom)",
@@ -55,29 +106,36 @@ export function TabBar() {
         right: "max(16px, var(--sar))",
       }}
     >
-      {NAV.map(({ href, label, icon: Icon }) => {
-        const active = isActive(pathname, href);
-        return (
-          <Link
-            key={href}
-            href={href}
-            aria-current={active ? "page" : undefined}
-            onClick={(e) => onTab(e, href, pathname)}
-            draggable={false}
-            data-press="scale"
-            className={cx(
-              "flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-[24px] transition-colors duration-200",
-              active ? "bg-fill-selected text-accent" : "text-fg-2 active:bg-fill-hover",
-            )}
-          >
-            <Icon size={22} />
-            <span className={cx("text-tab leading-none", active && "font-semibold")}>{label}</span>
-          </Link>
-        );
-      })}
+      <div className="relative flex h-full items-stretch">
+        <Thumb at={NAV.findIndex((n) => isActive(pathname, n.href))} axis="X" />
+        {NAV.map(({ href, label, icon: Icon }) => {
+          const active = isActive(pathname, href);
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              data-arrived={active || undefined}
+              onClick={(e) => onTab(e, href, pathname)}
+              draggable={false}
+              data-press="scale"
+              className={cx(
+                "relative z-[1] flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[27px] transition-colors duration-200",
+                active ? "font-semibold text-accent" : "text-fg-2",
+              )}
+            >
+              <Icon size={22} />
+              <span className="text-[11px] leading-3">{label}</span>
+            </Link>
+          );
+        })}
+      </div>
     </nav>
   );
 }
+
+const ITEM =
+  "relative z-[1] flex h-11 items-center justify-center gap-3 rounded-[12px] text-[15px] leading-5 transition-colors duration-200 lg:h-10 lg:justify-start lg:px-3";
 
 /** Tablet: icon rail. Desktop: sidebar with labels. */
 export function SideNav() {
@@ -86,27 +144,27 @@ export function SideNav() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-hairline bg-[rgba(10,8,28,0.55)] backdrop-blur-xl md:flex"
+      data-universe-nav
+      className="sp-side fixed inset-y-0 left-0 z-40 hidden flex-col md:flex"
       style={{
         width: "calc(var(--nav-w) + var(--sal))",
         paddingLeft: "var(--sal)",
-        paddingTop: "max(16px, var(--sat))",
-        paddingBottom: "max(16px, var(--sab))",
+        paddingTop: "max(26px, var(--sat))",
+        paddingBottom: "max(18px, var(--sab))",
       }}
     >
       <Link
         href="/"
-        className="mx-3 mb-5 mt-3 hidden h-9 items-center px-3 text-[17px] font-semibold tracking-[-0.01em] text-fg lg:flex"
+        aria-label="Stellar Planner"
+        className="mx-3 mb-[22px] flex h-9 items-center justify-center gap-2.5 text-[17px] font-semibold tracking-[-0.012em] text-fg lg:justify-start lg:px-3"
       >
-        Stellar Planner
+        <Mark />
+        <span className="hidden whitespace-nowrap lg:inline">Stellar Planner</span>
       </Link>
-      <span
-        className="mx-auto mb-4 mt-2 flex size-10 items-center justify-center rounded-full border border-accent-line bg-accent-soft text-accent lg:hidden"
-        aria-hidden="true"
-      >
-        <UniverseIcon size={20} />
-      </span>
-      <ul className="flex flex-1 flex-col gap-1 px-3">
+      <ul className="relative mx-3 flex flex-1 flex-col gap-1">
+        <li aria-hidden="true" className="contents">
+          <Thumb at={NAV.findIndex((n) => isActive(pathname, n.href))} axis="Y" />
+        </li>
         {NAV.map(({ href, label, icon: Icon }) => {
           const active = isActive(pathname, href);
           return (
@@ -114,16 +172,12 @@ export function SideNav() {
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
+                data-arrived={active || undefined}
                 aria-label={label}
                 title={label}
                 onClick={(e) => onTab(e, href, pathname)}
                 draggable={false}
-                className={cx(
-                  "flex h-11 items-center justify-center gap-3 rounded-button px-0 text-[15px] transition-colors duration-100 lg:h-10 lg:justify-start lg:px-3",
-                  active
-                    ? "bg-fill-selected font-semibold text-fg"
-                    : "text-fg-2 hover:bg-fill-hover hover:text-fg",
-                )}
+                className={cx(ITEM, active ? "font-semibold text-fg" : "text-fg-2 hover:text-fg")}
               >
                 <Icon size={20} className={active ? "text-accent" : undefined} />
                 <span className="hidden lg:inline">{label}</span>
@@ -132,18 +186,14 @@ export function SideNav() {
           );
         })}
       </ul>
-      <div className="flex flex-col gap-3 px-3">
+      <div className="flex flex-col px-3">
+        <SkyStatus />
         <Link
           href="/settings"
           aria-current={settingsActive ? "page" : undefined}
           aria-label="Settings"
           title="Settings"
-          className={cx(
-            "flex h-11 items-center justify-center gap-3 rounded-button text-[15px] transition-colors duration-100 lg:h-10 lg:justify-start lg:px-3",
-            settingsActive
-              ? "bg-fill-selected font-semibold text-fg"
-              : "text-fg-2 hover:bg-fill-hover hover:text-fg",
-          )}
+          className={cx(ITEM, settingsActive ? "font-semibold text-fg" : "text-fg-2 hover:text-fg")}
         >
           <GearIcon size={20} className={settingsActive ? "text-accent" : undefined} />
           <span className="hidden lg:inline">Settings</span>

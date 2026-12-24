@@ -23,3 +23,6 @@ export function withAnimate(run: (animate: Animate) => void): void {
   if (loaded) run(loaded);
   else void load().then(run);
 }
+
+/** For <LazyMotion>: gestures, drag and layout, in the same chunk as the springs. */
+export const motionFeatures = () => import("./motion-features").then((m) => m.default);

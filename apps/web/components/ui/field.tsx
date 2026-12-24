@@ -30,7 +30,7 @@ export function FieldShell({
     <div className={cx("flex flex-col gap-1.5", className)}>
       <label
         htmlFor={htmlFor}
-        className="flex items-baseline justify-between text-footnote font-medium text-fg-2"
+        className="flex items-baseline justify-between text-[14px] font-medium leading-5 text-fg"
       >
         <span>{label}</span>
         {optional && <span className="text-caption font-normal text-fg-2">Optional</span>}
@@ -50,10 +50,10 @@ export function FieldShell({
 }
 
 export const inputClass =
-  "h-11 w-full rounded-button border border-hairline bg-[rgba(10,8,28,0.55)] px-3.5 text-fg outline-none " +
-  "transition-[border-color,background-color] duration-100 placeholder:text-fg-2/60 " +
-  "focus-visible:border-accent-line focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent/60 " +
-  "disabled:opacity-60 aria-[invalid=true]:border-danger/60";
+  "h-[46px] w-full rounded-button bg-[rgba(10,8,28,0.5)] px-[15px] text-fg shadow-[inset_0_0_0_1px_rgba(255,255,255,0.13)] outline-none " +
+  "transition-[box-shadow,background-color] duration-100 placeholder:text-fg-2/60 " +
+  "focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent/60 " +
+  "disabled:opacity-60 aria-[invalid=true]:shadow-[inset_0_0_0_1px_var(--sp-danger)]";
 
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
   label: string;

@@ -7,7 +7,7 @@ import {
   DATABASE_URL,
   enterPin,
   expect,
-  isTouch,
+  hydrated,
   PIN,
   resetInstance,
   SERVICE_KEY,
@@ -52,25 +52,23 @@ test.describe("setup wizard", () => {
     await page.getByRole("button", { name: "Get started" }).click();
 
     // Connect: a sloppy URL is normalised, and the checks say so.
-    await expect(page.getByRole("heading", { name: "Connect Supabase" })).toBeVisible();
-    await page
-      .getByLabel("Supabase URL")
-      .fill(`  ${SUPABASE_URL.replace("http://", "")}/rest/v1/  `);
-    await page.getByLabel("Anon key").fill("not-a-real-key");
-    await page.getByLabel("Service role key").fill(SERVICE_KEY);
-    await page.getByRole("button", { name: "Test and continue" }).click();
+    await expect(page.getByRole("heading", { name: "Connect your Supabase" })).toBeVisible();
+    await page.getByLabel("Address").fill(`  ${SUPABASE_URL.replace("http://", "")}/rest/v1/  `);
+    await page.getByLabel("Public key").fill("not-a-real-key");
+    await page.getByLabel("Secret key").fill(SERVICE_KEY);
+    await page.getByRole("button", { name: "Check and continue" }).click();
     const checks = page.getByTestId("checks");
     await expect(checks.locator('[data-ok="false"]').first()).toBeVisible();
     await expect(checks).toContainText(`Found Supabase at ${SUPABASE_URL}`);
     await expect(checks).toContainText("rejected the anon key");
     await shot("setup-2-connect-error");
 
-    await page.getByLabel("Anon key").fill(ANON_KEY);
+    await page.getByLabel("Public key").fill(ANON_KEY);
     await page.getByLabel(/Postgres connection string/).fill(DATABASE_URL);
-    await page.getByRole("button", { name: "Test and continue" }).click();
+    await page.getByRole("button", { name: "Check and continue" }).click();
 
     // Database: migrations run automatically with a progress list.
-    await expect(page.getByRole("heading", { name: "Prepare the database" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "The tables are there" })).toBeVisible();
     await expect(page.getByTestId("db-ready")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("migrations").locator("li")).toHaveCount(LATEST_SCHEMA_VERSION);
     await expect(page.getByTestId("migrations").locator('[data-status="failed"]')).toHaveCount(0);
@@ -79,8 +77,7 @@ test.describe("setup wizard", () => {
 
     // PIN: entered twice; a mismatch starts over.
     await expect(page.getByRole("heading", { name: "Create your PIN" })).toBeVisible();
-    if (isTouch(info.project.name)) await expect(page.getByLabel("Keypad")).toBeVisible();
-    else await expect(page.getByText("Type your PIN, then press Enter.")).toBeVisible();
+    await expect(page.getByLabel("Keypad")).toBeVisible();
     await shot("setup-4-pin");
     await enterPin(page, PIN, info.project.name);
     await page.getByRole("button", { name: "Continue" }).click();
@@ -181,11 +178,12 @@ test.describe("setup wizard", () => {
       });
     });
     await page.goto("/setup");
+    await hydrated(page);
     await page.getByRole("button", { name: "Get started" }).click();
-    await page.getByLabel("Supabase URL").fill(SUPABASE_URL);
-    await page.getByLabel("Anon key").fill(ANON_KEY);
-    await page.getByLabel("Service role key").fill(SERVICE_KEY);
-    await page.getByRole("button", { name: "Test and continue" }).click();
+    await page.getByLabel("Address").fill(SUPABASE_URL);
+    await page.getByLabel("Public key").fill(ANON_KEY);
+    await page.getByLabel("Secret key").fill(SERVICE_KEY);
+    await page.getByRole("button", { name: "Check and continue" }).click();
 
     await expect(
       page.getByText("Open your Supabase Studio SQL editor, paste, and run it."),

@@ -1,4 +1,4 @@
-import { findProblems } from "./invariants";
+import { atRest, findProblems } from "./invariants";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import {
@@ -132,6 +132,8 @@ export async function signIn(context: BrowserContext): Promise<void> {
   await context.addInitScript(() => {
     try {
       localStorage.setItem("sp-pin-length", "6");
+      // The flight home on a device's first evening has its own test.
+      localStorage.setItem("sp-been-home", "1");
     } catch {
       // ignored
     }
@@ -166,6 +168,18 @@ export async function applyInsets(page: Page, insets: Insets): Promise<void> {
   }, `sp-insets-${insets}`);
 }
 
+/** The page has finished arriving: nothing on it is still on its way to its place. */
+export async function arrived(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () =>
+      !document.documentElement.hasAttribute("data-first") &&
+      !document.querySelector("[data-waiting], .sp-ghost") &&
+      [...document.querySelectorAll("main .glass, main [data-arrive]")].every((el) =>
+        el.getAnimations().every((a) => a.playState !== "running"),
+      ),
+  );
+}
+
 let ipCounter = 0;
 /** A distinct client address, so per-IP rate limits never couple unrelated tests. */
 export function uniqueIp(): string {
@@ -184,6 +198,7 @@ export const test = base.extend<{ shot: (name: string) => Promise<void> }>({
     // Whatever the test was about, the screen it ended on must be sound (see invariants.ts).
     // Only for tests that passed: a failing test is already reported, on a half-finished screen.
     if (testInfo.status === "passed" && !page.isClosed() && process.env.INVARIANTS !== "0") {
+      await atRest(page).catch(() => {});
       const problems = await page.evaluate(findProblems).catch(() => [] as string[]);
       expect(problems, "UX invariants on the screen this test ended on").toEqual([]);
     }
@@ -197,7 +212,7 @@ export const test = base.extend<{ shot: (name: string) => Promise<void> }>({
   },
 });
 
-export { expect };
+export { atRest, expect };
 
 /**
  * Waits until the page is interactive: its client code has run, so global key handlers
@@ -275,8 +290,14 @@ export async function realtimeDelivering(...pages: Page[]): Promise<void> {
   pages.forEach((page, i) => {
     const ws = realtimeSockets.get(page);
     if (!ws) throw new Error("Call realtimeReady(page) before navigating.");
-    ws.on("framereceived", (frame) => {
-      if (String(frame.payload).includes('"sp_focus_settings"')) seen[i] = true;
+    const listen = (socket: WebSocket) =>
+      socket.on("framereceived", (frame) => {
+        if (String(frame.payload).includes('"sp_focus_settings"')) seen[i] = true;
+      });
+    listen(ws);
+    // The app connects again when a connection is lost, and goes on from there.
+    page.on("websocket", (socket) => {
+      if (socket.url().includes("/realtime/")) listen(socket);
     });
   });
   const TICK_SECONDS = 5;

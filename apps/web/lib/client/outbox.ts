@@ -141,8 +141,13 @@ function forgetItem(id: string, changed: readonly QueuedOp[]): void {
 }
 
 function publish(): void {
-  useSync.setState({ pending: queue.length, syncing: flushing && queue.length > 0 });
+  useSync.setState({
+    pending: queue.length,
+    syncing: flushing && queue.length > 0,
+    waiting: queue.length > 0 ? new Set(queue.flatMap((q) => opRowKeys(q.op))) : NOTHING,
+  });
 }
+const NOTHING: ReadonlySet<string> = new Set();
 
 function sortQueue(): void {
   queue.sort((a, b) => (a.seq ?? a.at) - (b.seq ?? b.at));

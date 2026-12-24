@@ -6,6 +6,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import {
   ensureConfigured,
   expect,
+  hydrated,
   isWebKit,
   realtimeChange,
   realtimeDelivering,
@@ -317,7 +318,9 @@ test.describe("universe", () => {
     });
     await act([], async () => {
       await sql(`update sp_tasks set completed = true where name = 'From elsewhere'`);
-      await expect(today).not.toContainText("From elsewhere");
+      await expect(page.getByRole("list", { name: "Completed today" })).toContainText(
+        "From elsewhere",
+      );
     });
   });
 
@@ -364,13 +367,15 @@ test.describe("universe", () => {
       detail.getByRole("checkbox", { name: "Complete “Join a book club”" }).click(),
     );
 
+    await detail.getByRole("button", { name: "Close" }).click();
+    await expect(detail).toHaveCount(0);
     await nav(page, "Routines");
     const panel = page.getByTestId("day-panel").first();
     await act("sp_routine_logs", ["routine_checked"], () =>
       panel.getByRole("checkbox", { name: "Complete “Meditate”" }).click(),
     );
-    // The last one of the day: the routine, and then the day.
-    await act("sp_routine_logs", ["routine_checked", "routine_day_complete"], () =>
+    // The last one of the day is the whole day, and not both.
+    await act("sp_routine_logs", ["routine_day_complete"], () =>
       panel.getByRole("checkbox", { name: "Complete “Journal”" }).click(),
     );
     // Unchecking is not in the catalog.
@@ -458,7 +463,8 @@ test.describe("universe", () => {
   }) => {
     await setQuality("balanced");
     await sql(
-      `insert into sp_tasks (user_id, name, due_date) values (${OWNER}, 'Light the sky', sp__today(${OWNER}))`,
+      // Two, so that the list is not cleared, which is an event of its own.
+      `insert into sp_tasks (user_id, name, due_date) values (${OWNER}, 'Light the sky', sp__today(${OWNER})), (${OWNER}, 'Later', sp__today(${OWNER}))`,
     );
     await page.goto("/tasks");
     await galaxyReady(page);
@@ -487,11 +493,17 @@ test.describe("universe", () => {
         (window as unknown as W).__stellarUniverse.emit({
           type: "task_completed",
           id: `burst-${i}`,
-          origin: { x: 80, y: 300 + i * 20 },
+          // From another device: no spark carries it up first, so it plays as it is sent.
+          device: "another",
         });
         await new Promise((r) => setTimeout(r, 30));
       }
-      return (await (window as unknown as W).__stellarUniverse.probe())?.effects;
+      let most = 0;
+      for (const until = performance.now() + 3000; performance.now() < until;) {
+        const probed = await (window as unknown as W).__stellarUniverse.probe();
+        most = Math.max(most, probed?.effects ?? 0);
+      }
+      return most;
     });
     // Six shooting stars and the shower that stands in for the rest.
     expect(peak).toBe(7);
@@ -568,7 +580,11 @@ test.describe("universe", () => {
     await quality.getByRole("radio", { name: /^Low/ }).click();
     await expect(page.locator("html")).toHaveAttribute("data-tier", "low");
     await expect.poll(async () => (await probe(page)).tier).toBe("low");
-    expect((await probe(page)).lit).toBeGreaterThan(200);
+    // It draws: at home, where the whole galaxy is.
+    const nav = page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
+    await nav.getByRole("link", { name: "Universe" }).click();
+    await expect.poll(async () => (await probe(page)).lit).toBeGreaterThan(200);
+    await page.goBack();
     await quality.getByRole("radio", { name: /^High/ }).click();
     await expect(page.locator("html")).toHaveAttribute("data-tier", "high");
     await expect.poll(async () => (await probe(page)).tier).toBe("high");
@@ -619,6 +635,7 @@ test.describe("universe", () => {
       `insert into sp_tasks (user_id, name, due_date) select ${OWNER}, 'Task ' || lpad(g::text, 3, '0'), sp__today(${OWNER}) + (g % 9) from generate_series(1, 120) g`,
     );
     await page.goto("/tasks?tab=all");
+    await hydrated(page);
     await page.getByRole("radio", { name: "All", exact: true }).click();
     await expect(page.getByTestId("all-tab")).toContainText("Task 120");
     await galaxyReady(page, null);

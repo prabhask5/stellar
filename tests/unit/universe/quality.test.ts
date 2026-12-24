@@ -21,7 +21,7 @@ const strong: DeviceSignals = {
 describe("quality tiers", () => {
   it("sets star count, pixel budget and bloom, and nothing else", () => {
     expect(TIERS.high).toMatchObject({ stars: 190_000, maxPixels: 2.4e6, bloom: true });
-    expect(TIERS.balanced).toMatchObject({ stars: 110_000, maxPixels: 1.4e6, bloom: true });
+    expect(TIERS.balanced).toMatchObject({ stars: 110_000, maxPixels: 1.7e6, bloom: true });
     expect(TIERS.low).toMatchObject({ stars: 60_000, maxPixels: 0.9e6, bloom: false });
     // Fewer stars each carry more light, so the galaxy is as bright on every tier.
     const light = (t: keyof typeof TIERS) => TIERS[t].stars * TIERS[t].starLight;
@@ -43,6 +43,8 @@ describe("quality tiers", () => {
   it("auto reads the device", () => {
     expect(chooseQuality("auto", strong).tier).toBe("high");
     expect(chooseQuality("auto", { ...strong, gpuTier: 2 }).tier).toBe("balanced");
+    // A phone could, but its battery would pay for it.
+    expect(chooseQuality("auto", { ...strong, phone: true }).tier).toBe("balanced");
     expect(chooseQuality("auto", { ...strong, deviceMemory: 2 }).tier).toBe("balanced");
     expect(chooseQuality("auto", { ...strong, hardwareConcurrency: 2 }).tier).toBe("balanced");
     expect(chooseQuality("auto", { ...strong, gpuTier: 1 }).tier).toBe("low");

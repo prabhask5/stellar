@@ -55,64 +55,66 @@ export function BlockingCard({ state, settings, lists, sites }: BlockingProps) {
       : "Nothing is blocked"
     : onBreak
       ? "Sites open during break"
-      : "Block during focus";
+      : "Will block";
 
   return (
     <GlassCard
       radius="card"
       as="section"
       aria-labelledby="blocking-title"
-      className="p-4"
+      className="wash-gold px-5 py-[18px]"
       data-testid="blocking-card"
       data-blocking={blocking && anyActive}
     >
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 id="blocking-title" className="text-headline">
-          {title}
-        </h2>
-        <button
-          type="button"
-          onClick={() => setManaging(true)}
-          className="-mr-2 flex h-9 items-center rounded-chip px-2 text-[15px] font-medium text-accent hover:bg-fill-hover"
-        >
-          Edit lists
-        </button>
-      </div>
-      {sorted.length === 0 ? (
-        <p className="text-subhead text-fg-2">
-          No block lists yet. Create one to keep distracting sites closed while you focus.
-        </p>
-      ) : (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Block lists">
-          {sorted.map((l) => {
-            const n = counts.get(l.id) ?? 0;
-            const on = active.has(l.id);
-            return (
-              <Chip
-                key={l.id}
-                active={on}
-                onClick={() => toggleBlockList(l.id)}
-                aria-label={`${l.name}, ${n} ${n === 1 ? "site" : "sites"}, ${on ? "on" : "off"}`}
-                className="max-w-full !rounded-full"
-              >
-                {l.emoji && <span aria-hidden="true">{l.emoji}</span>}
-                <span className="min-w-0 truncate">{l.name}</span>
-                {on && (
-                  <span className="tnum">
-                    {" "}
-                    · {n} {n === 1 ? "site" : "sites"}
-                  </span>
-                )}
-              </Chip>
-            );
-          })}
+      <div className="sp-ink">
+        <div className="mb-3 flex min-h-9 items-center justify-between gap-4">
+          <h2 id="blocking-title" className="text-title3">
+            {title}
+          </h2>
+          <button
+            type="button"
+            onClick={() => setManaging(true)}
+            className="-mr-2.5 flex h-9 items-center rounded-chip px-2.5 font-medium text-accent hover:bg-fill-selected"
+          >
+            Edit lists
+          </button>
         </div>
-      )}
-      {blocking && anyActive && (
-        <p className="mt-3 text-footnote text-fg-2">
-          Blocking stays on while paused. It lifts when the focus phase ends, on every device.
-        </p>
-      )}
+        {sorted.length === 0 ? (
+          <p className="text-subhead text-fg-2">
+            No block lists yet. Create one to keep distracting sites closed while you focus.
+          </p>
+        ) : (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Block lists">
+            {sorted.map((l) => {
+              const n = counts.get(l.id) ?? 0;
+              const on = active.has(l.id);
+              return (
+                <Chip
+                  key={l.id}
+                  active={on}
+                  onClick={() => toggleBlockList(l.id)}
+                  aria-label={`${l.name}, ${n} ${n === 1 ? "site" : "sites"}, ${on ? "on" : "off"}`}
+                  className={cx(
+                    "!h-[34px] max-w-full !gap-1 !rounded-full",
+                    on && "!text-[#fbd793]",
+                  )}
+                >
+                  {l.emoji && <span aria-hidden="true">{l.emoji}</span>}
+                  <span className="min-w-0 truncate tnum">
+                    {l.name}
+                    {on && ` · ${n} ${n === 1 ? "site" : "sites"}`}
+                  </span>
+                </Chip>
+              );
+            })}
+          </div>
+        )}
+        {sorted.length > 0 && !onBreak && (
+          <p className="mt-3 text-[13px] leading-[18px] text-fg-2">
+            Blocking stays on while paused. It lifts when the focus phase ends, on every device.
+          </p>
+        )}
+      </div>
       <BlockListsSheet
         open={managing}
         onOpenChange={setManaging}
@@ -222,7 +224,7 @@ function ListEditor({
           type="button"
           {...handle}
           aria-label={`Reorder ${list.name}`}
-          className="flex size-9 touch:size-11 cursor-grab touch-none items-center justify-center rounded-chip text-fg-2/60 hover:bg-fill-hover active:cursor-grabbing"
+          className="sp-quiet flex size-9 cursor-grab touch-none items-center justify-center rounded-chip text-fg-2/70 hover:bg-fill-selected active:cursor-grabbing touch:size-11"
         >
           <DragIcon size={18} />
         </button>
@@ -374,7 +376,7 @@ export function BlockListsSheet({
                 )
               }
             >
-              <div className="glass overflow-hidden rounded-list [&>*+*]:border-t [&>*+*]:border-separator">
+              <div className="soft sp-lines overflow-hidden rounded-list">
                 {lists.map((l) => (
                   <SortableItem key={l.id} id={l.id}>
                     {({ handle }) => (

@@ -3,13 +3,13 @@
 import type { GoalList } from "@stellar/db";
 import { listProgress } from "@stellar/shared";
 import { useMemo, useState } from "react";
+import { applyMove, ListCard, ListFormSheet, rebalance } from "@/components/tasks/lists";
 import { IconButton } from "@/components/ui/button";
-import { cx } from "@/components/ui/cx";
-import { DragIcon, PlusIcon } from "@/components/ui/icons";
-import { EmptyState } from "@/components/ui/page";
+import { HUES, Planet, WASHES } from "@/components/ui/celestial";
+import { PlusIcon } from "@/components/ui/icons";
+import { EmptyState, SectionTitle } from "@/components/ui/page";
 import { ProgressBar } from "@/components/ui/progress";
 import { Sortable, SortableItem } from "@/components/ui/sortable";
-import { applyMove, ListFormSheet, rebalance } from "@/components/tasks/lists";
 import {
   createGoalList,
   deleteGoalList,
@@ -17,39 +17,40 @@ import {
   updateGoalList,
 } from "@/lib/client/data/goals";
 import { useCollection } from "@/lib/client/data/hooks";
-import { MiniPlanet } from "./cards";
+import { SAMPLE_GOAL_LISTS, SAMPLE_GOALS } from "@/lib/client/data/sample";
 
-/** Goal lists: reorderable cards with emoji, a mini planet, a progress bar and "X of Y · NN%". */
+/** Goal lists: every list is a planet that grows as its goals are reached, with a moon for each. */
 export function GoalListsGrid({ onOpen }: { onOpen: (list: GoalList) => void }) {
-  const { rows: lists, loading } = useCollection("sp_goal_lists");
-  const { rows: goals } = useCollection("sp_goals");
+  const lists = useCollection("sp_goal_lists");
+  const goals = useCollection("sp_goals");
+  const waiting = lists.loading || goals.loading;
   const [creating, setCreating] = useState(false);
-  const sorted = useMemo(() => [...lists].sort((a, b) => a.sort_order - b.sort_order), [lists]);
+  const sorted = useMemo(
+    () =>
+      waiting ? SAMPLE_GOAL_LISTS : [...lists.rows].sort((a, b) => a.sort_order - b.sort_order),
+    [lists.rows, waiting],
+  );
   const progress = useMemo(() => {
-    const map = new Map<string, ReturnType<typeof listProgress>>();
-    for (const l of lists) map.set(l.id, listProgress(goals.filter((g) => g.list_id === l.id)));
-    return map;
-  }, [lists, goals]);
+    const rows = waiting ? SAMPLE_GOALS : goals.rows;
+    return new Map(sorted.map((l) => [l.id, listProgress(rows.filter((g) => g.list_id === l.id))]));
+  }, [sorted, goals.rows, waiting]);
 
   return (
     <section aria-labelledby="goal-lists-title" data-testid="goal-lists">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 id="goal-lists-title" className="text-title3">
-          Goal lists
-        </h2>
-        <IconButton
-          label="New goal list"
-          variant="glass"
-          size={36}
-          onClick={() => setCreating(true)}
-        >
-          <PlusIcon size={18} />
-        </IconButton>
-      </div>
-      {sorted.length === 0 && !loading ? (
-        <div className="glass rounded-card">
+      <SectionTitle
+        id="goal-lists-title"
+        action={
+          <IconButton label="New goal list" size={36} onClick={() => setCreating(true)}>
+            <PlusIcon size={18} />
+          </IconButton>
+        }
+      >
+        Goal lists
+      </SectionTitle>
+      {sorted.length === 0 ? (
+        <div className="glass mt-3 rounded-card">
           <EmptyState
-            title="No planets yet."
+            title="No planets yet"
             body="Create a list and add goals to it. Its planet grows as you make progress."
           />
         </div>
@@ -61,60 +62,41 @@ export function GoalListsGrid({ onOpen }: { onOpen: (list: GoalList) => void }) 
             applyMove(sorted, id, b, a, moveGoalList, () => rebalance("sp_goal_lists"))
           }
         >
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+          <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3">
             {sorted.map((list, index) => {
               const p = progress.get(list.id) ?? listProgress([]);
               return (
                 <SortableItem key={list.id} id={list.id}>
                   {({ handle, dragging }) => (
-                    <div
-                      className={cx(
-                        "glass relative h-full rounded-card transition-[box-shadow,transform] duration-200",
-                        dragging && "scale-[1.03] shadow-[0_18px_44px_rgba(0,0,0,0.5)]",
-                      )}
-                      data-testid="goal-list-card"
-                      data-list={list.name}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onOpen(list)}
-                        className="flex h-full w-full flex-col rounded-card p-4 text-left"
-                      >
-                        <span className="sr-only">Open </span>
-                        <span className="flex w-full items-start justify-between pr-7">
-                          <span className="text-[28px] leading-8" aria-hidden="true">
-                            {list.emoji}
-                          </span>
-                          <MiniPlanet
-                            progress={p.fraction}
-                            index={index}
-                            complete={p.allComplete}
-                          />
+                    <ListCard
+                      kind="goal"
+                      emoji={list.emoji}
+                      name={list.name}
+                      onOpen={() => onOpen(list)}
+                      handle={handle}
+                      dragging={dragging}
+                      wash={WASHES[index % WASHES.length]}
+                      corner={
+                        <span className="absolute right-2.5 top-2">
+                          <Planet value={p.fraction} hue={index} moons={p.complete} />
                         </span>
-                        <span className="mt-4 block w-full truncate text-headline text-fg">
-                          {list.name}
-                        </span>
-                        <ProgressBar
-                          value={p.over}
-                          label={`${list.name} progress`}
-                          valueText={`${p.complete} of ${p.total} complete, ${p.percent}%`}
-                          className="mt-2.5"
-                        />
-                        <span className="mt-2 block text-footnote text-fg-2 tnum">
+                      }
+                      meta={
+                        <span className="mt-[9px] block">
                           {p.total === 0
                             ? "No goals yet"
                             : `${p.complete} of ${p.total} · ${p.percent}%`}
                         </span>
-                      </button>
-                      <button
-                        type="button"
-                        {...handle}
-                        aria-label={`Reorder ${list.name}`}
-                        className="absolute right-1 top-1.5 flex size-9 cursor-grab touch-none items-center justify-center rounded-chip text-fg-2/60 hover:bg-fill-hover hover:text-fg active:cursor-grabbing"
-                      >
-                        <DragIcon size={18} />
-                      </button>
-                    </div>
+                      }
+                    >
+                      <ProgressBar
+                        value={p.over}
+                        color={HUES[index % HUES.length]![3]}
+                        label={`${list.name} progress`}
+                        valueText={`${p.complete} of ${p.total} complete, ${p.percent}%`}
+                        className="mt-3"
+                      />
+                    </ListCard>
                   )}
                 </SortableItem>
               );

@@ -1,4 +1,4 @@
-import { ensureConfigured, expect, signIn, sql, test, wipeData } from "./support/helpers";
+import { ensureConfigured, expect, hydrated, signIn, sql, test, wipeData } from "./support/helpers";
 
 const OWNER = "(select id from auth.users where email = 'owner@stellar.local')";
 
@@ -78,13 +78,13 @@ test.describe("goals", () => {
 
   test("todo and progress goals drive list progress", async ({ page, shot }) => {
     await page.goto("/goals");
-    await expect(page.getByText("No planets yet.")).toBeVisible();
+    await expect(page.getByText("No planets yet")).toBeVisible();
     await page.getByRole("button", { name: "New goal list" }).click();
     await page.getByRole("textbox", { name: "Name", exact: true }).fill("Reading");
     await page.getByRole("button", { name: "Add goal list" }).click();
     await page.getByRole("button", { name: "Open Reading" }).click();
     const detail = page.getByTestId("goal-list-detail");
-    await expect(detail.getByText("A planet waiting to grow.")).toBeVisible();
+    await expect(detail.getByText("A planet waiting to grow")).toBeVisible();
 
     // A todo goal and a progress goal.
     await detail.getByRole("button", { name: "New goal" }).first().click();
@@ -105,14 +105,14 @@ test.describe("goals", () => {
     // Stepper: +1, then hold is covered by unit behaviour; type an exact value.
     const books = detail.getByTestId("goal-row").filter({ hasText: "Read books" });
     await books.getByRole("button", { name: "Increase Read books" }).click();
-    await expect(books).toContainText("1 / 20 books");
+    await expect(books).toContainText("1 of 20 books");
     await books.getByRole("button", { name: /Tap to type a value/ }).click();
     await books.getByLabel("Read books amount").fill("10");
     await books.getByLabel("Read books amount").press("Enter");
-    await expect(books).toContainText("10 / 20 books");
+    await expect(books).toContainText("10 of 20 books");
     await expect(detail.getByTestId("list-progress")).toContainText("25%");
     await books.getByRole("button", { name: "Decrease Read books" }).click();
-    await expect(books).toContainText("9 / 20 books");
+    await expect(books).toContainText("9 of 20 books");
 
     // Completing the todo goal: mean progress = (1 + 0.45) / 2.
     await detail.getByRole("checkbox", { name: "Complete “Join a book club”" }).click();
@@ -137,7 +137,7 @@ test.describe("goals", () => {
     await detail.getByRole("checkbox", { name: /Join a book club/ }).click();
 
     // Back on the overview the card shows the same numbers.
-    await detail.getByRole("button", { name: "Back to goals" }).click();
+    await detail.getByRole("button", { name: "Close" }).click();
     await expect(page.getByTestId("goal-list-card")).toHaveText([/Reading.*1 of 2 · 50%/s]);
   });
 
@@ -148,6 +148,7 @@ test.describe("goals", () => {
        select ${OWNER}, l.id, 'Run', 'progress', 100, 'km', 40 from l`,
     );
     await page.goto("/goals");
+    await hydrated(page);
     await page.getByRole("button", { name: "Open Health" }).click();
     await page.getByRole("button", { name: "Edit Run" }).click();
     const sheet = page.getByTestId("goal-sheet");
@@ -156,7 +157,7 @@ test.describe("goals", () => {
     await sheet.getByRole("button", { name: "Save" }).click();
     const row = page.getByTestId("goal-row");
     await expect(row).toContainText("Run this year");
-    await expect(row).toContainText("40 / 200 km");
+    await expect(row).toContainText("40 of 200 km");
     await expect
       .poll(async () => (await sql(`select name, total_amount::int as total from sp_goals`))[0])
       .toEqual({ name: "Run this year", total: 200 });

@@ -5,8 +5,10 @@ import { type DateStr, todayIn, type WeekStart } from "@stellar/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { create } from "zustand";
+import { useMounted } from "@/components/ui/use-media";
 import { type Collections, type CollectionTable, type FocusCache, keys } from "../cache";
 import { serverNow } from "../session";
+import { useSync } from "../sync-store";
 import { fallbackTimeZone, fetchFocus, fetchSettings, loadCollection } from "./core";
 
 /** True once a session (or the remembered connection details) is available, so queries may run. */
@@ -24,6 +26,17 @@ export function useCollection<T extends CollectionTable>(
     enabled: ready,
   });
   return { rows: q.data ?? (EMPTY as unknown as Collections[T][]), loading: q.data === undefined };
+}
+
+/**
+ * Whether a page still waits for its data. It cannot do without `main`. For the `rest` it
+ * waits only while an answer can come: offline, or with a server that does not answer, what
+ * is known can be used, however little of the rest was ever brought to this device.
+ */
+export function useWaiting(main: boolean, rest: boolean): boolean {
+  const mounted = useMounted();
+  const hopeless = useSync((s) => !s.online || s.lost);
+  return !mounted || main || (rest && !hopeless);
 }
 
 export function useSettings(): Settings | undefined {
@@ -72,12 +85,20 @@ export function useMinute(): number {
   );
 }
 
+const never = () => () => {};
+/** False only on the server and while its markup is hydrated. */
+const useHydrated = () =>
+  useSyncExternalStore(
+    never,
+    () => true,
+    () => false,
+  );
+
 export function useTimeZone(): string {
   const settings = useSettings();
   // Server render and hydration use UTC; the remembered or device zone takes over right after.
-  const [fallback, setFallback] = useState("UTC");
-  useEffect(() => setFallback(fallbackTimeZone()), []);
-  return settings?.timezone ?? fallback;
+  const hydrated = useHydrated();
+  return settings?.timezone ?? (hydrated ? fallbackTimeZone() : "UTC");
 }
 
 export function useWeekStart(): WeekStart {
@@ -89,13 +110,16 @@ export function useWeekStart(): WeekStart {
 export function useToday(): DateStr {
   const tz = useTimeZone();
   const now = useMinute();
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => setHydrated(true), []);
+  const hydrated = useHydrated();
   return todayIn(tz, hydrated && now ? now : serverNow());
 }
 
-/** A fast clock for countdowns: re-renders every `intervalMs` while mounted and visible. */
-export function useTick(intervalMs = 250, active = true): number {
+/**
+ * A fast clock for countdowns: re-renders every `intervalMs` while mounted and visible. With
+ * `edge`, the moment that is counted down to, also exactly as each whole second passes, so
+ * that every device shows the same second.
+ */
+export function useTick(intervalMs = 250, active = true, edge?: number): number {
   const [now, setNow] = useState(() => serverNow());
   // The clock is read again in the very render that turns ticking on. Otherwise the first
   // frame after Start or Resume is drawn with the time this was last looked at, and the
@@ -107,8 +131,17 @@ export function useTick(intervalMs = 250, active = true): number {
   }
   useEffect(() => {
     if (!active) return;
-    const t = setInterval(() => setNow(serverNow()), intervalMs);
-    return () => clearInterval(t);
-  }, [intervalMs, active]);
+    let t: ReturnType<typeof setTimeout>;
+    const next = () => {
+      const left = edge === undefined ? Infinity : (((edge - serverNow()) % 1000) + 1000) % 1000;
+      t = setTimeout(tick, Math.min(intervalMs, left + 1));
+    };
+    const tick = () => {
+      setNow(serverNow());
+      next();
+    };
+    next();
+    return () => clearTimeout(t);
+  }, [intervalMs, active, edge]);
   return now;
 }

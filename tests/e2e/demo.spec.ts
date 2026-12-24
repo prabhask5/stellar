@@ -5,6 +5,7 @@ import { expect as baseExpect, type Page, type Request } from "@playwright/test"
 import {
   ensureConfigured,
   expect,
+  hydrated,
   signIn,
   sql,
   SUPABASE_URL,
@@ -49,6 +50,7 @@ async function tour(page: Page): Promise<void> {
   await page.goto("/routines");
   await expect(page.getByTestId("day-panel")).toContainText("Meditate");
   await page.goto("/focus");
+  await hydrated(page);
   await page.getByRole("button", { name: "Start focus" }).click();
   await expect(page.getByTestId("focus")).toHaveAttribute("data-status", "running");
   await page.goto("/settings");
@@ -128,6 +130,7 @@ test.describe("demo mode", () => {
 
     // In through the button in the owner's own Settings.
     await page.goto("/settings");
+    await hydrated(page);
     await page.getByRole("button", { name: /Demo mode/ }).click();
     await expect(page.getByTestId("demo-banner")).toBeVisible();
     const data = watchData(page);

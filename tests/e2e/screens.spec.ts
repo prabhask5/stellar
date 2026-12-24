@@ -8,6 +8,7 @@ import {
   DATABASE_URL,
   ensureConfigured,
   expect,
+  hydrated,
   isPhone,
   listsInTab,
   signIn,
@@ -87,6 +88,12 @@ async function problemsOn(page: Page, screen: string, axe: boolean): Promise<str
   for (const el of facts.overflow) out.push(`${screen}: overflows sideways: ${el}`);
   for (const name of facts.selectable) out.push(`${screen}: selectable control "${name}"`);
   if (axe) {
+    // What the data brought has faded in: half-way there, its contrast is nobody's design.
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll(".sp-known, .sp-known *")].every((el) =>
+        el.getAnimations().every((a) => a.playState !== "running"),
+      ),
+    );
     const res = await new AxeBuilder({ page }).exclude(".sp-sky").exclude(".sp-universe").analyze();
     for (const v of res.violations)
       if (v.impact === "serious" || v.impact === "critical")
@@ -158,6 +165,7 @@ test.describe("screens", () => {
     });
     await step("tasks/all", async () => {
       await page.goto("/tasks");
+      await hydrated(page);
       await page.getByRole("radio", { name: "All", exact: true }).click();
       await expect(page.getByTestId("all-tab")).toBeVisible();
     });
@@ -191,6 +199,7 @@ test.describe("screens", () => {
       // From a fresh page: the previous step leaves a sheet with a popover on it, and
       // counting on Escape presses to close both is a race with their closing animations.
       await page.goto("/tasks");
+      await hydrated(page);
       if (listsInTab(info.project.name))
         await page.getByRole("radio", { name: "Lists", exact: true }).click();
       await page.getByRole("button", { name: /^Open A list with/ }).click();
@@ -205,6 +214,7 @@ test.describe("screens", () => {
       await expect(page.getByTestId("goal-list-detail")).toBeVisible();
     });
     await step("goals/goal-sheet", async () => {
+      await page.getByRole("button", { name: /^Open Money/ }).click();
       await page
         .getByTestId("goal-list-detail")
         .getByRole("button", { name: "New goal" })
@@ -248,7 +258,7 @@ test.describe("screens", () => {
     await step("lock", async () => {
       await page.context().clearCookies();
       await page.goto("/lock");
-      await expect(page.getByRole("heading", { name: "Enter your PIN" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
     });
 
     expect(problems, "problems found on the sweep").toEqual([]);

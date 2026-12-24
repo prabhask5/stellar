@@ -235,6 +235,28 @@ export async function loadCollection<T extends CollectionTable>(
   return merged;
 }
 
+export const TABLES: readonly CollectionTable[] = [
+  "sp_tasks",
+  "sp_task_lists",
+  "sp_goals",
+  "sp_goal_lists",
+  "sp_routines",
+  "sp_routine_logs",
+  "sp_events",
+  "sp_quotes",
+  "sp_focus_sessions",
+  "sp_block_lists",
+  "sp_block_list_sites",
+];
+
+/** Has a collection in the cache, from the cache if it is fresh. */
+export const fetchTable = (table: CollectionTable): Promise<unknown> =>
+  queryClient.fetchQuery({
+    queryKey: keys.table(table),
+    queryFn: () => loadCollection(table),
+    staleTime: 5 * 60_000,
+  });
+
 /** Reloads a collection and takes the server's rows as they are. */
 export function reloadFromServer(table: CollectionTable): void {
   takeServer.add(table);

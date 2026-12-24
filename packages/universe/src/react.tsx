@@ -11,38 +11,44 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cosmicLog, emitCosmic } from "./bus.ts";
 import { createUniverseHost, type EnginePath, type UniverseHost } from "./host.ts";
-import { pageFor } from "./modes.ts";
-import type { PageView } from "./protocol.ts";
-import { getUniverseState, onUniverseState } from "./state.ts";
+import { type PageView, REACH_MS, type Screen, viewFor } from "./modes.ts";
+import {
+  getUniverseState,
+  onUniverseState,
+  setSkyDrawn,
+  setSkyPlace,
+  type UniverseAppState,
+} from "./state.ts";
 
 /** How long the canvas takes to fade in over the CSS starfield. */
 const FADE_IN_MS = 400;
 
-/**
- * Where the galaxy's centre belongs, in clip space: the middle of the gap Home leaves for it, or of the
- * area the navigation leaves free. Read from the layout, so it follows every breakpoint.
- */
-function centreOf(pathname: string): { shiftX: number; shiftY: number } {
-  const vw = Math.max(1, window.innerWidth);
-  const vh = Math.max(1, window.innerHeight);
-  const round = (n: number) => Math.round(n * 1000) / 1000;
-  if (pathname === "/") {
-    const stage = document.querySelector("[data-universe-gap]")?.getBoundingClientRect();
-    if (stage && stage.width > 0 && stage.height > 0) {
-      return {
-        shiftX: round(((stage.left + stage.width / 2) / vw) * 2 - 1),
-        shiftY: round(1 - ((stage.top + stage.height / 2) / vh) * 2),
-      };
-    }
-  }
-  const app = document.querySelector(".sp-app");
-  const inset = app ? parseFloat(getComputedStyle(app).paddingLeft) || 0 : 0;
-  // On Focus the core sits below the timer's ring, so the time is never read against it.
-  return { shiftX: round(inset / vw), shiftY: pathname === "/focus" ? -0.24 : 0 };
+/** The viewport as the camera rules want it, read from the layout so it follows every breakpoint. */
+function screenNow(pathname: string): Screen {
+  const width = Math.max(1, window.innerWidth);
+  const height = Math.max(1, window.innerHeight);
+  const nav = document.querySelector("[data-universe-nav]")?.getBoundingClientRect();
+  const ring =
+    pathname === "/focus"
+      ? document.querySelector("[data-universe-ring]")?.getBoundingClientRect()
+      : undefined;
+  return {
+    width,
+    height,
+    nav: nav && nav.height > nav.width ? nav.width : 0,
+    ...(ring && ring.width > 0
+      ? {
+          ring: {
+            x: (ring.left + ring.width / 2) / width,
+            y: (ring.top + window.scrollY + ring.height / 2) / height,
+          },
+        }
+      : {}),
+  };
 }
 
-function viewOf(pathname: string): PageView {
-  return { ...pageFor(pathname), ...centreOf(pathname) };
+function viewNow(state: UniverseAppState): PageView {
+  return state.view ?? viewFor(state.pathname, screenNow(state.pathname), state.reach);
 }
 
 interface Hook {
@@ -54,7 +60,7 @@ interface Hook {
 }
 
 export interface UniverseLayerProps {
-  workerUrl?: string;
+  workerUrl: string;
   /** `performance.now()` when the app began loading this layer, to time the first frame from. */
   startedAt?: number;
 }
@@ -64,7 +70,7 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
   const container = useRef<HTMLDivElement>(null);
   const host = useRef<UniverseHost | null>(null);
   const [ready, setReady] = useState<{ path: EnginePath } | null>(null);
-  const { active, pathname, setting, focusing } = state;
+  const { active, pathname, setting, focusing, reach, view, devices, surroundings } = state;
 
   // One host for as long as the app is signed in. It never remounts on navigation.
   useEffect(() => {
@@ -78,12 +84,16 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
     const created = createUniverseHost({
       container: el,
       workerUrl,
-      page: viewOf(now.pathname),
+      page: viewNow(now),
       setting: now.setting,
       focusing: now.focusing,
+      devices: now.devices,
+      surroundings: now.surroundings,
+      onPlace: setSkyPlace,
       onReady: (info) => {
         document.documentElement.dataset.tier = info.tier;
         setReady({ path: info.path });
+        setSkyDrawn(true);
         hook.firstFrameMs ??= performance.now() - (startedAt ?? performance.now());
         // The starfield stays until the canvas has faded in over it.
         settle = setTimeout(() => {
@@ -95,6 +105,7 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
       },
       onFailed: () => {
         setReady(null);
+        setSkyDrawn(false);
         document.documentElement.dataset.sky = "css";
       },
     });
@@ -107,25 +118,42 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
       host.current = null;
       delete hook.probe;
       setReady(null);
+      setSkyDrawn(false);
       document.documentElement.dataset.sky = "css";
     };
   }, [active, workerUrl, startedAt]);
 
-  // Which page is showing, and where its free space is. The layout of a page that was just
-  // navigated to is only measurable after it has painted.
+  // Which page is showing, and where its free spot is. The layout of a page that was just
+  // navigated to is only measurable once it is there.
+  const lastReach = useRef(reach);
   useEffect(() => {
     if (!active) return;
-    let frame = requestAnimationFrame(() => host.current?.setPage(viewOf(pathname)));
+    const far = lastReach.current !== reach;
+    lastReach.current = reach;
+    let frame = requestAnimationFrame(() => {
+      const next = viewNow(getUniverseState());
+      host.current?.setPage(far ? { ...next, ms: REACH_MS } : next);
+    });
     const onResize = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => host.current?.setPage(viewOf(pathname)));
+      frame = requestAnimationFrame(() =>
+        host.current?.setPage({ ...viewNow(getUniverseState()), ms: 0 }),
+      );
     };
     window.addEventListener("resize", onResize);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", onResize);
     };
-  }, [active, pathname, ready]);
+  }, [active, pathname, reach, view, ready]);
+
+  useEffect(() => {
+    host.current?.setDevices(devices);
+  }, [devices, ready]);
+
+  useEffect(() => {
+    host.current?.setSurroundings(surroundings);
+  }, [surroundings, ready]);
 
   useEffect(() => {
     host.current?.setQuality(setting);
@@ -141,7 +169,7 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
       className="sp-universe"
       aria-hidden="true"
       data-ready={ready !== null}
-      data-mode={pageFor(pathname).mode}
+      data-mode={pathname === "/" && view === null ? "interactive" : "live"}
       data-path={ready?.path}
       style={{ opacity: ready ? 1 : 0, transitionDuration: `${FADE_IN_MS}ms` }}
     />

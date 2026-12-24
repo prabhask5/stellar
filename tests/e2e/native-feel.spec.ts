@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 import {
   ensureConfigured,
   expect,
+  hydrated,
   isPhone,
   isTouch,
   signIn,
@@ -107,6 +108,7 @@ test.describe("native feel", () => {
       `insert into sp_tasks (user_id, name, due_date) values (${OWNER}, 'Hit me', ${today})`,
     );
     await page.goto("/tasks");
+    await hydrated(page);
     await page.getByRole("button", { name: "Edit Hit me" }).click();
     const close = page.getByRole("button", { name: "Close" });
     await expect(close).toBeVisible();
@@ -135,6 +137,7 @@ test.describe("native feel", () => {
     test.skip(!isPhone(info.project.name), "tab bar");
     await seedTasks(45);
     await page.goto("/tasks");
+    await hydrated(page);
     await page.getByRole("radio", { name: "All", exact: true }).click();
     await expect(page).toHaveURL(/tab=all/);
     await expect(page.getByTestId("all-tab")).toContainText("Task 45");
@@ -176,6 +179,7 @@ test.describe("native feel", () => {
     test.skip(!isPhone(info.project.name), "upright phone");
     await seedTasks(18);
     await page.goto("/tasks?tab=all");
+    await hydrated(page);
     await page.getByRole("radio", { name: "All", exact: true }).click();
     const row = (n: string) => page.getByTestId("task-row").filter({ hasText: `Task ${n}` });
     const swipeRow = async (n: string, dx: number) => {
@@ -208,7 +212,16 @@ test.describe("native feel", () => {
     const before = (
       await sql(`select count(*)::int as n from sp_tasks where deleted_at is null`)
     )[0]!.n;
-    await page.evaluate(() => window.scrollTo(0, 0));
+    // Scrolling lets go of a row, so the page has said that it scrolled before the swipe begins.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const said = () => requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          if (window.scrollY === 0) return said();
+          window.addEventListener("scroll", said, { once: true });
+          window.scrollTo(0, 0);
+        }),
+    );
     await swipeRow("09", -290);
     await expect(page.getByText("Task deleted")).toBeVisible();
     await expect
@@ -226,6 +239,7 @@ test.describe("native feel", () => {
     test.skip(!isPhone(info.project.name) || browserName !== "chromium", "needs real touch input");
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/routines");
+    await hydrated(page);
     await page.getByRole("button", { name: /Manage routines/ }).click();
     await page.getByRole("button", { name: "New routine" }).click();
     const sheet = page.getByRole("dialog");
@@ -267,6 +281,7 @@ test.describe("native feel", () => {
     test.skip(!isPhone(info.project.name) || browserName !== "chromium", "needs real touch input");
     await seedTasks(30);
     await page.goto("/tasks?tab=all");
+    await hydrated(page);
     await page.getByRole("radio", { name: "All", exact: true }).click();
     const name = page.getByLabel("Task name");
     await name.tap();

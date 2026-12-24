@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import {
   ensureConfigured,
   expect,
+  hydrated,
   listsInTab,
   pickersInSheet,
   isTouch,
@@ -81,7 +82,7 @@ test.describe("tasks", () => {
     } else {
       await expect(page.getByTestId("task-lists").getByTestId("list-card")).toHaveCount(6);
       await expect(page.getByTestId("list-card").first()).toContainText("Groceries");
-      await expect(page.getByTestId("list-card").first()).toContainText("3 tasks");
+      await expect(page.getByTestId("list-card").first()).toContainText("3 left");
     }
   });
 
@@ -91,7 +92,7 @@ test.describe("tasks", () => {
     );
     await page.goto("/tasks");
     const name = page.getByLabel("Task name");
-    await expect(page.getByTestId("today-tab").getByText("Clear skies.")).toBeVisible();
+    await expect(page.getByTestId("today-tab").getByText("Clear skies")).toBeVisible();
 
     // Enter submits; on the Today tab the task is due today.
     await name.fill("Water the plants");
@@ -105,7 +106,7 @@ test.describe("tasks", () => {
     await page.getByRole("button", { name: "Tomorrow", exact: true }).click();
     if (pickersInSheet(info.project.name)) await page.getByRole("button", { name: "Save" }).click();
     else await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Description" }).click();
+    await page.getByRole("button", { name: /^(Description|Note)$/ }).click();
     await page.getByRole("textbox", { name: "Description" }).fill("Check the forecast");
     await page.getByRole("button", { name: "Save" }).click();
     await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -177,7 +178,7 @@ test.describe("tasks", () => {
   }) => {
     await seedSample();
     await page.goto("/tasks");
-    const row = page.getByTestId("task-row").filter({ hasText: "Grocery run" });
+    const row = rows(page, "Today's tasks").filter({ hasText: "Grocery run" });
     const box = row.getByRole("checkbox");
     await box.click();
     // Optimistic: checked immediately, still visible while it lingers.
@@ -203,17 +204,20 @@ test.describe("tasks", () => {
       )
       .toBe(false);
 
-    // "Show completed" reveals finished tasks, struck through.
+    // What is done stays below, struck through, and folds away.
     await row.getByRole("checkbox").click();
     await expect(row).toBeHidden({ timeout: 3000 });
-    await page.getByRole("switch", { name: "Show completed" }).click();
     await expect(rows(page, "Completed today")).toHaveText([/Grocery run/]);
-    await page.getByRole("switch", { name: "Show completed" }).click();
+    await page.getByRole("button", { name: /^Done · 1/ }).click();
+    await expect(rows(page, "Completed today")).toHaveCount(0);
+    await page.getByRole("button", { name: /^Done · 1/ }).click();
+    await expect(rows(page, "Completed today")).toHaveCount(1);
   });
 
   test("task detail: edit, move to a list (clears dates), delete with undo", async ({ page }) => {
     await seedSample();
     await page.goto("/tasks");
+    await hydrated(page);
     await page.getByRole("button", { name: "Edit Call Mom" }).click();
     const sheet = page.getByTestId("task-sheet");
     await sheet.getByLabel("Name").fill("Call Mom and Dad");
@@ -272,7 +276,7 @@ test.describe("tasks", () => {
     await page.goto("/tasks");
     if (listsInTab(info.project.name)) await openTab(page, "Lists");
     const panel = page.getByTestId("task-lists").filter({ visible: true });
-    await expect(panel.getByText("No lists yet.")).toBeVisible();
+    await expect(panel.getByText("No lists yet")).toBeVisible();
 
     for (const [name, query, emoji] of [
       ["Groceries", "cart", "🛒"],
@@ -291,10 +295,7 @@ test.describe("tasks", () => {
       await page.getByRole("button", { name: "Add list" }).click();
       await expect(panel.getByTestId("list-card").filter({ hasText: name })).toContainText(emoji);
     }
-    await expect(panel.getByTestId("list-card")).toHaveText([
-      /Groceries.*0 tasks/,
-      /Reading.*0 tasks/,
-    ]);
+    await expect(panel.getByTestId("list-card")).toHaveText([/Groceries.*Empty/, /Reading.*Empty/]);
 
     // Keyboard reorder: focus the handle, Space to lift, arrow, Space to drop.
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -458,9 +459,7 @@ test.describe("tasks", () => {
         );
     };
     await swipe("Grocery run", 150);
-    await expect(page.getByTestId("task-row").filter({ hasText: "Grocery run" })).toBeHidden({
-      timeout: 4000,
-    });
+    await expect(rows(page, "Completed today")).toHaveText([/Grocery run/]);
     await expect
       .poll(
         async () =>

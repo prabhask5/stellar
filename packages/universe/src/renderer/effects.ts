@@ -1,18 +1,33 @@
 /**
- * Cosmic events: particles inside the same 3D scene as the galaxy. One spec per event type
- * (how long it lasts, where it starts, where it lands, and the program that draws it), a
- * pool of effect slots, and the scheduler that staggers, caps and drops events. No GL here:
- * programs write into `Particles`, and the engine uploads that once per frame.
+ * Cosmic events: particles and waves inside the same 3D scene as the galaxy. One spec per
+ * event type (how long it lasts, where it starts, and the program that draws it), a pool of
+ * effect slots, and the scheduler that staggers, caps and drops events. No GL here: programs
+ * write into the `Stage`, and the engine uploads that once per frame.
  *
- * Nothing in this file allocates while an effect is playing.
+ * Nothing in this file allocates while an effect is playing. An effect's random numbers are
+ * drawn again from its own seed on every frame, so they need no storage and never change.
  */
 import type { CosmicEvent, CosmicEventType } from "../bus.ts";
 import type { Camera } from "./camera.ts";
+import { type Devices, type Star, starPosition } from "./devices.ts";
 import { armAngle, PATTERN_SPEED, TARGET_STRIDE } from "./galaxy.ts";
-import { bell, clamp01, easeIn, easeInOut, easeOut, hash32, rng, TAU } from "./math.ts";
+import {
+  bell,
+  clamp01,
+  easeIn,
+  easeInOut,
+  easeOut,
+  hash32,
+  lerp,
+  random,
+  reseed,
+  TAU,
+} from "./math.ts";
 import { PALETTE, type Rgb, WHITE } from "./palette.ts";
+import { type Neighbour, PASS_S } from "./surroundings.ts";
+import type { Waves } from "./waves.ts";
 
-export const PARTICLE_CAP = 6000;
+export const PARTICLE_CAP = 12_000;
 
 /** The particles of one frame. */
 export class Particles {
@@ -40,17 +55,23 @@ export class Particles {
 export interface Stage {
   /** Scene time in seconds: where the galaxy's rotation is. */
   time: number;
+  /** The clock in seconds, which a focus phase does not slow down. */
+  now: number;
   targets: Float32Array;
   targetCount: number;
   camera: Camera;
   particles: Particles;
-  /** Added to the core's brightness this frame. */
+  waves: Waves;
+  devices: Devices;
+  /** Null on a still sky, where nothing passes. */
+  neighbour: Neighbour | null;
+  /** Extra light in the core. Effects raise it, the engine lets it fade. */
+  boost: number;
+  /** Added to the core's brightness this frame only. */
   core: number;
-  /** Extra camera push-in this frame, 0…1. */
-  push: number;
+  /** Seconds since a flash set out through the other galaxies, or -1. */
+  pulse: number;
 }
-
-const RAND = 1024;
 
 export interface Effect {
   type: CosmicEventType;
@@ -60,9 +81,11 @@ export interface Effect {
   duration: number;
   /** Index of the arm star it lands on, or -1. */
   target: number;
-  /** Where the owner tapped, 0…1 across the viewport; NaN when there is no control. */
+  /** Where on screen it comes from, 0…1 across the viewport; NaN when nowhere in particular. */
   u: number;
   v: number;
+  /** The device it happened on, or null for this one. */
+  device: string | null;
   /** Event-specific size: a count, or the share of a goal a step covered. */
   amount: number;
   /** Drawn as the reduced-motion glow instead of its program. */
@@ -72,27 +95,30 @@ export interface Effect {
   /** The launch point, fixed in the world on the effect's first frame. */
   from: Float32Array;
   launched: boolean;
-  /** Its own random numbers, filled when planned, so the same item plays the same way. */
-  rand: Float32Array;
+  /** The same item plays the same way. */
+  seed: number;
+  /** One bit per thing that happens once in its course. */
+  done: number;
 }
 
 export interface EffectSpec {
   /** Seconds. */
   duration: number;
-  /** Where it starts: at the control the owner tapped, or nowhere in particular. */
-  origin: "control" | "none";
-  /** Where it lands: a real star on a major arm chosen by the item's id, or the whole disk. */
+  /** Lands on a real star on a major arm chosen by the item's id, or belongs to the whole disk. */
   target: "arm-star" | "disk";
-  /** Moves the galaxy or the camera (the core, the push-in), not only particles. */
-  motion: boolean;
   draw: (e: Effect, t: number, s: Stage) => void;
 }
 
 // Scratch space shared by the programs. Effects are drawn one at a time.
+/** The star an effect lands on. */
 const TO = new Float32Array(3);
-const A = new Float32Array(3);
+/** Where it comes from. */
+const FROM = new Float32Array(3);
+const P = new Float32Array(3);
 
 const hasOrigin = (e: Effect): boolean => e.u === e.u;
+/** exp(-x), for light that fades. */
+const fade = (x: number): number => Math.exp(-x);
 
 /** Where a target star is right now. Arm stars turn rigidly with the pattern. */
 export function targetPosition(s: Stage, index: number, out: Float32Array | number[]): void {
@@ -108,432 +134,555 @@ export function targetPosition(s: Stage, index: number, out: Float32Array | numb
   out[2] = a * Math.sin(theta);
 }
 
-/** Fixes the launch point: just in front of the camera, where the control is on screen. */
-function launch(e: Effect, s: Stage): void {
-  if (e.launched) return;
-  e.launched = true;
-  if (hasOrigin(e)) s.camera.unproject(e.u, e.v, s.camera.distance * 0.22, e.from);
-  else {
-    // No control: come in from above the disk, on the camera's side.
-    e.from[0] = s.camera.eye[0]! * 0.45;
-    e.from[1] = s.camera.eye[1]! * 0.45 + 0.35;
-    e.from[2] = s.camera.eye[2]! * 0.45;
+/** The ridge of an arm at radius `a`; `arm` is 0 or π for the two major ones. */
+function armPoint(s: Stage, a: number, arm: number, out: Float32Array): void {
+  const th = armAngle(a) + arm + PATTERN_SPEED * s.time;
+  out[0] = a * Math.cos(th);
+  out[1] = 0;
+  out[2] = a * Math.sin(th);
+}
+
+/**
+ * Where it comes from, into FROM: the device's star, the place on screen the light came
+ * from (just in front of the camera), or above the disk on the camera's side.
+ */
+function source(e: Effect, s: Stage): Star | null {
+  const star = s.devices.find(e.device);
+  if (star) {
+    starPosition(star, s.time, s.now, FROM);
+    return star;
   }
-}
-
-/** A point on the arc from A to TO at parameter `u`, lifted by `lift` at its middle. */
-function arc(u: number, lift: number, out: Float32Array): void {
-  const v = 1 - u;
-  const cx = (A[0]! + TO[0]!) / 2;
-  const cy = (A[1]! + TO[1]!) / 2 + lift;
-  const cz = (A[2]! + TO[2]!) / 2;
-  out[0] = v * v * A[0]! + 2 * v * u * cx + u * u * TO[0]!;
-  out[1] = v * v * A[1]! + 2 * v * u * cy + u * u * TO[1]!;
-  out[2] = v * v * A[2]! + 2 * v * u * cz + u * u * TO[2]!;
-}
-
-const P = new Float32Array(3);
-
-/** A bright head with a continuous tail along the arc A → TO, at progress `e` (0…1). */
-function streak(
-  s: Stage,
-  c: Rgb,
-  e: number,
-  tail: number,
-  head: number,
-  headSize: number,
-  fade = 1,
-  rise = 0.4,
-): void {
-  const lift = rise * Math.hypot(TO[0]! - A[0]!, TO[1]! - A[1]!, TO[2]! - A[2]!);
-  arc(e, lift, P);
-  s.particles.add(P[0]!, P[1]!, P[2]!, c, head * fade, headSize);
-  for (let k = 1; k < tail; k++) {
-    const u = e - k * 0.005;
-    if (u < 0) break;
-    arc(u, lift, P);
-    s.particles.add(
-      P[0]!,
-      P[1]!,
-      P[2]!,
-      c,
-      3.2 * Math.pow(1 - k / tail, 1.4) * fade,
-      headSize * 0.48 * (1 - k / (tail * 1.15)),
-    );
-  }
-}
-
-/** A ring in the galactic plane around TO. */
-function ring(
-  s: Stage,
-  c: Rgb,
-  radius: number,
-  points: number,
-  intensity: number,
-  size: number,
-): void {
-  if (intensity <= 0.004) return;
-  for (let k = 0; k < points; k++) {
-    const a = (k / points) * TAU;
-    s.particles.add(
-      TO[0]! + Math.cos(a) * radius,
-      TO[1]!,
-      TO[2]! + Math.sin(a) * radius,
-      c,
-      intensity,
-      size,
-    );
-  }
-}
-
-/** Embers flying out from TO along the effect's own random directions. */
-function embers(
-  e: Effect,
-  s: Stage,
-  c: Rgb,
-  count: number,
-  reach: number,
-  intensity: number,
-  size: number,
-  fall = 0,
-): void {
-  if (intensity <= 0.004) return;
-  for (let k = 0; k < count; k++) {
-    const y = e.rand[k * 3]! * 2 - 1;
-    const a = e.rand[k * 3 + 1]! * TAU;
-    const h = Math.sqrt(1 - y * y);
-    const r = reach * (0.55 + 0.45 * e.rand[k * 3 + 2]!);
-    s.particles.add(
-      TO[0]! + h * Math.cos(a) * r,
-      TO[1]! + y * r - fall,
-      TO[2]! + h * Math.sin(a) * r,
-      c,
-      intensity,
-      size,
-    );
-  }
-}
-
-/** The ignition where a shooting star lands: flare, white-hot centre, ring, embers. */
-function ignition(e: Effect, s: Stage, c: Rgb, f: number, scale: number, emberCount: number): void {
-  const pop = bell(Math.min(1, f * 2));
-  s.particles.add(
-    TO[0]!,
-    TO[1]!,
-    TO[2]!,
-    c,
-    scale * (22 * Math.pow(1 - f, 2.2) + 2 * (1 - f)),
-    scale * (0.03 + 0.2 * pop),
-  );
-  s.particles.add(
-    TO[0]!,
-    TO[1]!,
-    TO[2]!,
-    WHITE,
-    scale * 30 * Math.pow(1 - f, 4),
-    scale * (0.02 + 0.05 * pop),
-  );
-  ring(
-    s,
-    c,
-    scale * (0.02 + 0.32 * easeOut(f)),
-    Math.round(90 * scale),
-    3 * Math.pow(1 - f, 2),
-    0.013,
-  );
-  embers(e, s, c, emberCount, scale * 0.2 * easeOut(f), 3 * (1 - f), 0.014);
-}
-
-function shootingStar(
-  e: Effect,
-  t: number,
-  s: Stage,
-  c: Rgb,
-  flight: number,
-  tail: number,
-  scale: number,
-  emberCount: number,
-): void {
-  launch(e, s);
-  targetPosition(s, e.target, TO);
-  if (t < flight) {
-    A.set(e.from);
-    streak(s, c, easeInOut(t / flight), tail, 14 * scale, 0.05 * scale);
-    return;
-  }
-  ignition(e, s, c, (t - flight) / (e.duration - flight), scale, emberCount);
-}
-
-/** Motes converge on an arm star, then a soft pop and a small ring. */
-function condense(e: Effect, t: number, s: Stage): void {
-  const c = PALETTE.fx.born;
-  targetPosition(s, e.target, TO);
-  const gather = 0.9;
-  if (t < gather) {
-    const k = 1 - easeIn(t / gather);
-    embers(e, s, c, 40, 0.25 * k, 3.5 * (t / gather), 0.018);
-    return;
-  }
-  const f = (t - gather) / (e.duration - gather);
-  s.particles.add(TO[0]!, TO[1]!, TO[2]!, c, 16 * bell(f) + 1.5 * (1 - f), 0.03 + 0.12 * bell(f));
-  s.particles.add(TO[0]!, TO[1]!, TO[2]!, WHITE, 18 * Math.pow(1 - f, 3), 0.025);
-  ring(s, c, 0.02 + 0.2 * easeOut(f), 64, 2.4 * (1 - f), 0.012);
-}
-
-/** A flare at the arm star, then a streak flying back out towards the control, fading. */
-function reverseStreak(e: Effect, t: number, s: Stage): void {
-  const c = PALETTE.fx.done;
-  launch(e, s);
-  targetPosition(s, e.target, TO);
-  const flare = 0.35;
-  if (t < flare) {
-    const f = t / flare;
-    s.particles.add(TO[0]!, TO[1]!, TO[2]!, c, 12 * bell(f), 0.04 + 0.1 * bell(f));
-    return;
-  }
-  const f = (t - flare) / (e.duration - flare);
-  s.particles.add(TO[0]!, TO[1]!, TO[2]!, c, 5 * Math.pow(1 - f, 3), 0.05);
-  // The same arc as a completion, travelled the other way.
-  A.set(e.from);
-  streak(s, c, 1 - easeIn(f) * 0.96, 46, 11, 0.045, Math.pow(1 - f, 1.5));
-}
-
-/** The star flickers, then implodes into red embers that drift and fade. */
-function collapse(e: Effect, t: number, s: Stage): void {
-  const c = PALETTE.fx.gone;
-  targetPosition(s, e.target, TO);
-  const flicker = 0.55;
-  if (t < flicker) {
-    s.particles.add(TO[0]!, TO[1]!, TO[2]!, c, 10 * (0.5 + 0.5 * Math.sin(t * 46)), 0.07);
-    return;
-  }
-  const f = (t - flicker) / (e.duration - flicker);
-  s.particles.add(
-    TO[0]!,
-    TO[1]!,
-    TO[2]!,
-    c,
-    12 * Math.pow(1 - f, 3),
-    0.07 * (1 - easeOut(f)) + 0.004,
-  );
-  embers(e, s, c, 30, 0.2 * easeOut(f), 3 * Math.pow(1 - f, 1.5), 0.014, 0.06 * f * f);
-}
-
-/** A comet sweeping across the disk; its tail grows gently with how many tasks moved. */
-function comet(e: Effect, t: number, s: Stage): void {
-  const c = PALETTE.fx.comet;
-  const f = t / e.duration;
-  const angle = e.rand[0]! * TAU;
-  const reach = 1.25;
-  A[0] = Math.cos(angle) * reach;
-  A[1] = 0.22;
-  A[2] = Math.sin(angle) * reach;
-  // Across the disk, a little off the centre.
-  const across = angle + Math.PI + (e.rand[1]! - 0.5) * 0.7;
-  TO[0] = Math.cos(across) * reach;
-  TO[1] = 0.1;
-  TO[2] = Math.sin(across) * reach;
-  const tail = Math.min(170, Math.round(70 + 9 * Math.min(e.amount, 11)));
-  // Almost flat: it skims the disk instead of arcing over it.
-  streak(s, c, easeInOut(f), tail, 16, 0.06, bell(Math.min(1, f * 1.15) * 0.92 + 0.04), 0.05);
-}
-
-/** A light wave travelling a short way along the target star's arm. */
-function armPulse(e: Effect, t: number, s: Stage): void {
-  const c = PALETTE.fx.goal;
-  if (s.targetCount === 0) return;
-  const f = t / e.duration;
-  const k = (e.target % s.targetCount) * TARGET_STRIDE;
-  const a0 = s.targets[k] ?? 0.4;
-  const phase = (s.targets[k + 3] ?? 0) + PATTERN_SPEED * s.time;
-  const height = s.targets[k + 2] ?? 0;
-  const strength = 1.6 + 6 * clamp01(e.amount);
-  const centre = a0 + 0.2 * easeOut(f);
-  const fade = bell(Math.min(1, f * 1.05));
-  for (let j = -14; j <= 14; j++) {
-    const a = centre + j * 0.006;
-    const theta = armAngle(a) + phase;
-    const w = Math.exp(-(j * j) / 40);
-    s.particles.add(
-      a * Math.cos(theta),
-      height,
-      a * Math.sin(theta),
-      c,
-      strength * w * fade,
-      0.034,
-    );
-  }
-  // A spark where it starts, so the step reads as coming from this star.
-  targetPosition(s, e.target, TO);
-  s.particles.add(TO[0]!, TO[1]!, TO[2]!, c, strength * 1.6 * Math.pow(1 - f, 3), 0.05);
-}
-
-/** A larger ignition with two staggered rings. */
-function doubleRing(e: Effect, t: number, s: Stage): void {
-  const c = PALETTE.fx.goal;
-  targetPosition(s, e.target, TO);
-  const f = t / e.duration;
-  const pop = bell(Math.min(1, f * 2.2));
-  s.particles.add(
-    TO[0]!,
-    TO[1]!,
-    TO[2]!,
-    c,
-    30 * Math.pow(1 - f, 2.2) + 3 * (1 - f),
-    0.04 + 0.26 * pop,
-  );
-  s.particles.add(TO[0]!, TO[1]!, TO[2]!, WHITE, 38 * Math.pow(1 - f, 4), 0.025 + 0.06 * pop);
-  ring(s, c, 0.02 + 0.42 * easeOut(f), 200, 3.4 * Math.pow(1 - f, 2), 0.014);
-  const g = clamp01((f - 0.22) / 0.78);
-  if (f > 0.22) ring(s, WHITE, 0.02 + 0.6 * easeOut(g), 280, 2.6 * Math.pow(1 - g, 2), 0.012);
-  embers(e, s, c, 44, 0.3 * easeOut(f), 3.4 * (1 - f), 0.015);
-}
-
-/** 10–14 staggered streaks raining across the galaxy. */
-function meteorShower(e: Effect, t: number, s: Stage): void {
-  const c = e.burst ? PALETTE.fx.done : PALETTE.fx.routine;
-  const count = 10 + Math.floor(e.rand[0]! * 5);
-  const flight = 1.05;
-  const window = e.duration - flight - 0.25;
-  // They all fall the same way, like rain in a wind.
-  const wind = e.rand[1]! * TAU;
-  const wx = Math.cos(wind) * 0.55;
-  const wz = Math.sin(wind) * 0.55;
-  for (let k = 0; k < count; k++) {
-    const r = 3 + k * 3;
-    const start = (k / count) * window + e.rand[r + 2]! * 0.12;
-    const local = t - start;
-    if (local < 0 || local > flight + 0.25) continue;
-    const radius = 0.15 + 0.95 * Math.sqrt(e.rand[r]!);
-    const around = e.rand[r + 1]! * TAU;
-    TO[0] = Math.cos(around) * radius;
-    TO[1] = 0;
-    TO[2] = Math.sin(around) * radius;
-    A[0] = TO[0]! - wx;
-    A[1] = 0.75;
-    A[2] = TO[2]! - wz;
-    if (local < flight) {
-      const p = local / flight;
-      const head = easeIn(p) * 0.9 + p * 0.1;
-      const lift = 0;
-      for (let j = 0; j < 22; j++) {
-        const u = head - j * 0.012;
-        if (u < 0) break;
-        arc(u, lift, P);
-        s.particles.add(
-          P[0]!,
-          P[1]!,
-          P[2]!,
-          c,
-          (j === 0 ? 11 : 3 * Math.pow(1 - j / 22, 1.4)) * Math.min(1, p * 5),
-          j === 0 ? 0.034 : 0.016 * (1 - j / 26),
-        );
-      }
-    } else {
-      // A small flash where it meets the disk.
-      const g = (local - flight) / 0.25;
-      s.particles.add(TO[0]!, TO[1]!, TO[2]!, c, 9 * Math.pow(1 - g, 2), 0.03 + 0.05 * g);
+  if (!e.launched) {
+    e.launched = true;
+    const c = s.camera;
+    if (hasOrigin(e)) c.unproject(e.u, e.v, Math.min(1.6, c.distance * 0.22), e.from);
+    else {
+      e.from[0] = c.eye[0]! * 0.45;
+      e.from[1] = c.eye[1]! * 0.45 + 0.35;
+      e.from[2] = c.eye[2]! * 0.45;
     }
   }
+  FROM.set(e.from);
+  return null;
 }
 
-/** A ring in the plane around the galaxy's centre. */
-function diskWave(s: Stage, c: Rgb, radius: number, intensity: number): void {
-  TO[0] = TO[1] = TO[2] = 0;
-  // Enough points that the widest wave still reads as a line.
-  ring(s, c, radius, 640, intensity, 0.02);
+/** True once, on the first frame at or after `at`. */
+function once(e: Effect, bit: number, at: number, t: number): boolean {
+  if (t < at || (e.done & bit) !== 0) return false;
+  e.done |= bit;
+  return true;
+}
+const FIRST = 1;
+const SECOND = 2;
+const THIRD = 4;
+
+/** A point on the arc from A to B at `u`, its middle lifted by `lift`. */
+function arc(a: Float32Array, b: Float32Array, u: number, lift: number, out: Float32Array): void {
+  const v = 1 - u;
+  out[0] = v * v * a[0]! + v * u * (a[0]! + b[0]!) + u * u * b[0]!;
+  out[1] = v * v * a[1]! + 2 * v * u * ((a[1]! + b[1]!) / 2 + lift) + u * u * b[1]!;
+  out[2] = v * v * a[2]! + v * u * (a[2]! + b[2]!) + u * u * b[2]!;
 }
 
-/** The camera pushes in, the core brightens and a ring wave rolls across the disk. */
-function focusStart(e: Effect, t: number, s: Stage): void {
-  const f = t / e.duration;
-  diskWave(s, PALETTE.fx.focus, 0.03 + 1.15 * easeOut(f), 3 * Math.pow(1 - f, 2));
-  // A surge on top of the steadier glow the phase itself keeps.
-  s.core += 1.5 * easeOut(Math.min(1, f * 3)) * Math.pow(1 - f, 1.6);
-  s.push = Math.max(s.push, bell(f) * 0.55);
-}
-
-/** The core relaxes; a faint ring settles back towards the centre. */
-function focusBreak(e: Effect, t: number, s: Stage): void {
-  const f = t / e.duration;
-  diskWave(s, PALETTE.fx.focus, 0.95 - 0.6 * easeInOut(f), 0.35 * bell(f));
-  s.core -= 0.22 * bell(f);
-}
-
-/** A bright core flash, an expanding particle shell and a big ring in the plane. */
-function focusComplete(e: Effect, t: number, s: Stage): void {
-  const c = PALETTE.fx.focus;
-  const f = t / e.duration;
-  s.core += 6 * Math.pow(1 - f, 3);
-  diskWave(s, c, 0.03 + 1.3 * easeOut(f), 4 * Math.pow(1 - f, 2));
-  const out = easeOut(f);
-  const intensity = 4 * Math.pow(1 - f, 2);
-  if (intensity <= 0.004) return;
-  for (let k = 0; k < 320; k++) {
-    const y = e.rand[k * 3]! * 2 - 1;
-    const a = e.rand[k * 3 + 1]! * TAU;
-    const h = Math.sqrt(1 - y * y);
-    const r = (0.4 + 0.8 * e.rand[k * 3 + 2]!) * out;
-    // Flattened, so the shell hugs the disk.
-    s.particles.add(h * Math.cos(a) * r, y * r * 0.35, h * Math.sin(a) * r, c, intensity, 0.018);
+/** A bright head with a fraying tail along the arc A → B, at progress `at` (0…1). */
+function streak(
+  s: Stage,
+  a: Float32Array,
+  b: Float32Array,
+  at: number,
+  lift: number,
+  c: Rgb,
+  light: number,
+  length = 0.34,
+  size = 0.02,
+): void {
+  for (let i = 0; i < 90; i++) {
+    const f = i / 90;
+    const u = at - f * length;
+    if (u < 0) return;
+    arc(a, b, u, lift, P);
+    const j = f * 0.012;
+    s.particles.add(
+      P[0]! + Math.sin(i * 7.1) * j,
+      P[1]! + Math.cos(i * 5.3) * j,
+      P[2]! + Math.sin(i * 3.7) * j,
+      c,
+      light * (1 - f) ** 2 * (i ? 0.5 : 2.2),
+      i ? size * (1 - 0.6 * f) : size * 2.4,
+    );
   }
+}
+
+/** A straight ray of light, from a device's star to what it did. */
+function beam(s: Stage, a: Float32Array, b: Float32Array, light: number, c: Rgb): void {
+  if (light <= 0) return;
+  for (let i = 0; i < 260; i++) {
+    const u = i / 260;
+    s.particles.add(
+      lerp(a[0]!, b[0]!, u),
+      lerp(a[1]!, b[1]!, u),
+      lerp(a[2]!, b[2]!, u),
+      c,
+      0.16 * light,
+      0.012,
+    );
+  }
+}
+
+/** A ring in the galactic plane. */
+function ring(
+  s: Stage,
+  at: Float32Array,
+  radius: number,
+  c: Rgb,
+  light: number,
+  points: number,
+  size: number,
+): void {
+  for (let i = 0; i < points; i++) {
+    const a = (i / points) * TAU;
+    s.particles.add(
+      at[0]! + Math.cos(a) * radius,
+      at[1]!,
+      at[2]! + Math.sin(a) * radius,
+      c,
+      light,
+      size,
+    );
+  }
+}
+
+/** A point of light with a white heart. */
+function flash(s: Stage, at: Float32Array, c: Rgb, light: number, size = 0.12): void {
+  s.particles.add(at[0]!, at[1]!, at[2]!, c, light, size);
+  s.particles.add(at[0]!, at[1]!, at[2]!, WHITE, light * 1.2, size * 0.35);
+}
+
+/** A shell of coloured gas that grows, thins and is gone. */
+function remnant(
+  s: Stage,
+  at: Float32Array,
+  t: number,
+  duration: number,
+  radius: number,
+  c1: Rgb,
+  c2: Rgb,
+  seed: number,
+): void {
+  const f = t / duration;
+  if (f >= 1) return;
+  reseed(seed);
+  const r = radius * easeOut(f);
+  const light = (1 - f) ** 1.6 * clamp01(t * 3);
+  for (let i = 0; i < 230; i++) {
+    const y = random() * 2 - 1;
+    const a = random() * TAU;
+    const h = Math.sqrt(1 - y * y);
+    const w = 0.78 + 0.32 * random();
+    s.particles.add(
+      at[0]! + h * Math.cos(a) * r * w,
+      at[1]! + y * r * w * 0.7,
+      at[2]! + h * Math.sin(a) * r * w,
+      random() < 0.55 ? c1 : c2,
+      light * 0.1,
+      0.02 + r * 0.32 * random(),
+    );
+  }
+}
+
+const C = PALETTE;
+
+/** Gas streams together on an arm star, which lights up and blows its cloud away. */
+function born(e: Effect, t: number, s: Stage): void {
+  targetPosition(s, e.target, TO);
+  const star = source(e, s);
+  if (star) beam(s, FROM, TO, bell(t / 1.1), star.colour);
+  if (t < 1.5) {
+    reseed(e.seed);
+    for (let i = 0; i < 170; i++) {
+      const d = random() * 0.45;
+      const u = easeInOut(clamp01(t - d));
+      const th = random() * TAU + u * 5;
+      const r = (0.07 + 0.2 * random()) * (1 - u);
+      const far = 1 - u;
+      const b = star ? 0 : far * 0.25;
+      s.particles.add(
+        lerp(TO[0]!, FROM[0]!, b) + Math.cos(th) * r,
+        lerp(TO[1]!, FROM[1]!, b) + (random() - 0.5) * 0.14 * far,
+        lerp(TO[2]!, FROM[2]!, b) + Math.sin(th) * r,
+        random() < 0.5 ? C.sky : C.lilac,
+        0.55 * bell(clamp01((t - d) / 1.1)),
+        0.008 + 0.01 * random(),
+      );
+    }
+  }
+  if (once(e, FIRST, 1.25, t)) s.waves.add(TO[0]!, TO[2]!, C.sky, 0, 0.3, 1, 0.035, 0.8);
+  const after = t - 1.25;
+  if (after <= 0) return;
+  flash(s, TO, C.sky, 1.5 * fade(after * 1.5));
+  remnant(s, TO, after, 3.7, 0.1, C.sky, C.lilac, e.seed);
+}
+
+/**
+ * A shooting star, then a supernova: a wave lifts the stars around it, light runs both ways
+ * along its arm, and a coloured shell hangs there for a while.
+ */
+function supernova(e: Effect, t: number, s: Stage): void {
+  const flight = 0.85;
+  targetPosition(s, e.target, TO);
+  const star = source(e, s);
+  if (t < flight + 0.25) {
+    const u = clamp01(t / flight);
+    streak(
+      s,
+      FROM,
+      TO,
+      easeIn(u) * 0.35 + 0.65 * u,
+      0.22,
+      star ? star.colour : C.cream,
+      1.2 * (1 - clamp01((t - flight) / 0.25)),
+    );
+  }
+  if (once(e, FIRST, flight, t)) {
+    s.waves.add(TO[0]!, TO[2]!, C.sun, 0, 0.75, 1.7, 0.05, 1.5);
+    s.boost = Math.max(s.boost, 0.25);
+  }
+  const after = t - flight;
+  if (after < 0) return;
+  flash(s, TO, C.cream, 5 * fade(after * 2.6) + 0.9 * fade(after * 0.3), 0.15);
+  if (after < 1.1)
+    ring(s, TO, 0.02 + 0.2 * easeOut(after / 1.1), C.sun, 0.34 * (1 - after / 1.1), 280, 0.009);
+  const a0 = Math.hypot(TO[0]!, TO[2]!);
+  const arm = Math.atan2(TO[2]!, TO[0]!) - armAngle(a0) - PATTERN_SPEED * s.time;
+  for (let i = 1; i < 15; i++) {
+    const delay = 0.1 * i;
+    if (after <= delay) break;
+    const light = fade((after - delay) * 3.2);
+    if (light <= 0.01) continue;
+    for (let side = 1; side >= -1; side -= 2) {
+      const r = a0 * (1 + side * i * 0.022);
+      if (r >= 1.05) continue;
+      armPoint(s, r, arm, P);
+      flash(s, P, i % 3 ? C.sky : C.rose, 1.1 * light * (1 - i / 17), 0.055);
+    }
+  }
+  remnant(s, TO, after, 11.5, 0.17, C.rose, C.sea, e.seed);
+}
+
+/** A flare at the arm star, then its light goes back where it came from. */
+function takenBack(e: Effect, t: number, s: Stage): void {
+  targetPosition(s, e.target, TO);
+  const star = source(e, s);
+  flash(s, TO, C.cream, 2 * fade(t * 4));
+  streak(
+    s,
+    TO,
+    FROM,
+    easeInOut(clamp01(t - 0.15)),
+    0.2,
+    star ? star.colour : C.sky,
+    0.8 * (1 - clamp01((t - 1.1) / 0.3)),
+  );
+}
+
+/** The star flickers and everything around it spirals in, until a black hole has eaten it. */
+function swallowed(e: Effect, t: number, s: Stage): void {
+  targetPosition(s, e.target, TO);
+  reseed(e.seed);
+  flash(s, TO, C.ember, (t < 1.1 ? 1.6 : 0) * (0.7 + 0.3 * Math.sin(t * 38)), 0.09);
+  for (let i = 0; i < 260; i++) {
+    const d = random() * 0.9;
+    const f = clamp01((t - d) / 1.7);
+    const r = (0.16 + 0.08 * random()) * (1 - easeIn(f));
+    const th = random() * TAU + 13 * f * f + 2 * f;
+    if (f <= 0 || f >= 1) continue;
+    s.particles.add(
+      TO[0]! + Math.cos(th) * r,
+      TO[1]! + (random() - 0.5) * 0.02,
+      TO[2]! + Math.sin(th) * r,
+      random() < 0.7 ? C.ember : C.sun,
+      0.55 * bell(f),
+      0.008 + 0.006 * random(),
+    );
+  }
+  if (once(e, FIRST, 2.3, t)) s.waves.add(TO[0]!, TO[2]!, C.ember, 0, 0.28, 0.8, 0.03, 0.9);
+  if (t > 2.3) flash(s, TO, C.ember, 2.4 * fade((t - 2.3) * 7), 0.1);
+}
+
+/** A comet falls in, swings round the core and leaves, its tail longer with the count. */
+function comet(e: Effect, t: number, s: Stage): void {
+  const f = clamp01(t / 4.6);
+  const at = easeInOut(f) * 0.55 + f * 0.45;
+  const n = 380;
+  const length = 0.12 + Math.min(0.22, e.amount * 0.03);
+  const light = bell(clamp01(f * 1.04)) ** 0.3;
+  for (let i = 0; i < n; i++) {
+    const k = i / n;
+    const u = at - k * length;
+    if (u < 0) break;
+    const th = -2.5 + u * 5.6;
+    const r = (0.3 / (1 + 0.86 * Math.cos(-2.5 + u * 5))) * 1.1;
+    const j = k * 0.06;
+    s.particles.add(
+      Math.cos(th) * r + Math.sin(i * 12.9) * j,
+      0.24 * Math.cos(u * 5) + Math.sin(i * 7.7) * j,
+      Math.sin(th) * r + Math.cos(i * 4.3) * j,
+      i % 3 ? C.sky : C.sea,
+      (i ? 0.62 : 5) * (1 - k) ** 2 * light,
+      i ? 0.011 + 0.02 * k : 0.07,
+    );
+  }
+  if (once(e, FIRST, 2.2, t)) {
+    s.waves.add(0, 0, C.sky, 0, 1.2, 2, 0.08, 1);
+    s.boost = 0.35;
+  }
+}
+
+/** Light runs out along one arm, stronger with the step. */
+function armLight(e: Effect, t: number, s: Stage): void {
+  const strength = 0.5 + 1.4 * clamp01(e.amount * 3);
+  const arm = e.target % 2 ? Math.PI : 0;
+  const light = bell(clamp01(t / 2.7));
+  for (let i = 0; i < 150; i++) {
+    const a = 0.1 + 0.92 * clamp01(t / 2.2) - (i / 150) * 0.3;
+    if (a < 0.08) break;
+    armPoint(s, a, arm, P);
+    const j = 0.012;
+    s.particles.add(
+      P[0]! + Math.sin(i * 9.1) * j,
+      Math.sin(i * 5.7) * j,
+      P[2]! + Math.cos(i * 3.1) * j,
+      i % 4 ? C.rose : C.sun,
+      strength * (1 - i / 150) ** 1.6 * light * (i ? 0.62 : 3),
+      i ? 0.02 : 0.08,
+    );
+  }
+}
+
+/** The great one: the neighbouring galaxy comes past, and where it is close, stars are born. */
+function flyby(e: Effect, t: number, s: Stage): void {
+  if (once(e, FIRST, 0, t)) s.neighbour?.pass();
+  if (once(e, SECOND, 0.15, t)) s.waves.add(0, 0, C.rose, 0, 1.3, 2.2, 0.09, 1.4);
+  const neighbour = s.neighbour;
+  if (!neighbour?.passing) return;
+  const near = clamp01((1.75 - neighbour.distance) / 0.8);
+  if (near <= 0) return;
+  if (near > 0.55 && once(e, THIRD, 0, t)) {
+    s.waves.add(0, 0, C.sun, 0, 1.5, 3, 0.1, 1.8);
+    s.boost = 0.9;
+  }
+  reseed(e.seed + Math.floor(t * 9));
+  for (let i = 0; i < 26 * near; i++) {
+    armPoint(s, 0.3 + 0.7 * random(), random() < 0.5 ? 0 : Math.PI, P);
+    flash(s, P, random() < 0.6 ? C.rose : C.sky, 1.7 * near * random(), 0.07);
+  }
+}
+
+function smallStar(e: Effect, t: number, s: Stage): void {
+  targetPosition(s, e.target, TO);
+  const star = source(e, s);
+  if (t < 0.8)
+    streak(s, FROM, TO, easeInOut(t / 0.7), 0.16, star ? star.colour : C.sea, 0.9, 0.28, 0.014);
+  if (once(e, FIRST, 0.7, t)) s.waves.add(TO[0]!, TO[2]!, C.sea, 0, 0.34, 1.1, 0.035, 1);
+  const after = t - 0.7;
+  if (after <= 0) return;
+  flash(s, TO, C.sea, 2 * fade(after * 2));
+  if (after < 1) ring(s, TO, 0.14 * easeOut(after), C.sea, 0.35 * (1 - after), 80, 0.008);
+}
+
+const SHOWER = [C.sea, C.cream, C.sky, C.rose] as const;
+
+/** Meteors rain on the disk, each with a ring where it lands. */
+function meteorShower(e: Effect, t: number, s: Stage): void {
+  reseed(e.seed);
+  for (let i = 0; i < 46; i++) {
+    const start = random() * 3.6;
+    const th = random() * TAU;
+    const r = 0.15 + 0.85 * Math.sqrt(random());
+    const flight = 0.7 + 0.5 * random();
+    const f = (t - start) / flight;
+    const c = e.burst ? C.cream : SHOWER[i % 4]!;
+    TO[0] = Math.cos(th) * r;
+    TO[1] = 0;
+    TO[2] = Math.sin(th) * r;
+    if (f > 0 && f < 1.15) {
+      for (let j = 0; j < 64; j++) {
+        const u = f - j * 0.0052;
+        if (u < 0) break;
+        if (u > 1) continue;
+        s.particles.add(
+          lerp(TO[0]! + 0.7, TO[0]!, u),
+          lerp(1.25, 0, u),
+          lerp(TO[2]! - 0.5, TO[2]!, u),
+          c,
+          0.85 * (1 - j / 64) ** 2 * (j ? 0.42 : 2.4),
+          j ? 0.0105 : 0.032,
+        );
+      }
+    }
+    const after = t - start - flight;
+    if (after > 0 && after < 1.6) {
+      flash(s, TO, c, 1.6 * fade(after * 3), 0.07);
+      ring(s, TO, 0.12 * easeOut(after / 1.6), c, 0.16 * (1 - after / 1.6), 90, 0.007);
+    }
+  }
+  if (once(e, FIRST, 3.6, t)) s.waves.add(0, 0, C.sea, 0, 1.5, 2.4, 0.1, 1.3);
+}
+
+const ARMS = [0, Math.PI] as const;
+const CLEARED = [C.sky, C.lilac, C.cream] as const;
+
+/** Both arms light up from the core outwards. */
+function armsOfLight(e: Effect, t: number, s: Stage): void {
+  if (once(e, FIRST, 0.2, t)) s.waves.add(0, 0, C.sky, 0, 1.5, 3.6, 0.12, 1.6);
+  for (let k = 0; k < 2; k++)
+    for (let i = 0; i < 200; i++) {
+      const a = 0.1 + (i / 200) * 0.92;
+      const d = a * 2.6;
+      const light = clamp01((t - d) * 2.5) * fade(Math.max(0, t - d) * 0.75);
+      if (light < 0.01) continue;
+      armPoint(s, a, ARMS[k]!, P);
+      s.particles.add(
+        P[0]!,
+        P[1]! + 0.012 * Math.sin(i),
+        P[2]!,
+        CLEARED[i % 3]!,
+        0.8 * light,
+        0.034,
+      );
+    }
+}
+
+/** Two dead stars spiral together, and space itself rings. */
+function merger(e: Effect, t: number, s: Stage): void {
+  const D = 2.9;
+  TO[0] = 0.34;
+  TO[1] = 0.42;
+  TO[2] = 0.12;
+  if (t < D) {
+    const f = t / D;
+    const r = 0.13 * (1 - f) ** 0.5;
+    const th = 14 / (1.06 - f) ** 0.8;
+    for (let i = 0; i < 40; i++)
+      for (let k = 0; k < 2; k++) {
+        const a = th + ARMS[k]! - i * 0.07 * (1 + f);
+        s.particles.add(
+          TO[0]! + Math.cos(a) * r,
+          TO[1]!,
+          TO[2]! + Math.sin(a) * r,
+          k ? C.sky : C.sun,
+          (i ? 0.5 : 3.2) * (1 - i / 40) ** 2,
+          i ? 0.013 : 0.05,
+        );
+      }
+  }
+  if (once(e, FIRST, D, t)) {
+    s.boost = 0.6;
+    s.waves.add(0, 0, C.cream, 0, 1.6, 2.2, 0.07, 1.7);
+  }
+  if (once(e, SECOND, D + 0.45, t)) s.waves.add(0, 0, C.lilac, 0, 1.6, 2.4, 0.07, 1.3);
+  if (once(e, THIRD, D + 0.9, t)) s.waves.add(0, 0, C.sky, 0, 1.6, 2.6, 0.07, 1);
+  const after = t - D;
+  if (after <= 0) return;
+  flash(s, TO, C.cream, 9 * fade(after * 2.2), 0.24);
+  remnant(s, TO, after, 4, 0.3, C.sun, C.lilac, 3);
+}
+
+/** Everything is drawn in to the core, which answers with a wave and lights its beacon. */
+function focusStart(e: Effect, t: number, s: Stage): void {
+  if (once(e, FIRST, 0, t)) s.waves.add(0, 0, C.sun, 1.5, 0.02, 1.4, 0.12, 1.1);
+  if (once(e, SECOND, 1.35, t)) {
+    s.boost = 1.1;
+    s.waves.add(0, 0, C.sun, 0, 1.6, 2.2, 0.08, 1.6);
+  }
+  if (t >= 1.5) return;
+  reseed(e.seed);
+  for (let i = 0; i < 420; i++) {
+    const th = random() * TAU;
+    const d = random() * 0.5;
+    const f = clamp01(t - d);
+    const r = lerp(0.9 * random() + 0.25, 0, easeIn(f));
+    if (f <= 0 || f >= 1) continue;
+    s.particles.add(
+      Math.cos(th + 3 * f) * r,
+      (random() - 0.5) * 0.12 * (1 - f),
+      Math.sin(th + 3 * f) * r,
+      random() < 0.5 ? C.sun : C.lilac,
+      0.5 * bell(f),
+      0.01,
+    );
+  }
+}
+
+/** The core relaxes; light settles on the disk like snow. */
+function focusBreak(e: Effect, t: number, s: Stage): void {
+  if (once(e, FIRST, 0, t)) s.waves.add(0, 0, C.lilac, 1.4, 0.05, 3, 0.16, 0.7);
+  reseed(e.seed);
+  for (let i = 0; i < 200; i++) {
+    const th = random() * TAU;
+    const r = random();
+    const f = clamp01((t - random() * 1.2) / 2.6);
+    s.particles.add(
+      Math.cos(th) * r,
+      0.5 * (1 - f),
+      Math.sin(th) * r,
+      random() < 0.5 ? C.lilac : C.rose,
+      0.4 * bell(f),
+      0.011,
+    );
+  }
+}
+
+const SHELL = [C.cream, C.sun, C.rose, C.lilac] as const;
+
+/** The core flashes; its light crosses the galaxy and reaches the others one by one. */
+function focusComplete(e: Effect, t: number, s: Stage): void {
+  if (once(e, FIRST, 0, t)) {
+    s.boost = 2.4;
+    s.pulse = 0;
+    s.waves.add(0, 0, C.cream, 0, 1.8, 2, 0.13, 2.4);
+  }
+  if (once(e, SECOND, 0.5, t)) s.waves.add(0, 0, C.rose, 0, 1.8, 2.4, 0.1, 1.4);
+  const f = clamp01(t / 3.4);
+  if (f >= 1) return;
+  reseed(e.seed);
+  const out = 3.4 * easeOut(f);
+  const light = 0.5 * (1 - f) ** 1.5;
+  for (let i = 0; i < 1100; i++) {
+    const y = random() * 2 - 1;
+    const a = random() * TAU;
+    const h = Math.sqrt(1 - y * y);
+    const r = out * (0.9 + 0.12 * random());
+    s.particles.add(h * Math.cos(a) * r, y * r, h * Math.sin(a) * r, SHELL[i & 3]!, light, 0.015);
+  }
+}
+
+/** A device's star flares where it stands, and its colour washes over the rim of the disk. */
+function joined(e: Effect, t: number, s: Stage): void {
+  const star = s.devices.find(e.device);
+  if (!star) return;
+  if (once(e, FIRST, 1.6, t)) s.waves.add(0, 0, star.colour, 1.35, 0.6, 1.4, 0.08, 0.9);
+  if (t <= 1.5) return;
+  starPosition(star, s.time, s.now, P);
+  flash(s, P, star.colour, 3 * fade((t - 1.5) * 2.4), 0.14);
 }
 
 export const EFFECTS: Record<CosmicEventType, EffectSpec> = {
-  task_created: { duration: 2, origin: "none", target: "arm-star", motion: false, draw: condense },
-  task_completed: {
-    duration: 2.6,
-    origin: "control",
-    target: "arm-star",
-    motion: false,
-    draw: (e, t, s) => shootingStar(e, t, s, PALETTE.fx.done, 0.85, 70, 1, 26),
-  },
-  task_uncompleted: {
-    duration: 1.6,
-    origin: "control",
-    target: "arm-star",
-    motion: false,
-    draw: reverseStreak,
-  },
-  task_deleted: { duration: 2, origin: "none", target: "arm-star", motion: false, draw: collapse },
-  overdue_postponed: { duration: 2.2, origin: "none", target: "disk", motion: false, draw: comet },
-  goal_progress: {
-    duration: 1.4,
-    origin: "none",
-    target: "arm-star",
-    motion: false,
-    draw: armPulse,
-  },
-  goal_completed: {
-    duration: 3,
-    origin: "none",
-    target: "arm-star",
-    motion: false,
-    draw: doubleRing,
-  },
-  routine_checked: {
-    duration: 1.8,
-    origin: "control",
-    target: "arm-star",
-    motion: false,
-    draw: (e, t, s) => shootingStar(e, t, s, PALETTE.fx.routine, 0.7, 36, 0.62, 12),
-  },
-  routine_day_complete: {
-    duration: 3,
-    origin: "none",
-    target: "disk",
-    motion: false,
-    draw: meteorShower,
-  },
-  focus_started: { duration: 2.4, origin: "none", target: "disk", motion: true, draw: focusStart },
-  focus_break: { duration: 1.5, origin: "none", target: "disk", motion: true, draw: focusBreak },
-  focus_completed: {
-    duration: 2.8,
-    origin: "none",
-    target: "disk",
-    motion: true,
-    draw: focusComplete,
-  },
+  task_created: { duration: 5, target: "arm-star", draw: born },
+  task_completed: { duration: 13, target: "arm-star", draw: supernova },
+  task_uncompleted: { duration: 1.4, target: "arm-star", draw: takenBack },
+  task_deleted: { duration: 3.2, target: "arm-star", draw: swallowed },
+  tasks_cleared: { duration: 6, target: "disk", draw: armsOfLight },
+  overdue_postponed: { duration: 5.2, target: "disk", draw: comet },
+  goal_progress: { duration: 2.8, target: "arm-star", draw: armLight },
+  goal_completed: { duration: PASS_S + 6, target: "disk", draw: flyby },
+  routine_checked: { duration: 3.4, target: "arm-star", draw: smallStar },
+  routine_day_complete: { duration: 6.5, target: "disk", draw: meteorShower },
+  event_arrived: { duration: 7, target: "disk", draw: merger },
+  focus_started: { duration: 3.4, target: "disk", draw: focusStart },
+  focus_break: { duration: 4, target: "disk", draw: focusBreak },
+  focus_completed: { duration: 8.5, target: "disk", draw: focusComplete },
+  device_joined: { duration: 2.6, target: "disk", draw: joined },
 };
 
 /** The reduced-motion stand-in for every event: a brief soft glow where it started. */
@@ -542,20 +691,51 @@ export const GLOW_SECONDS = 0.4;
 function glow(e: Effect, t: number, s: Stage): void {
   const f = t / e.duration;
   if (hasOrigin(e)) {
-    launch(e, s);
+    e.device = null;
+    source(e, s);
     // Sized in screen terms: the launch point sits at a fixed share of the camera distance.
     const size = s.camera.distance * 0.03;
-    s.particles.add(e.from[0]!, e.from[1]!, e.from[2]!, PALETTE.fx.done, 3.2 * bell(f), size);
+    s.particles.add(FROM[0]!, FROM[1]!, FROM[2]!, C.cream, 3.2 * bell(f), size);
     return;
   }
   // Nothing was tapped: the core itself breathes once.
   s.core += 0.9 * bell(f);
 }
 
+/** The devices' own stars, each with two thin rays that turn. */
+export function drawDevices(s: Stage): void {
+  const stars = s.devices.stars;
+  for (let k = 0; k < stars.length; k++) {
+    const star = stars[k]!;
+    starPosition(star, s.time, s.now, P);
+    const th = s.now * 1.1 + star.angle * 3;
+    const light = (0.75 + 0.25 * Math.sin(s.now * 2.4 + star.angle)) * star.level;
+    flash(s, P, star.colour, 1.2 * light, 0.045);
+    const cx = Math.cos(th) * 0.005;
+    const cz = Math.sin(th) * 0.005;
+    for (let i = 1; i < 40; i++) {
+      const ray = 0.2 * (1 - i / 40) ** 2 * star.level;
+      for (let side = 1; side >= -1; side -= 2) {
+        const d = side * i;
+        s.particles.add(
+          P[0]! + cx * d,
+          P[1]! + 0.00175 * d,
+          P[2]! + cz * d,
+          star.colour,
+          ray,
+          0.008 + i * 0.0005,
+        );
+      }
+    }
+  }
+}
+
 /** Staggering, caps and drops (the "coalescing" rules). */
 export const STAGGER_MS = 120;
 export const MAX_PER_TYPE = 6;
 export const MAX_WAIT_MS = 1500;
+/** What an effect leaves behind (a cloud, a neighbour on its way home) crowds out nothing. */
+export const CROWD_S = 2.6;
 const POOL = 40;
 
 export type Offer = "played" | "staggered" | "shower" | "dropped";
@@ -568,18 +748,21 @@ function emptyEffect(): Effect {
     target: -1,
     u: NaN,
     v: NaN,
+    device: null,
     amount: 0,
     glow: false,
     burst: false,
     from: new Float32Array(3),
     launched: false,
-    rand: new Float32Array(RAND),
+    seed: 0,
+    done: 0,
   };
 }
 
 function idOf(event: CosmicEvent): string {
   if ("id" in event) return event.id;
   if (event.type === "routine_day_complete") return event.date;
+  if (event.type === "device_joined") return event.device;
   return event.type;
 }
 
@@ -589,7 +772,7 @@ function amountOf(event: CosmicEvent): number {
   return 0;
 }
 
-/** An event's control, as a share of the viewport. */
+/** Where on screen an event comes from, as a share of the viewport. */
 export interface Origin {
   u: number;
   v: number;
@@ -608,10 +791,13 @@ export class EffectPlayer {
     for (let i = 0; i < POOL; i++) this.pool.push(emptyEffect());
   }
 
-  /** How many effects of a type are playing or waiting to start. */
-  private countOf(type: CosmicEventType): number {
+  /** How many effects of a type are at their height or waiting to start. */
+  private countOf(type: CosmicEventType, now: number): number {
     let n = 0;
-    for (let i = 0; i < this.active.length; i++) if (this.active[i]!.type === type) n++;
+    for (let i = 0; i < this.active.length; i++) {
+      const e = this.active[i]!;
+      if (e.type === type && now < e.startAt + CROWD_S * 1000) n++;
+    }
     return n;
   }
 
@@ -624,7 +810,7 @@ export class EffectPlayer {
     this.prune(now);
     let type = event.type;
     let burst = false;
-    if (this.countOf(type) >= MAX_PER_TYPE) {
+    if (this.countOf(type, now) >= MAX_PER_TYPE) {
       if (type !== "task_completed") return "dropped";
       for (let i = 0; i < this.active.length; i++) if (this.active[i]!.burst) return "dropped";
       type = "routine_day_complete";
@@ -633,7 +819,7 @@ export class EffectPlayer {
     const last = this.lastStart.get(type);
     const startAt = last === undefined ? now : Math.max(now, last + STAGGER_MS);
     if (startAt - now > MAX_WAIT_MS) return "dropped";
-    const slot = this.pool.pop();
+    const slot = this.pool.pop() ?? this.oldest();
     if (!slot) return "dropped";
 
     const spec = EFFECTS[type];
@@ -645,17 +831,29 @@ export class EffectPlayer {
     slot.burst = burst;
     slot.amount = amountOf(event);
     slot.launched = false;
+    slot.done = 0;
+    slot.device = "device" in event ? (event.device ?? null) : null;
     slot.target = spec.target === "arm-star" && targetCount > 0 ? hash32(id) % targetCount : -1;
-    const uses = spec.origin === "control" || this.still;
-    slot.u = uses && origin ? origin.u : NaN;
-    slot.v = uses && origin ? origin.v : NaN;
-    const rand = rng(hash32(id, 0x5eed) ^ hash32(type));
-    for (let i = 0; i < RAND; i++) slot.rand[i] = rand();
+    slot.u = origin ? origin.u : NaN;
+    slot.v = origin ? origin.v : NaN;
+    slot.seed = hash32(id, hash32(type));
     this.active.push(slot);
     this.lastStart.set(type, startAt);
     this.taken++;
     if (burst) return "shower";
     return startAt > now ? "staggered" : "played";
+  }
+
+  /** Every slot is taken: the effect that is furthest past its height gives way. */
+  private oldest(): Effect | null {
+    let at = -1;
+    for (let i = 0; i < this.active.length; i++)
+      if (at < 0 || this.active[i]!.startAt < this.active[at]!.startAt) at = i;
+    if (at < 0) return null;
+    const e = this.active[at]!;
+    this.active[at] = this.active[this.active.length - 1]!;
+    this.active.pop();
+    return e;
   }
 
   private prune(now: number): void {
@@ -670,7 +868,7 @@ export class EffectPlayer {
     }
   }
 
-  /** Draws every running effect into the stage's particles. Returns how many are alive. */
+  /** Draws every running effect into the stage. Returns how many are alive. */
   draw(stage: Stage, now: number): number {
     this.prune(now);
     for (let i = 0; i < this.active.length; i++) {
@@ -685,15 +883,6 @@ export class EffectPlayer {
 
   get idle(): boolean {
     return this.active.length === 0;
-  }
-
-  /** True while an effect that moves the galaxy or the camera is playing or about to. */
-  get needsMotion(): boolean {
-    for (let i = 0; i < this.active.length; i++) {
-      const e = this.active[i]!;
-      if (!e.glow && EFFECTS[e.type].motion) return true;
-    }
-    return false;
   }
 
   effects(): readonly Effect[] {

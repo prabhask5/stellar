@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type ToastTone = "default" | "success" | "error";
+export type ToastTone = "default" | "success" | "quiet" | "error";
 
 export interface Toast {
   id: string;

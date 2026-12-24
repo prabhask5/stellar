@@ -2,15 +2,27 @@
 
 import {
   AnimatePresence,
+  LazyMotion,
   type MotionValue,
   useIsPresent,
   useMotionValue,
+  usePresence,
   useReducedMotion,
 } from "motion/react";
 import * as m from "motion/react-m";
 import { Dialog } from "radix-ui";
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
-import { preloadAnimate, withAnimate } from "@/lib/client/motion-animate";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { calm, OUT, play, SOFT } from "@/lib/client/motion";
+import { motionFeatures, preloadAnimate, withAnimate } from "@/lib/client/motion-animate";
+import { pressed } from "@/lib/client/pressed";
 import { cx } from "./cx";
 import { IconButton } from "./button";
 import { XIcon } from "./icons";
@@ -30,11 +42,12 @@ export interface SheetProps {
   width?: number;
   footer?: ReactNode;
   className?: string;
+  /** Before the title: a list's emoji. */
+  leading?: ReactNode;
+  /** Beside Close. */
+  actions?: ReactNode;
+  "data-testid"?: string;
 }
-
-// Quick, with no overshoot: a sheet is something you asked for, so it should simply be there.
-const OPEN = { type: "tween", duration: 0.22, ease: [0.22, 1, 0.36, 1] } as const;
-const POP = { type: "tween", duration: 0.12, ease: "easeOut" } as const;
 
 /**
  * iOS draws the caret where the field was when it took focus. A field focused while its
@@ -50,9 +63,6 @@ function settleCaret(): void {
     // Field types without a text selection (number, date) have no caret to move.
   }
 }
-
-/** Far enough below the screen for any sheet, in pixels (a MotionValue animates numbers best). */
-const offscreen = () => (typeof window === "undefined" ? 1000 : window.innerHeight);
 
 interface GestureOptions {
   enabled: boolean;
@@ -226,12 +236,134 @@ function useSheetGesture({ enabled, sheet, scrollerRef, y, twoDetents, onClose }
   }, [enabled, sheet, scrollerRef, y, twoDetents, onClose]);
 }
 
+const OPEN_MS = 640;
+const CLOSE_MS = 380;
+
+const boxOf = (el: Element, radius: string): Keyframe => {
+  const r = el.getBoundingClientRect();
+  return {
+    left: `${r.left}px`,
+    top: `${r.top}px`,
+    width: `${r.width}px`,
+    height: `${r.height}px`,
+    borderRadius: radius,
+  };
+};
+/** While it changes shape the sheet is placed by its corner, whatever places it at rest. */
+const FREE: Keyframe = {
+  right: "auto",
+  bottom: "auto",
+  maxWidth: "none",
+  maxHeight: "none",
+  translate: "none",
+  transform: "none",
+};
+
 /**
- * Bottom sheet on phones (drag down to dismiss, respects the home indicator
- * and the keyboard), centred dialog from 768px up. Focus is trapped and
- * restored by Radix Dialog.
+ * A sheet grows out of what was pressed and goes back into it. Opened by something that is
+ * not on the screen (a link, a shortcut), it rises from just below its place.
  */
-export function Sheet({
+function useGrowth(sheet: HTMLDivElement | null, scrim: RefObject<HTMLDivElement | null>) {
+  const [present, remove] = usePresence();
+  const source = useRef<HTMLElement | null>(null);
+  // Taken while the press is fresh: by the time the sheet is measured, focus has moved.
+  useState(() => void (source.current = pressed()));
+
+  useLayoutEffect(() => {
+    if (!sheet) return;
+    play(scrim.current, [{ opacity: 0 }, { opacity: 1 }], 300);
+    if (calm()) {
+      sheet.animate([{ opacity: 0 }, { opacity: 1 }], 150);
+      return;
+    }
+    const from = source.current;
+    const rest = { ...boxOf(sheet, getComputedStyle(sheet).borderRadius), ...FREE };
+    const opening = from
+      ? play(sheet, [{ ...boxOf(from, getComputedStyle(from).borderRadius), ...FREE }, rest], {
+          duration: OPEN_MS,
+          easing: SOFT,
+        })
+      : play(
+          sheet,
+          [
+            { opacity: 0, translate: "var(--at-x, 0) calc(var(--at-y, 0%) + 40px)" },
+            { opacity: 1 },
+          ],
+          { duration: 460, easing: SOFT },
+        );
+    if (opening) opening.onfinish = settleCaret;
+    if (from?.classList.contains("sp-tile")) from.style.visibility = "hidden";
+    const rows = sheet.querySelectorAll(".sp-row");
+    [...(rows.length ? rows : (sheet.querySelector("[data-sheet-body]")?.children ?? []))]
+      .slice(0, 12)
+      .forEach((el, i) =>
+        play(el, [{ opacity: 0, transform: "translateY(14px)" }, {}], {
+          duration: 460,
+          delay: 170 + i * 38,
+          fill: "backwards",
+        }),
+      );
+    const tile = source.current;
+    return () => {
+      if (tile) tile.style.visibility = "";
+    };
+  }, [sheet, scrim]);
+
+  useEffect(() => {
+    if (present || !remove) return;
+    const tile = source.current;
+    if (!sheet) return remove();
+    const done = () => {
+      if (tile) tile.style.visibility = "";
+      remove();
+    };
+    // Whatever happens to the animation (a hidden tab ends none), the sheet goes.
+    const last = setTimeout(done, CLOSE_MS + 250);
+    const into = tile?.isConnected && tile.getBoundingClientRect().width > 0 ? tile : null;
+    const fill = "forwards" as const;
+    scrim.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 280, fill });
+    if (calm() || !into) {
+      const down = calm() ? {} : { translate: "var(--at-x, 0) calc(var(--at-y, 0%) + 60px)" };
+      sheet.animate([{}, { opacity: 0, ...down }], { duration: 180, easing: OUT, fill }).onfinish =
+        done;
+    } else {
+      sheet
+        .querySelector("[data-sheet-body]")
+        ?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, fill });
+      sheet.animate(
+        [
+          { ...boxOf(sheet, getComputedStyle(sheet).borderRadius), ...FREE },
+          { ...boxOf(into, getComputedStyle(into).borderRadius), ...FREE },
+        ],
+        { duration: CLOSE_MS, easing: OUT, fill },
+      ).onfinish = done;
+    }
+    return () => clearTimeout(last);
+  }, [present, remove, sheet, scrim]);
+}
+
+/**
+ * A sheet that hugs its content, near the bottom edge on phones (drag it down to dismiss) and
+ * in the middle of the page from 768px up. It respects the home indicator and the keyboard.
+ * Focus is trapped and restored by Radix Dialog.
+ */
+export function Sheet(props: SheetProps) {
+  return (
+    <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}>
+      <AnimatePresence>
+        {props.open && (
+          <Dialog.Portal forceMount>
+            <LazyMotion features={motionFeatures} strict>
+              <Pane {...props} />
+            </LazyMotion>
+          </Dialog.Portal>
+        )}
+      </AnimatePresence>
+    </Dialog.Root>
+  );
+}
+
+function Pane({
   open,
   onOpenChange,
   title,
@@ -242,14 +374,19 @@ export function Sheet({
   width = 480,
   footer,
   className,
+  leading,
+  actions,
+  "data-testid": testId,
 }: SheetProps) {
   const wide = useIsWide();
   const reduce = useReducedMotion();
   const y = useMotionValue(0);
   const [sheetEl, setSheetEl] = useState<HTMLDivElement | null>(null);
+  const scrim = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
   useEffect(preloadAnimate, []);
+  useGrowth(sheetEl, scrim);
   useSheetGesture({
     enabled: open && !wide && !reduce,
     sheet: sheetEl,
@@ -260,113 +397,94 @@ export function Sheet({
   });
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <AnimatePresence>
-        {open && (
-          <Dialog.Portal forceMount>
-            <Dialog.Overlay asChild forceMount>
-              <m.div
-                className="fixed inset-0 z-[60] bg-[rgba(4,3,14,0.72)]"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.12 }}
-              />
-            </Dialog.Overlay>
-            <Dialog.Content
-              asChild
-              forceMount
-              aria-describedby={description ? undefined : undefined}
-            >
-              {wide ? (
-                <m.div
-                  className={cx(
-                    "sp-sheet fixed left-1/2 top-1/2 z-[61] flex max-h-[min(86dvh,760px)] w-[calc(100vw-48px)] flex-col rounded-hero outline-none",
-                    className,
-                  )}
-                  style={{ maxWidth: width, x: "-50%", y: "-50%" }}
-                  initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
-                  transition={POP}
-                >
-                  <ExitGuard>
-                    <Header
-                      title={title}
-                      hideTitle={hideTitle}
-                      description={description}
-                      onClose={() => onOpenChange(false)}
-                    />
-                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6">
-                      {children}
-                    </div>
-                    {footer && <div className="border-t border-separator px-6 py-4">{footer}</div>}
-                  </ExitGuard>
-                </m.div>
-              ) : (
-                <m.div
-                  className={cx(
-                    "sp-sheet fixed inset-x-0 bottom-0 z-[61] flex flex-col rounded-t-hero border-b-0 outline-none",
-                    detent === "large" ? "h-[92dvh]" : "max-h-[92dvh]",
-                    className,
-                  )}
-                  ref={setSheetEl}
-                  style={{
-                    y,
-                    paddingLeft: "var(--sal)",
-                    paddingRight: "var(--sar)",
-                    paddingBottom: "var(--kb)",
-                  }}
-                  initial={reduce ? { opacity: 0 } : { y: offscreen() }}
-                  animate={reduce ? { opacity: 1 } : { y: 0 }}
-                  exit={reduce ? { opacity: 0 } : { y: offscreen() }}
-                  transition={reduce ? POP : OPEN}
-                  onAnimationComplete={settleCaret}
-                >
-                  <ExitGuard>
-                    <div
-                      className="flex h-6 shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
-                      data-sheet-grabber=""
-                      aria-hidden="true"
-                    >
-                      <span className="h-[5px] w-9 rounded-full bg-white/25" />
-                    </div>
-                    <Header
-                      title={title}
-                      hideTitle={hideTitle}
-                      description={description}
-                      onClose={() => onOpenChange(false)}
-                      compact
-                    />
-                    <div
-                      ref={scrollerRef}
-                      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5"
-                      style={{
-                        // At the medium detent the sheet hangs below the screen by --sheet-rest;
-                        // the same amount of padding keeps the end of the content reachable.
-                        paddingBottom: footer
-                          ? "calc(16px + var(--sheet-rest, 0px))"
-                          : "calc(max(20px, var(--sab)) + var(--sheet-rest, 0px))",
-                      }}
-                    >
-                      {children}
-                    </div>
-                    {footer && (
-                      <div
-                        className="border-t border-separator px-5 pt-3"
-                        style={{ paddingBottom: "max(12px, var(--sab))" }}
-                      >
-                        {footer}
-                      </div>
-                    )}
-                  </ExitGuard>
-                </m.div>
+    <>
+      <Dialog.Overlay asChild forceMount>
+        <div ref={scrim} className="sp-scrim fixed inset-0 z-[60]" />
+      </Dialog.Overlay>
+      <Dialog.Content
+        asChild
+        forceMount
+        // An Undo beside the sheet is not a way out of it.
+        onInteractOutside={(e) => {
+          if ((e.target as Element | null)?.closest("[data-toasts]")) e.preventDefault();
+        }}
+        // Focus goes to the sheet itself, unless a field in it has already taken it: a ring
+        // around the first button would say that something is chosen.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          sheetEl?.focus({ preventScroll: true });
+        }}
+      >
+        <m.div
+          ref={setSheetEl}
+          data-testid={testId}
+          className={cx(
+            "sp-sheet fixed z-[61] flex flex-col overflow-hidden rounded-hero outline-none",
+            wide
+              ? "left-[calc(50%+var(--nav-w)/2)] top-1/2 max-h-[min(86dvh,760px)] w-[calc(100vw-var(--nav-w)-48px)] translate-x-(--at-x) translate-y-(--at-y) [--at-x:-50%] [--at-y:-50%]"
+              : "bottom-[calc(max(8px,var(--kb))+0px)] left-[max(8px,var(--sal))] right-[max(8px,var(--sar))]",
+            !wide && (detent === "large" ? "h-[88dvh]" : "max-h-[calc(100dvh-var(--sat)-24px)]"),
+            className,
+          )}
+          style={wide ? { maxWidth: width } : { y }}
+        >
+          <ExitGuard>
+            {!wide && (
+              <div
+                className="absolute inset-x-0 top-0 z-[1] flex h-6 cursor-grab touch-none items-start justify-center pt-2 active:cursor-grabbing"
+                data-sheet-grabber=""
+                aria-hidden="true"
+              >
+                <span className="h-[5px] w-9 rounded-full bg-white/20" />
+              </div>
+            )}
+            <div className="flex shrink-0 items-center gap-3.5 px-[22px] pb-3.5 pt-[22px]">
+              {leading && (
+                <span className="shrink-0 text-[30px] leading-9" aria-hidden="true">
+                  {leading}
+                </span>
               )}
-            </Dialog.Content>
-          </Dialog.Portal>
-        )}
-      </AnimatePresence>
-    </Dialog.Root>
+              <div className="min-w-0 flex-1">
+                <Dialog.Title className={cx("truncate text-title3", hideTitle && "sr-only")}>
+                  {title}
+                </Dialog.Title>
+                <Dialog.Description
+                  className={description ? "mt-1 text-subhead text-fg-2" : "sr-only"}
+                >
+                  {description ?? title}
+                </Dialog.Description>
+              </div>
+              {actions}
+              <IconButton label="Close" size={36} onClick={close} className="shrink-0">
+                <XIcon size={17} />
+              </IconButton>
+            </div>
+            <div
+              ref={scrollerRef}
+              data-sheet-body
+              className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-[22px]"
+              style={{
+                // At the medium detent the sheet hangs below the screen by --sheet-rest;
+                // the same amount of padding keeps the end of the content reachable.
+                paddingBottom: footer
+                  ? "calc(14px + var(--sheet-rest, 0px))"
+                  : `calc(${wide ? "22px" : "max(18px, calc(var(--sab) - 8px))"} + var(--sheet-rest, 0px))`,
+              }}
+            >
+              {children}
+            </div>
+            {footer && (
+              <div
+                className="border-t border-separator px-[22px] pt-3"
+                style={{ paddingBottom: wide ? 14 : "max(14px, calc(var(--sab) - 8px))" }}
+              >
+                {footer}
+              </div>
+            )}
+          </ExitGuard>
+        </m.div>
+      </Dialog.Content>
+    </>
   );
 }
 
@@ -390,49 +508,6 @@ function ExitGuard({ children }: { children: ReactNode }) {
       }
     >
       {children}
-    </div>
-  );
-}
-
-function Header({
-  title,
-  hideTitle,
-  description,
-  onClose,
-  compact,
-}: {
-  title: string;
-  hideTitle?: boolean;
-  description?: string;
-  onClose: () => void;
-  compact?: boolean;
-}) {
-  return (
-    <div
-      className={cx(
-        "flex shrink-0 items-start justify-between gap-3",
-        compact ? "px-5 pb-3" : "px-6 pb-4 pt-6",
-      )}
-    >
-      <div className="min-w-0">
-        <Dialog.Title className={cx("text-title3", hideTitle && "sr-only")}>{title}</Dialog.Title>
-        {description ? (
-          <Dialog.Description className="mt-1 text-subhead text-fg-2">
-            {description}
-          </Dialog.Description>
-        ) : (
-          <Dialog.Description className="sr-only">{title}</Dialog.Description>
-        )}
-      </div>
-      <IconButton
-        label="Close"
-        variant="subtle"
-        size={32}
-        onClick={onClose}
-        className="-mr-1 shrink-0 text-fg-2"
-      >
-        <XIcon size={16} strokeWidth={2.2} />
-      </IconButton>
     </div>
   );
 }

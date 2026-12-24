@@ -87,15 +87,33 @@ export function findProblems(): string[] {
   // 5. Sheets and dialogs hide what is behind them.
   for (const el of document.querySelectorAll(".sp-sheet")) {
     if (!shown(el)) continue;
-    const parts = /rgba?\(([^)]+)\)/.exec(style(el).backgroundColor)?.[1]?.split(",") ?? [];
-    const alpha = parts.length === 4 ? Number(parts[3]) : 1;
+    // Its colour, or the thinnest part of the gradient it is painted with.
+    const cs = style(el);
+    const paint = cs.backgroundImage === "none" ? cs.backgroundColor : cs.backgroundImage;
+    const alpha = Math.min(
+      1,
+      ...[...paint.matchAll(/rgba\(([^)]+)\)/g)].map((m) => Number(m[1]!.split(",")[3])),
+    );
     if (alpha < 0.95) out.push(`a sheet is see-through (alpha ${alpha})`);
   }
   return [...new Set(out)];
 }
 
+/** Every sheet has grown to its place (or gone back to where it came from). */
+export async function atRest(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll("[role=dialog]")].every((el) =>
+        el.getAnimations().every((a) => a.playState !== "running"),
+      ),
+    undefined,
+    { timeout: 5000 },
+  );
+}
+
 /** Asserts the invariants on the current screen. */
 export async function expectInvariants(page: Page, where = "this screen"): Promise<void> {
+  await atRest(page);
   expect(await page.evaluate(findProblems), `UX invariants on ${where}`).toEqual([]);
 }
 

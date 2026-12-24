@@ -178,9 +178,7 @@ try {
     await openExt("popup.html");
     await driver.wait(
       until.elementLocated(
-        By.xpath(
-          "//h1[contains(., 'Connect your planner')] | //*[contains(., 'Connect your planner')]",
-        ),
+        By.xpath("//h1[contains(., 'Find your planner')] | //*[contains(., 'Find your planner')]"),
       ),
       15_000,
     );
@@ -202,25 +200,27 @@ try {
     const input = await driver.findElement(By.css("input"));
     await input.clear();
     await input.sendKeys("http://127.0.0.1:9");
-    await click("//button[normalize-space()='Continue']");
-    await driver.wait(until.elementLocated(By.css("[role='alert']")), 20_000);
-    return await text("[role='alert']");
+    await click("//button[@type='submit']");
+    return await driver.wait(async () => (await text("[role='alert']")) || false, 20_000);
   });
 
   await step("connect: URL then PIN", async () => {
     const input = await driver.findElement(By.css("input"));
     await input.clear();
     await input.sendKeys(APP);
-    await click("//button[normalize-space()='Continue']");
+    await click("//button[@type='submit']");
     await driver.wait(
-      until.elementLocated(By.xpath("//*[@role='status'][contains(., 'Found Stellar Planner')]")),
+      until.elementLocated(By.xpath("//*[@role='status'][contains(., 'Found your planner')]")),
       20_000,
     );
     for (const d of PIN) await click(`//button[normalize-space()='${d}']`);
     await click("//button[normalize-space()='Connect']");
-    await driver.wait(until.elementLocated(By.css("[data-testid='clock']")), 25_000);
-    await driver.wait(async () => /\d\d:\d\d/.test(await text("[data-testid='clock']")), 15_000);
-    return `clock ${await text("[data-testid='clock']")}`;
+    await driver.wait(until.elementLocated(By.css("[data-testid='timer-clock']")), 25_000);
+    await driver.wait(
+      async () => /\d\d:\d\d/.test(await text("[data-testid='timer-clock']")),
+      15_000,
+    );
+    return `clock ${await text("[data-testid='timer-clock']")}`;
   });
 
   await step("popup Start installs blocking rules", async () => {
@@ -234,10 +234,9 @@ try {
     const n = await api(
       "const done = arguments[0]; browser.declarativeNetRequest.getDynamicRules().then((r) => done(r.length));",
     );
-    const badge = await api(
-      "const done = arguments[0]; browser.action.getBadgeText({}).then(done);",
-    );
-    return `${n} rules, badge "${badge}"`;
+    const icon = await api("const done = arguments[0]; browser.action.getTitle({}).then(done);");
+    if (!/focusing, 2\d minutes left/.test(icon)) throw new Error(`the toolbar says "${icon}"`);
+    return `${n} rules, toolbar "${icon}"`;
   });
 
   await step("a blocked site redirects to the block page with a live countdown", async () => {
@@ -263,33 +262,34 @@ try {
     return `${url.slice(base.length, base.length + 60)}… countdown ${ca[0]} → ${cb[0]}`;
   });
 
-  await step("ending focus lifts the block and the page offers to continue", async () => {
-    const handles = await driver.getAllWindowHandles();
-    await driver.switchTo().window(handles[0]);
-    await openExt("popup.html");
-    await click("//button[contains(@aria-label, 'End')]");
-    await driver.wait(async () => {
-      const n = await api(
-        "const done = arguments[0]; browser.declarativeNetRequest.getDynamicRules().then((r) => done(r.length));",
-      );
-      return n === 0;
-    }, 15_000);
-    await driver.switchTo().window(handles[1]);
-    await driver.wait(until.elementLocated(By.xpath("//*[contains(., 'Focus complete')]")), 15_000);
-    // The page re-renders as focus ends, so an element found a moment ago may be gone by the
-    // time it is read. Find and read in one step until both succeed.
-    const label = await driver.wait(async () => {
-      try {
-        const control = await driver.findElement(
-          By.xpath("//a[contains(@href, 'reddit.com')] | //button[contains(., 'Continue')]"),
+  await step(
+    "ending focus lifts the block and the page goes back to where you were going",
+    async () => {
+      const handles = await driver.getAllWindowHandles();
+      await driver.switchTo().window(handles[0]);
+      await openExt("popup.html");
+      await click("//button[contains(@aria-label, 'End')]");
+      await driver.wait(async () => {
+        const n = await api(
+          "const done = arguments[0]; browser.declarativeNetRequest.getDynamicRules().then((r) => done(r.length));",
         );
-        return (await control.getText()) || false;
-      } catch {
-        return false;
-      }
-    }, 15_000);
-    return `handoff control: ${label}`;
-  });
+        return n === 0;
+      }, 15_000);
+      await driver.switchTo().window(handles[1]);
+      await driver.wait(until.elementLocated(By.xpath("//*[contains(., 'Open again.')]")), 15_000);
+      // The page re-renders as focus ends, so an element found a moment ago may be gone by the
+      // time it is read. Find and read in one step until both succeed.
+      const label = await driver.wait(async () => {
+        try {
+          const control = await driver.findElement(By.xpath("//a[contains(@href, 'reddit.com')]"));
+          return (await control.getText()) || false;
+        } catch {
+          return false;
+        }
+      }, 15_000);
+      return `on the way back to ${label}`;
+    },
+  );
 } finally {
   await driver.quit();
   stopApp();

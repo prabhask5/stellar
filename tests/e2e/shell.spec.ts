@@ -29,8 +29,8 @@ test.describe("app shell", () => {
       /Good (morning|afternoon|evening|night)/,
     );
     const card = page.getByTestId("today-card");
-    await expect(card.getByText("Clear skies. Nothing left in orbit today.")).toBeVisible();
-    await expect(card.getByText("None today")).toBeVisible();
+    await expect(card.getByText("Nothing left in orbit today.")).toBeVisible();
+    await expect(card.getByText("None", { exact: true })).toBeVisible();
     await shot("home-empty");
 
     // Navigation adapts: floating tab bar on phones, sidebar on desktop.
@@ -43,7 +43,7 @@ test.describe("app shell", () => {
     if (isPhone(info.project.name)) {
       const box = (await nav.boundingBox())!;
       const viewport = page.viewportSize()!;
-      const bottomInset = insetsFor(info.project.name) === "island" ? 34 : 12;
+      const bottomInset = insetsFor(info.project.name) === "island" ? 34 : 14;
       expect(Math.round(viewport.height - (box.y + box.height))).toBe(bottomInset);
       // The Today card clears the tab bar.
       const cardBox = (await card.boundingBox())!;
@@ -97,7 +97,7 @@ test.describe("app shell", () => {
       )
       .toBe(1);
 
-    await expect(page.getByTestId("devices")).toContainText("This device");
+    await expect(page.getByTestId("devices")).toContainText("This one");
     await expect(page.getByTestId("connection")).toContainText("Connected");
     await expect(page.getByTestId("connection")).toContainText(new URL(SUPABASE_URL).host);
     await shot("settings");
@@ -119,6 +119,7 @@ test.describe("app shell", () => {
       "insert into sp_tasks (user_id, name) select id, 'Exported task' from auth.users where email = 'owner@stellar.local'",
     );
     await page.goto("/settings");
+    await hydrated(page);
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Export" }).click(),
@@ -207,8 +208,8 @@ test.describe("app shell", () => {
     await Promise.all([page.goto("/"), page2.goto("/")]);
     const card1 = page.getByTestId("today-card");
     const card2 = page2.getByTestId("today-card");
-    await expect(card1.getByText("Clear skies.")).toBeVisible();
-    await expect(card2.getByText("Clear skies.")).toBeVisible();
+    await expect(card1.getByText("Clear skies")).toBeVisible();
+    await expect(card2.getByText("Clear skies")).toBeVisible();
     await Promise.all(listening);
     await realtimeDelivering(page, page2);
 

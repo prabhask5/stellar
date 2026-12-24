@@ -1,6 +1,8 @@
 import type { FocusSettings, FocusState } from "@stellar/db";
 import { describe, expect, it } from "vitest";
-import { badgeFor, clock, decide, localEndsAt, remaining } from "@extension/lib/blocking";
+import { decide, localEndsAt, remaining } from "@extension/lib/blocking";
+import { iconFor } from "@extension/lib/icon";
+import { formatClock } from "@stellar/shared/timer";
 import {
   blockedPatternFor,
   blockedUrlFor,
@@ -198,23 +200,8 @@ describe("blocking decision", () => {
   });
 });
 
-describe("badge and clock", () => {
-  it("shows remaining minutes during focus, B on breaks, nothing when idle", () => {
-    expect(badgeFor(snap({}), T0 + 2 * 60_000 + 3_000)).toEqual({ text: "23", color: "#F6C76E" });
-    expect(badgeFor(snap({}), T0 + 24 * 60_000 + 30_000).text).toBe("1");
-    expect(
-      badgeFor(
-        snap({ status: "paused", phase_ends_at: null, paused_remaining_ms: 12 * 60_000 }),
-        T0,
-      ).text,
-    ).toBe("12");
-    expect(badgeFor(snap({ phase: "short_break" }), T0)).toEqual({ text: "B", color: "#9D8CFF" });
-    expect(badgeFor(snap({ status: "idle" }), T0).text).toBe("");
-    expect(badgeFor(snap({ status: "awaiting", phase: "short_break" }), T0).text).toBe("");
-    expect(badgeFor(snap({}), T0 + 26 * 60_000).text).toBe("");
-    expect(badgeFor(null, T0).text).toBe("");
-  });
-
+describe("the time on the clock", () => {
+  const clock = (s: Snapshot, now: number) => formatClock(remaining(s, now));
   it("formats the countdown", () => {
     expect(clock(snap({}), T0 + 6 * 60_000 + 18_000)).toBe("18:42");
     expect(
@@ -223,7 +210,9 @@ describe("badge and clock", () => {
     expect(clock(snap({ status: "idle" }), T0)).toBe("25:00");
     expect(clock(snap({ status: "awaiting", phase: "long_break" }), T0)).toBe("15:00");
   });
+});
 
+describe("rules that hold", () => {
   it("P1: a domain whose regex the browser refuses still gets a rule (plain filter)", () => {
     const rules = buildRules(["youtube.com", "reddit.com"], PAGE, new Set(["reddit.com"]));
     expect(rules).toHaveLength(2);
@@ -246,5 +235,31 @@ describe("badge and clock", () => {
     expect(re.test("https://youtube.com/")).toBe(true);
     expect(re.test("https://notyoutube.com/")).toBe(false);
     expect(re.test("https://youtube.com.evil.example/")).toBe(false);
+  });
+});
+
+describe("toolbar icon", () => {
+  const icon = (more: Parameters<typeof snap>[0], at = T0) => iconFor(snap(more), "connected", at);
+
+  it("empties with the focus phase, and says how long is left", () => {
+    expect(icon({}, T0)).toMatchObject({ kind: "focus", left: 1 });
+    expect(icon({}, T0 + 12.5 * 60_000)).toMatchObject({ kind: "focus", left: 0.5 });
+    expect(icon({}, T0 + 2 * 60_000 + 3_000).title).toBe(
+      "Stellar Focus: focusing, 23 minutes left",
+    );
+    expect(icon({}, T0 + 24 * 60_000 + 30_000).title).toBe(
+      "Stellar Focus: focusing, 1 minute left",
+    );
+  });
+
+  it("is lilac on a break, a planet when nothing runs, an empty orbit when not connected", () => {
+    expect(icon({ phase: "short_break" }).kind).toBe("break");
+    expect(icon({ status: "idle" }).kind).toBe("ready");
+    expect(icon({ status: "awaiting", phase: "short_break" }).kind).toBe("ready");
+    expect(icon({}, T0 + 26 * 60_000).kind).toBe("ready");
+    expect(iconFor(null, "disconnected", T0).kind).toBe("off");
+    expect(iconFor(snap({}), "needs_pin", T0).kind).toBe("off");
+    // Offline the last known timer still runs, and is still shown.
+    expect(iconFor(snap({}), "offline", T0).kind).toBe("focus");
   });
 });

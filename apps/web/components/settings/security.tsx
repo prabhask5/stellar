@@ -1,24 +1,21 @@
 "use client";
 
-import type { DeviceInfo } from "@stellar/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { PinPad } from "@/components/auth/pin-pad";
 import { rememberPinLength } from "@/components/auth/lock-screen";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm";
 import { GroupedList, ListRow } from "@/components/ui/grouped-list";
-import { DevicesIcon, PuzzleIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
 import { api, ApiRequestError } from "@/lib/client/api";
-import { keys, queryClient } from "@/lib/client/cache";
-import { useReady, useSettings } from "@/lib/client/data/hooks";
+import { queryClient } from "@/lib/client/cache";
+import { useSettings } from "@/lib/client/data/hooks";
 import { updateSettings } from "@/lib/client/data/settings";
 import { clearLocalData } from "@/lib/client/persist";
 import { clearSessionState } from "@/lib/client/session";
 import { useSync } from "@/lib/client/sync-store";
 import { toast, toastError } from "@/lib/client/toast";
-import { InlineSelect, relativeTime, Section } from "./parts";
+import { InlineSelect, Section } from "./parts";
 
 const LOCK_OPTIONS = [
   { value: "off", label: "Off" },
@@ -26,14 +23,6 @@ const LOCK_OPTIONS = [
   { value: "60", label: "After 1 hour" },
   { value: "1440", label: "After 1 day" },
 ] as const;
-
-const KIND_LABEL: Record<DeviceInfo["kind"], string> = {
-  web: "Browser",
-  pwa: "Installed app",
-  extension: "Browser extension",
-  // `ios` is the legacy name for devices that sign in through the REST API.
-  ios: "API client",
-};
 
 /** Leaves this device: clears everything stored locally, then shows the PIN screen. */
 async function leave(): Promise<void> {
@@ -148,35 +137,10 @@ function ChangePin({
   );
 }
 
-interface DevicesResponse {
-  data: DeviceInfo[];
-  can_revoke: boolean;
-}
-
 export function SecuritySection() {
   const settings = useSettings();
-  const ready = useReady((s) => s.ready);
-  const client = useQueryClient();
-  const devices = useQuery({
-    queryKey: keys.devices,
-    queryFn: () => api<DevicesResponse>("/api/v1/devices"),
-    enabled: ready,
-    staleTime: 30_000,
-  });
   const [pinOpen, setPinOpen] = useState(false);
   const [everywhere, setEverywhere] = useState(false);
-  const [revoking, setRevoking] = useState<DeviceInfo | null>(null);
-
-  const revoke = async (device: DeviceInfo) => {
-    try {
-      await api(`/api/v1/devices/${device.id}`, { method: "DELETE" });
-      toast(`Signed out ${device.name}`, { tone: "success" });
-      await client.invalidateQueries({ queryKey: keys.devices });
-    } catch (err) {
-      toastError(err instanceof ApiRequestError ? err.message : "Could not revoke that device.");
-    }
-  };
-
   const pending = useSync((st) => st.pending);
   const [unsynced, setUnsynced] = useState<null | "here" | "everywhere">(null);
 
@@ -205,7 +169,6 @@ export function SecuritySection() {
     }
   };
 
-  const active = (devices.data?.data ?? []).filter((d) => !d.revoked_at);
   const lockValue = settings?.lock_after_minutes ? String(settings.lock_after_minutes) : "off";
 
   return (
@@ -235,55 +198,6 @@ export function SecuritySection() {
         />
       </GroupedList>
 
-      <div>
-        <h3 className="mb-2 mt-2 px-1 text-[15px] font-semibold text-fg-2">Devices</h3>
-        <GroupedList role="list" aria-label="Devices" data-testid="devices">
-          {active.map((d) => (
-            <div
-              key={d.id}
-              role="listitem"
-              className="flex min-h-[60px] items-center gap-3 px-4 py-2"
-            >
-              <span className="text-fg-2">
-                {d.kind === "extension" ? <PuzzleIcon size={22} /> : <DevicesIcon size={22} />}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-fg">
-                  {d.name}
-                  {d.current && (
-                    <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 align-middle text-caption text-accent">
-                      This device
-                    </span>
-                  )}
-                </p>
-                <p className="text-footnote text-fg-2">
-                  {KIND_LABEL[d.kind]} ·{" "}
-                  {d.current
-                    ? "Active now"
-                    : `Last seen ${relativeTime(d.last_seen_at).toLowerCase()}`}
-                </p>
-              </div>
-              {!d.current && devices.data?.can_revoke && (
-                <Button variant="danger" size="sm" onClick={() => setRevoking(d)}>
-                  Revoke
-                </Button>
-              )}
-            </div>
-          ))}
-          {active.length === 0 && (
-            <p className="px-4 py-4 text-subhead text-fg-2">
-              {devices.isLoading ? "Loading devices" : "No devices yet."}
-            </p>
-          )}
-        </GroupedList>
-        {devices.data && !devices.data.can_revoke && (
-          <p className="mt-2 px-1 text-footnote text-fg-2">
-            To sign out a single device, add the Postgres connection string under Connection. “Sign
-            out everywhere” always works.
-          </p>
-        )}
-      </div>
-
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" onClick={signOut}>
           Sign out
@@ -312,14 +226,6 @@ export function SecuritySection() {
         body="Signing out now removes them from this device before they reach your other devices. Connect and wait for the sync to finish to keep them."
         confirmLabel="Sign out anyway"
         onConfirm={() => (unsynced === "everywhere" ? setEverywhere(true) : void signOutNow())}
-      />
-      <ConfirmDialog
-        open={revoking !== null}
-        onOpenChange={(o) => !o && setRevoking(null)}
-        title={`Sign out ${revoking?.name ?? "device"}?`}
-        body="It will need your PIN to connect again. This can take up to an hour to reach a device that is in use right now."
-        confirmLabel="Revoke"
-        onConfirm={() => revoking && void revoke(revoking)}
       />
     </Section>
   );

@@ -4,8 +4,10 @@
 // everywhere live in invariants.ts and run after every test in the suite.
 import type { Page } from "@playwright/test";
 import {
+  atRest,
   ensureConfigured,
   expect,
+  hydrated,
   isPhone,
   isTouch,
   listsInTab,
@@ -45,6 +47,7 @@ test.describe("ux flows", () => {
        insert into sp_tasks (user_id, name, list_id) select ${OWNER}, 'Milk', id from l`,
     );
     await page.goto("/tasks");
+    await hydrated(page);
     if (listsInTab(info.project.name))
       await page.getByRole("radio", { name: "Lists", exact: true }).click();
     const lists = page.getByTestId("task-lists").filter({ visible: true });
@@ -60,7 +63,10 @@ test.describe("ux flows", () => {
       await expectStillResponsive(page);
       await expectInvariants(page, "an open task list");
 
-      await page.getByRole("button", { name: "Back to tasks" }).click();
+      await page
+        .getByRole("dialog", { name: "Groceries" })
+        .getByRole("button", { name: "Close" })
+        .click();
       await expect(page.getByTestId("list-detail")).toHaveCount(0);
       await expect(page).not.toHaveURL(/list=/);
       await expect(lists.getByRole("button", { name: /Groceries/ }).first()).toBeVisible();
@@ -87,7 +93,10 @@ test.describe("ux flows", () => {
       await expectStillResponsive(page);
       await expectInvariants(page, "an open goal list");
 
-      await page.getByRole("button", { name: "Back to goals" }).click();
+      await page
+        .getByRole("dialog", { name: "Health" })
+        .getByRole("button", { name: "Close" })
+        .click();
       await expect(page.getByTestId("goal-list-detail")).toHaveCount(0);
       await expect(page.getByRole("button", { name: /^Open Health/ })).toBeVisible();
       await expectStillResponsive(page);
@@ -172,10 +181,12 @@ test.describe("ux flows", () => {
         `milliseconds from click to a sheet in the page, of ${all}`,
       ).toBeLessThan(200);
     } else {
-      // The animation is about 0.2 s. Playwright's WebKit paints at half the frame rate, so
-      // it gets a wider budget.
+      // It is on the page within a few frames, and then grows out of what was pressed for
+      // 0.64 s, the last third of which is a pixel or two. Playwright's WebKit paints at half
+      // the frame rate, so it gets a wider budget.
+      expect(fastest("shown"), `milliseconds from click to a sheet, of ${all}`).toBeLessThan(120);
       expect(fastest("rest"), `milliseconds from click to a sheet at rest, of ${all}`).toBeLessThan(
-        browserName === "webkit" ? 700 : 500,
+        browserName === "webkit" ? 1100 : 900,
       );
     }
     expect(
@@ -184,16 +195,15 @@ test.describe("ux flows", () => {
         const filter =
           cs.backdropFilter ||
           (cs as unknown as { webkitBackdropFilter?: string }).webkitBackdropFilter;
-        return { background: cs.backgroundColor, filter: filter || "none" };
+        return { solid: !/rgba|transparent/.test(cs.backgroundImage), filter: filter || "none" };
       }),
-    ).toEqual({ background: "rgb(22, 18, 50)", filter: "none" });
+    ).toEqual({ solid: true, filter: "none" });
     await expectInvariants(page, "the new goal list sheet");
   });
 
-  test("the emoji picker opens in place, with one scrollbar and whole rows", async ({
-    page,
-  }, info) => {
+  test("the emoji picker opens in place, with one scrollbar and whole rows", async ({ page }) => {
     await page.goto("/goals");
+    await hydrated(page);
     await page.getByRole("button", { name: "New goal list" }).click();
     await page.getByRole("button", { name: /^Emoji/ }).click();
     const search = page.getByLabel("Search emoji");
@@ -205,8 +215,8 @@ test.describe("ux flows", () => {
         const r = root.getBoundingClientRect();
         return [Math.round(r.top), Math.round(r.height)];
       });
-    // On a phone the sheet is still sliding its last pixels into place when the field appears.
-    if (isPhone(info.project.name)) await page.waitForTimeout(300);
+    // On a phone the picker is a sheet of its own, which still grows when the field appears.
+    await atRest(page);
     const first = await frame();
     let elapsed = 0;
     for (const pause of [80, 120, 300, 400]) {
@@ -250,6 +260,7 @@ test.describe("ux flows", () => {
       await route.continue();
     });
     await page.goto("/tasks");
+    await hydrated(page);
     await page.getByTestId("task-lists").filter({ visible: true }).getByText("Groceries").click();
     await page.getByRole("button", { name: "Edit list" }).click();
     const tile = page.getByRole("button", { name: /emoji/i }).first();
@@ -297,10 +308,11 @@ test.describe("ux flows", () => {
   }, info) => {
     test.skip(!isPhone(info.project.name), "the sheet is the phone layout");
     await page.goto("/goals");
+    await hydrated(page);
     await page.getByRole("button", { name: "New goal list" }).click();
     await page.getByRole("button", { name: /^Emoji/ }).click();
     await expect(page.getByRole("gridcell").first()).toBeVisible();
-    await page.waitForTimeout(400);
+    await atRest(page);
     const grid = page.locator("[frimousse-viewport]");
     const box = (await grid.boundingBox())!;
     const screen = page.viewportSize()!;
@@ -332,6 +344,7 @@ test.describe("ux flows", () => {
          (values ('Under', 5, 1), ('Beyond', 15, 2), ('Stellar', 25, 3), ('Supernova', 40, 4)) as v(name, cur, ord)`,
     );
     await page.goto("/goals");
+    await hydrated(page);
     await page.getByText("Reading").first().click();
     const bar = (name: string) => page.getByRole("progressbar", { name: `${name} progress` });
     await expect(bar("Under")).not.toHaveAttribute("data-over");
@@ -359,10 +372,13 @@ test.describe("ux flows", () => {
       ),
     );
     expect(new Set(colours).size, colours.join(" ")).toBe(3);
+    // The list's own bar is on its card, behind the sheet.
+    const close = page.getByRole("dialog").getByRole("button", { name: "Close" });
+    await close.click();
     // Not every goal is complete, so the list itself is not past 100%.
     await expect(bar("Reading")).not.toHaveAttribute("data-over");
     await sql(`update sp_goals set current_amount = 10 where name = 'Under'`);
-    await page.reload();
+    await page.goto("/goals");
     // (100 + 150 + 250 + 300) / 4 = 200%: the list is on its second lap.
     await expect(bar("Reading")).toHaveAttribute("data-over", "2");
     await expectInvariants(page, "goals past their totals");
@@ -444,8 +460,9 @@ test.describe("ux flows", () => {
 
   test("focus stats keep their text inside the card", async ({ page }) => {
     await page.goto("/focus");
-    await expect(page.getByText("Stats")).toBeVisible();
-    await page.getByText("Stats").scrollIntoViewIfNeeded();
+    const chart = page.getByTestId("focus-chart");
+    await expect(chart).toBeVisible();
+    await chart.scrollIntoViewIfNeeded();
     // The table for screen readers is in the DOM but must not be painted.
     const caption = page.locator("caption", { hasText: "Focus minutes per day" });
     await expect(caption).toHaveCount(1);

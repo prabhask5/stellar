@@ -1,6 +1,7 @@
 import type { Task } from "@stellar/db";
-import { originOf } from "@stellar/universe/bus";
-import { findRow } from "./cache";
+import { emitCosmic, originOf } from "@stellar/universe/bus";
+import { findRow, getRows } from "./cache";
+import { currentToday } from "./data/core";
 import { setTaskCompleted } from "./data/tasks";
 import { toast, UNDO_MS } from "./toast";
 import { LINGER_MS, useUi } from "./ui-store";
@@ -9,10 +10,21 @@ let batch: string[] = [];
 let batchTimer: ReturnType<typeof setTimeout> | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** The sky answers the last task of the day once its own light has come back. */
+const CLEARED_AFTER_MS = 1300;
+let clearedTimer: ReturnType<typeof setTimeout> | null = null;
+
+const nothingLeft = (): boolean => {
+  const today = currentToday();
+  return !getRows("sp_tasks").some(
+    (t) => !t.completed && t.list_id === null && t.due_date !== null && t.due_date <= today,
+  );
+};
+
 /**
- * Completing a task: the checkbox fills at once, the row lingers ~600ms, then
- * leaves the list and an Undo toast appears. Several completions in a row leave
- * together, and share one toast ("3 tasks completed") whose Undo re-opens all of them.
+ * Completing a task: the checkbox fills at once, the row lingers a moment, then
+ * leaves the list and an Undo toast appears. Several completions in a row
+ * leave together, and share one toast ("3 tasks completed") whose Undo re-opens all of them.
  */
 export function toggleTask(task: Pick<Task, "id" | "completed">, element?: Element | null): void {
   const ui = useUi.getState();
@@ -21,11 +33,18 @@ export function toggleTask(task: Pick<Task, "id" | "completed">, element?: Eleme
   if (task.completed || ui.lingering.has(task.id)) {
     ui.unlinger(task.id);
     batch = batch.filter((id) => id !== task.id);
-    setTaskCompleted(task.id, false);
+    setTaskCompleted(task.id, false, originOf(element));
     return;
   }
   ui.linger(task.id);
+  const due = findRow("sp_tasks", task.id)?.due_date;
   setTaskCompleted(task.id, true, originOf(element));
+  if (due && nothingLeft()) {
+    if (clearedTimer) clearTimeout(clearedTimer);
+    clearedTimer = setTimeout(() => {
+      if (nothingLeft()) emitCosmic({ type: "tasks_cleared" });
+    }, CLEARED_AFTER_MS);
+  }
   batch.push(task.id);
   if (batchTimer) clearTimeout(batchTimer);
   batchTimer = setTimeout(() => {

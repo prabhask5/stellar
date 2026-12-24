@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import {
   ensureConfigured,
   expect,
+  hydrated,
   isPhone,
   realtimeDelivering,
   realtimeReady,
@@ -67,7 +68,7 @@ test.describe("focus", () => {
       /Focus\s*25.*Short break\s*5.*Long break\s*15/s,
     );
     await expect(page.getByTestId("timer-clock")).toHaveText("25:00");
-    await expect(page.getByTestId("blocking-card")).toContainText("Block during focus");
+    await expect(page.getByTestId("blocking-card")).toContainText("Will block");
     expect((await blocking()).active).toBe(false);
 
     // Start: optimistic within a frame, then confirmed by the server.
@@ -177,9 +178,12 @@ test.describe("focus", () => {
     // before a change is timed.
     const listening = [realtimeReady(page), realtimeReady(page2)];
     await Promise.all([page.goto("/focus"), page2.goto("/focus")]);
-    await expect(page.getByRole("status").filter({ hasText: "2 devices in sync" })).toBeVisible({
-      timeout: 10_000,
-    });
+    // Said in the sidebar; a phone has it for screen readers of the page only.
+    await expect(page.locator("[data-sync-status]")).toHaveAttribute(
+      "aria-label",
+      "In sync, 2 devices",
+      { timeout: 10_000 },
+    );
     await Promise.all(listening);
     await realtimeDelivering(page, page2);
 
@@ -225,6 +229,7 @@ test.describe("focus", () => {
 
   test("timer settings, keyboard control and fullscreen", async ({ page }, info) => {
     await page.goto("/focus");
+    await hydrated(page);
     await page.getByRole("button", { name: "Timer settings" }).click();
     const sheet = page.getByTestId("focus-settings");
     await sheet.getByRole("button", { name: "Increase Focus" }).click();

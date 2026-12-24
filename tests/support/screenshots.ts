@@ -38,7 +38,10 @@ const MAX_BYTES = 300 * 1024;
 /** Saves a README image as JPEG and fails if it is too heavy to belong in the repository. */
 async function saveReadme(page: Page, name: string): Promise<void> {
   const file = path.join(README, `${name}.jpg`);
-  await page.screenshot({ path: file, type: "jpeg", quality: 82 });
+  for (const quality of [82, 74, 66]) {
+    await page.screenshot({ path: file, type: "jpeg", quality });
+    if (statSync(file).size < MAX_BYTES) break;
+  }
   expect(statSync(file).size, `${name}.jpg size in bytes`).toBeLessThan(MAX_BYTES);
 }
 
@@ -85,23 +88,34 @@ async function demoTour(
       style.textContent = '[data-testid="demo-banner"] { display: none !important; }';
       document.addEventListener("DOMContentLoaded", () => document.head.append(style));
     });
-    await page.goto("/");
+    // Without a GPU, Auto would pick the lightest galaxy: these pictures ask for the full one.
+    await page.goto("/settings");
+    await page.getByRole("radio", { name: /^High/ }).click();
     const nav = page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
     for (const [name, ready] of SCREENS) {
       // Client-side navigation, so the scene behind the pages is drawn once and stays.
       await nav.getByRole("link", { name: new RegExp(`^${name}$`, "i") }).click();
       await ready(page);
-      // The scene loads when the browser is idle and fades in once it has drawn a frame.
-      await page
-        .locator('.sp-universe[data-ready="true"]')
-        .waitFor({ timeout: 20_000 })
-        .catch(() => undefined);
-      await page.waitForTimeout(2500);
+      await skyDrawn(page);
+      await page.waitForTimeout(2000);
+      if (name === "focus") await digitsAtRest(page);
       await saveReadme(page, `${name}-${suffix}`);
     }
   } finally {
     await context.close();
   }
+}
+
+/** The scene loads when the browser is idle and fades in once it has drawn a frame. */
+async function skyDrawn(page: Page): Promise<void> {
+  await page.locator('.sp-universe[data-ready="true"]').waitFor({ timeout: 20_000 });
+  await page.waitForTimeout(3000);
+}
+
+/** The digit that changes is still arriving when a slow browser takes the picture: no motion. */
+async function digitsAtRest(page: Page): Promise<void> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForTimeout(1200);
 }
 
 /** A store image: the popup as it hangs from the toolbar, over the page behind it. */
@@ -146,7 +160,7 @@ test.describe("screenshots", () => {
   });
 
   test("README: the app in demo mode, desktop and iPhone", async ({ baseURL }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(480_000);
     const browser = await chromium.launch({ args: GPU_ARGS });
     try {
       await demoTour(browser, baseURL!, "desktop", { viewport: SIZE }, "none");
@@ -212,14 +226,14 @@ test.describe("screenshots", () => {
       const app = await context.newPage();
       await app.goto("/focus");
       await expect(app.getByTestId("blocking-card")).toBeVisible();
-      await app.waitForTimeout(1500);
+      await skyDrawn(app);
       const idleApp = await app.screenshot({ scale: "css" });
 
       const popup: Page = await context.newPage();
-      await popup.setViewportSize({ width: 360, height: 560 });
+      await popup.setViewportSize({ width: 360, height: 580 });
       await popup.goto(`chrome-extension://${id}/popup.html`);
-      await expect(popup.getByRole("heading", { name: "Connect your planner" })).toBeVisible();
-      await popup.getByLabel("Stellar Planner address").fill(address);
+      await expect(popup.getByRole("heading", { name: "Find your planner" })).toBeVisible();
+      await popup.getByLabel("Address").fill(address);
       const connectShot = await popup.screenshot();
       await compose(
         context,
@@ -229,26 +243,27 @@ test.describe("screenshots", () => {
         "Connect in two steps<small>Enter the address of your own Stellar Planner, then your PIN. Nothing goes anywhere else.</small>",
       );
 
-      await popup.getByRole("button", { name: "Continue" }).click();
+      await popup.getByRole("button", { name: "Connect", exact: true }).click();
       await expect(
-        popup.getByRole("status").filter({ hasText: "Found Stellar Planner" }),
+        popup.getByRole("status").filter({ hasText: "Found your planner" }),
       ).toBeVisible();
       for (const digit of PIN)
         await popup.getByRole("button", { name: digit, exact: true }).click();
       await popup.getByRole("button", { name: "Connect", exact: true }).click();
-      await expect(popup.getByTestId("clock")).toHaveText("25:00", { timeout: 20_000 });
+      await expect(popup.getByTestId("timer-clock")).toHaveText("25:00", { timeout: 20_000 });
       await popup.getByRole("button", { name: "Start focus" }).click();
       await expect(popup.getByText("Blocking now")).toBeVisible();
       // A few minutes in reads better than 24:59.
       await sql(
         `update sp_focus_state set phase_started_at = phase_started_at - interval '6 minutes 18 seconds', phase_ends_at = phase_ends_at - interval '6 minutes 18 seconds', version = version + 1 where user_id = ${OWNER}`,
       );
-      await expect(popup.getByTestId("clock")).toHaveText(/^18:\d\d$/, { timeout: 15_000 });
+      await expect(popup.getByTestId("timer-clock")).toHaveText(/^18:\d\d$/, { timeout: 15_000 });
 
       await app.reload();
       await expect(app.getByTestId("blocking-card")).toContainText("Blocking now");
-      await app.waitForTimeout(1500);
+      await skyDrawn(app);
       const runningApp = await app.screenshot({ scale: "css" });
+      await digitsAtRest(popup);
       const timerShot = await popup.screenshot();
       await popup.screenshot({
         path: path.join(README, "extension-popup.jpg"),
@@ -267,11 +282,17 @@ test.describe("screenshots", () => {
       const blocked = await context.newPage();
       await blocked.goto("https://example.com/feed").catch(() => undefined);
       await expect(blocked.getByRole("heading", { name: "This orbit is closed." })).toBeVisible();
-      await blocked.waitForTimeout(800);
+      await expect(blocked.getByTestId("galaxy")).toHaveAttribute("data-drawn", "true");
+      await blocked.waitForTimeout(3000);
+      await digitsAtRest(blocked);
       await blocked.screenshot({ path: path.join(STORE, "2-blocked.png"), scale: "css" });
       await saveReadme(blocked, "extension-blocked");
 
       // Where the lists come from: the app's Focus page, with the list editor open.
+      // The page has stepped aside for the timer by now; a move of the mouse brings it back.
+      await app.mouse.move(640, 300);
+      await app.mouse.move(660, 310);
+      await app.waitForTimeout(1200);
       await app.getByRole("button", { name: "Edit lists" }).click();
       await expect(app.getByRole("dialog", { name: "Block lists" })).toBeVisible();
       await app
@@ -280,7 +301,7 @@ test.describe("screenshots", () => {
         .getByRole("button")
         .first()
         .click();
-      await app.waitForTimeout(600);
+      await app.waitForTimeout(1500);
       await app.screenshot({ path: path.join(STORE, "4-block-lists.png"), scale: "css" });
     } finally {
       await context.close();

@@ -38,13 +38,22 @@ export function useLink(): Link {
   return link;
 }
 
-/** Re-renders on an interval for live countdowns. */
-export function useNow(intervalMs = 250): number {
+/** Re-renders for a live countdown to `edge`: on an interval, and exactly as each second passes. */
+export function useNow(intervalMs: number, edge: number | null): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(t);
-  }, [intervalMs]);
+    let t: ReturnType<typeof setTimeout>;
+    const next = () => {
+      const left = edge === null ? Infinity : (((edge - Date.now()) % 1000) + 1000) % 1000;
+      t = setTimeout(tick, Math.min(intervalMs, left + 1));
+    };
+    const tick = () => {
+      setNow(Date.now());
+      next();
+    };
+    next();
+    return () => clearTimeout(t);
+  }, [intervalMs, edge]);
   return now;
 }
 

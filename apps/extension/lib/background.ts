@@ -1,6 +1,6 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { browser } from "wxt/browser";
-import { badgeFor, decide } from "./blocking.ts";
+import { decide } from "./blocking.ts";
 import {
   type Db,
   fetchSnapshot,
@@ -10,6 +10,7 @@ import {
   isOffline,
   timerAction,
 } from "./client.ts";
+import { iconFor, showIcon } from "./icon.ts";
 import {
   blockedPatternFor,
   blockedUrlFor,
@@ -22,6 +23,7 @@ import {
   clearAll,
   getRulesKey,
   getSnapshot,
+  getStatus,
   setRulesKey,
   setSnapshot,
   setStatus,
@@ -44,16 +46,6 @@ let debounce: ReturnType<typeof setTimeout> | null = null;
 
 function blockedPage(): string {
   return browser.runtime.getURL("/blocked.html");
-}
-
-async function setBadge(snapshot: Snapshot | null): Promise<void> {
-  const badge = badgeFor(snapshot, Date.now());
-  await browser.action.setBadgeText({ text: badge.text });
-  if (badge.text) {
-    await browser.action.setBadgeBackgroundColor({ color: badge.color });
-    // Dark text on the gold badge where the browser lets us choose.
-    await browser.action.setBadgeTextColor?.({ color: "#1A1206" });
-  }
 }
 
 /** Sends tabs that are already sitting on a blocked site to the block page. */
@@ -122,7 +114,7 @@ async function installRules(patterns: readonly string[]): Promise<void> {
 
 /**
  * Makes the browser match the cached state: redirect rules while a focus phase
- * blocks, none otherwise; the badge; and an alarm that lifts the block exactly
+ * blocks, none otherwise; the toolbar icon; and an alarm that lifts the block exactly
  * when a running phase ends, so it works with no network at all.
  */
 export async function apply(snapshot: Snapshot | null = null): Promise<void> {
@@ -143,7 +135,7 @@ export async function apply(snapshot: Snapshot | null = null): Promise<void> {
   } else {
     await browser.alarms.clear(ALARM_UNBLOCK);
   }
-  await setBadge(current);
+  await showIcon(iconFor(current, await getStatus(), Date.now()));
 }
 
 function subscribe(db: Db, userId: string, deviceId: string | null): void {
@@ -259,7 +251,7 @@ async function disconnect(): Promise<void> {
   await clearAll();
   await installRules([]);
   await browser.alarms.clear(ALARM_UNBLOCK);
-  await browser.action.setBadgeText({ text: "" });
+  await showIcon(iconFor(null, "disconnected", Date.now()));
 }
 
 async function act(

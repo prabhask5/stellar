@@ -4,15 +4,14 @@ import type { ReactNode } from "react";
 import { ServiceWorker } from "@/components/shell/service-worker";
 import { TouchFeelLoader } from "@/components/shell/touch-feel-loader";
 import { Starfield } from "@/components/sky/starfield";
-import { MotionProvider } from "@/components/ui/motion-provider";
 import { UniverseHost } from "@/components/universe/universe-host";
 import splash from "@/lib/splash.generated.json";
 import "./globals.css";
 
 const inter = localFont({
-  // Inter, variable in weight and optical size (SIL Open Font License, see fonts/OFL.txt). In the
+  // Inter, variable in weight and optical size (SIL Open Font License, see OFL.txt beside it). In the
   // repository, so a build needs no network and every build has the same glyphs.
-  src: "./fonts/inter-latin.woff2",
+  src: "../../../packages/ui-tokens/fonts/inter-latin.woff2",
   display: "swap",
   // The fallback for platforms without a system font this good. Apple devices (the main
   // target) never use it, so it is not preloaded for everyone.
@@ -58,14 +57,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       lang="en"
       className={inter.variable}
       data-tier="auto"
+      data-first=""
       style={{ backgroundColor: "#070615" }}
     >
       <body>
         <Starfield />
         <UniverseHost />
-        <MotionProvider>
-          <div className="sp-shell">{children}</div>
-        </MotionProvider>
+        <div className="sp-shell">{children}</div>
         <ServiceWorker />
         <TouchFeelLoader />
       </body>

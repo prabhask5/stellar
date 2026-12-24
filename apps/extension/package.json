@@ -1,12 +1,12 @@
 {
   "name": "@stellar/extension",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wxt",
-    "dev:firefox": "wxt -b firefox --mv3",
-    "build": "wxt build && wxt build -b firefox --mv3",
+    "dev": "node ../../packages/universe/scripts/build-worker.mjs public/universe-worker.js && wxt",
+    "dev:firefox": "node ../../packages/universe/scripts/build-worker.mjs public/universe-worker.js && wxt -b firefox --mv3",
+    "build": "node ../../packages/universe/scripts/build-worker.mjs public/universe-worker.js && wxt build && wxt build -b firefox --mv3",
     "zip": "wxt zip && wxt zip -b firefox --mv3 && node scripts/publish-zips.mjs",
     "typecheck": "wxt prepare && tsc --noEmit",
     "lint": "eslint ."
@@ -15,6 +15,7 @@
     "@stellar/db": "workspace:*",
     "@stellar/shared": "workspace:*",
     "@stellar/ui-tokens": "workspace:*",
+    "@stellar/universe": "workspace:*",
     "@supabase/supabase-js": "^2.119.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

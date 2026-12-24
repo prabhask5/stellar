@@ -5,14 +5,15 @@ import { type DateStr, formatLongDate } from "@stellar/shared";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DateSheet } from "@/components/ui/date-chip";
-import { Page } from "@/components/ui/page";
+import { Page, PageTitle } from "@/components/ui/page";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { useIsDesktop, useMounted } from "@/components/ui/use-media";
-import { useCollection, useToday, useWeekStart } from "@/lib/client/data/hooks";
+import { useCollection, useToday, useWaiting, useWeekStart } from "@/lib/client/data/hooks";
+import { sampleTasks } from "@/lib/client/data/sample";
 import { updateTask } from "@/lib/client/data/tasks";
 import { useUi } from "@/lib/client/ui-store";
 import { CalendarTab } from "./calendar-tab";
-import { ListDetail } from "./list-detail";
+import { ListSheet } from "./list-detail";
 import { TaskListsPanel } from "./lists";
 import { QuickAddBar } from "./quick-add";
 import { TaskSheet } from "./task-sheet";
@@ -34,8 +35,11 @@ export function TasksPage() {
   const desktop = useIsDesktop();
   const today = useToday();
   const weekStart = useWeekStart();
-  const { rows: tasks, loading } = useCollection("sp_tasks");
-  const { rows: lists } = useCollection("sp_task_lists");
+  const { rows, loading } = useCollection("sp_tasks");
+  const { rows: lists, loading: listsLoading } = useCollection("sp_task_lists");
+  // Until the first answer the page is laid out with sample rows nobody sees (see Page).
+  const waiting = useWaiting(loading, listsLoading);
+  const tasks = useMemo(() => (waiting ? sampleTasks(today) : rows), [waiting, rows, today]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [rescheduleId, setRescheduleId] = useState<string | null>(null);
   const [calendarDate, setCalendarDate] = useState<DateStr | null>(null);
@@ -73,7 +77,7 @@ export function TasksPage() {
       // Opening a list is a new history entry (so Back, and the system's back swipe, return to
       // the lists); everything else replaces nothing and scrolls nowhere.
       if (next.list === null) router.replace(url, { scroll: false });
-      else router.push(url, { scroll: Boolean(next.list) });
+      else router.push(url, { scroll: false });
     },
     [params, pathname, router],
   );
@@ -93,97 +97,74 @@ export function TasksPage() {
   const onOpenList = useCallback((l: TaskList) => navigate({ list: l.id }), [navigate]);
 
   const tabs = desktop ? TABS.filter((t) => t.value !== "lists") : TABS;
-  const showQuickAdd = !openList && tab !== "lists";
   const defaultDate = tab === "today" ? today : tab === "calendar" ? selectedDate : null;
-
-  const rootMain =
-    tab === "today" ? (
-      <TodayTab
-        tasks={tasks}
-        today={today}
-        loading={loading}
-        onOpen={onOpen}
-        onReschedule={onReschedule}
-      />
-    ) : tab === "all" ? (
-      <AllTab
-        tasks={tasks}
-        today={today}
-        loading={loading}
-        onOpen={onOpen}
-        onReschedule={onReschedule}
-      />
-    ) : tab === "calendar" ? (
-      <CalendarTab
-        tasks={tasks}
-        today={today}
-        weekStart={weekStart}
-        selected={selectedDate}
-        onSelect={setCalendarDate}
-        onOpen={onOpen}
-        onReschedule={onReschedule}
-      />
-    ) : (
-      <TaskListsPanel onOpen={onOpenList} columns={3} />
-    );
-  const goBack = () => {
+  const shared = { tasks, today, onOpen, onReschedule };
+  const closeList = useCallback(() => {
     // The system's own back gesture may already have left this screen.
     if (new URLSearchParams(window.location.search).has("list")) navigate({ list: null });
-  };
-  const main = openList ? (
-    <ListDetail
-      list={openList}
-      tasks={tasks}
-      lists={sortedLists}
-      today={today}
-      weekStart={weekStart}
-      onBack={goBack}
-      onOpen={onOpen}
-    />
-  ) : (
-    rootMain
-  );
+  }, [navigate]);
 
   return (
-    <Page wide>
-      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-10">
+    <Page waiting={waiting}>
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_304px] lg:items-start lg:gap-9">
         <div className="min-w-0">
-          <header className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <header
+            data-page-head
+            className="mb-[18px] flex flex-col gap-[18px] lg:mb-[22px] lg:flex-row lg:items-start lg:justify-between lg:gap-5"
+          >
             <div>
-              <p className="eyebrow mb-1 text-fg-2">{mounted ? formatLongDate(today) : " "}</p>
-              <h1 className="text-large-title">Tasks</h1>
+              <p className="eyebrow text-fg-2">{mounted ? formatLongDate(today) : "\u00a0"}</p>
+              <PageTitle>Tasks</PageTitle>
             </div>
-            {!openList && (
-              <SegmentedControl
-                label="Task view"
-                value={tab}
-                onChange={(t) => navigate({ tab: t }, true)}
-                options={tabs}
-                fit={desktop ? "content" : "equal"}
-                className="lg:w-auto"
-              />
-            )}
+            <SegmentedControl
+              label="Task view"
+              value={tab}
+              onChange={(t) => navigate({ tab: t }, true)}
+              options={tabs}
+              fit={desktop ? "content" : "equal"}
+            />
           </header>
-          {showQuickAdd && (
-            <div className="mb-7">
-              <QuickAddBar
-                today={today}
-                weekStart={weekStart}
-                lists={sortedLists}
-                defaultDate={defaultDate}
-                shortcut
-              />
-            </div>
+          {tab !== "lists" && (
+            <QuickAddBar
+              today={today}
+              weekStart={weekStart}
+              lists={sortedLists}
+              defaultDate={defaultDate}
+              shortcut
+              className="max-lg:-mt-1"
+            />
           )}
-          {mounted && main}
+          {tab === "today" ? (
+            <TodayTab {...shared} />
+          ) : tab === "all" ? (
+            <AllTab {...shared} />
+          ) : tab === "calendar" ? (
+            <CalendarTab
+              {...shared}
+              weekStart={weekStart}
+              selected={selectedDate}
+              onSelect={setCalendarDate}
+            />
+          ) : (
+            <TaskListsPanel onOpen={onOpenList} columns={3} />
+          )}
         </div>
         {desktop && (
-          <aside className="pt-2">
+          <aside>
             <TaskListsPanel onOpen={onOpenList} />
           </aside>
         )}
       </div>
 
+      <ListSheet
+        list={openList}
+        tasks={tasks}
+        lists={sortedLists}
+        today={today}
+        weekStart={weekStart}
+        onClose={closeList}
+        onOpen={onOpen}
+      />
       <TaskSheet
         task={openTask}
         onClose={() => setOpenId(null)}

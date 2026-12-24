@@ -126,6 +126,38 @@ test.describe("PWA", () => {
     await expect(hint).toHaveCount(0);
   });
 
+  test.describe("without the service worker", () => {
+    // WebKit does not show a test the requests of a page that a service worker controls.
+    test.use({ serviceWorkers: "block" });
+
+    test("a server that stays away takes nothing from the device, launch after launch", async ({
+      page,
+    }) => {
+      await sql(
+        `insert into sp_tasks (user_id, name, due_date) values (${OWNER}, 'Cached task', sp__today(${OWNER}))`,
+      );
+      await page.goto("/tasks");
+      await expect(page.getByTestId("today-tab")).toContainText("Cached task");
+      await waitForSavedCache(page, ["sp_tasks", "sp_goals", "settings", "focus", "focus_stats"]);
+
+      // The connection is fine; the database does not answer. Every refresh fails for good.
+      let refused = 0;
+      await page.route("**/rest/v1/**", (route) => {
+        if (route.request().url().includes("/sp_tasks")) refused++;
+        return route.abort();
+      });
+      for (let launch = 1; launch <= 2; launch++) {
+        refused = 0;
+        await page.reload();
+        await expect(page.getByTestId("today-tab")).toContainText("Cached task");
+        // The first try and its two repeats have failed, and the copy was saved again since.
+        await expect.poll(() => refused, { timeout: 30_000 }).toBeGreaterThanOrEqual(3);
+        await page.waitForTimeout(1500); // the throttle of the saved copy (persist.ts)
+        await waitForSavedCache(page, ["sp_tasks", "sp_goals", "settings", "focus", "focus_stats"]);
+      }
+    });
+  });
+
   test("opens offline from the service worker, queues changes, and replays them on reconnect", async ({
     page,
     context,
@@ -152,9 +184,7 @@ test.describe("PWA", () => {
     await name.press("Enter");
     await expect(page.getByTestId("today-tab")).toContainText("Written offline");
     await page.getByRole("checkbox", { name: "Complete “Cached task”" }).click();
-    await expect(page.getByTestId("task-row").filter({ hasText: "Cached task" })).toBeHidden({
-      timeout: 4000,
-    });
+    await expect(page.getByRole("list", { name: "Completed today" })).toContainText("Cached task");
     expect(
       (await sql(`select count(*)::int as n from sp_tasks where name = 'Written offline'`))[0]?.n,
     ).toBe(0);
@@ -424,7 +454,7 @@ test.describe("safe areas across the device matrix", () => {
         if (device.width < 768) {
           // Floating tab bar: above the home indicator, inside the side insets, and content can scroll clear of it.
           expect(Math.round(device.height - m.nav!.bottom), where).toBe(
-            Math.max(12, device.bottom),
+            Math.max(14, device.bottom),
           );
           expect(m.nav!.left, where).toBeGreaterThanOrEqual(Math.max(16, device.side) - 0.5);
           expect(m.nav!.right, where).toBeLessThanOrEqual(

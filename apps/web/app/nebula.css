@@ -1,0 +1,1007 @@
+/* ---------------------------------------------------------------------------
+   Nebula Gold: the glass, lit by the galaxy behind it, and everything that is
+   drawn on it. Selectors start with `sp-`; Tailwind does the layout around them.
+
+   Light is a handful of registered properties. They are not inherited, so moving
+   the light restyles a card and its two pseudo-elements, never what is written
+   inside it:
+     --lx --ly   where the galaxy's core is, measured from the card's corner
+     --fl --fc   how strongly a wave of light is crossing the card, and its colour
+--------------------------------------------------------------------------- */
+@property --lx {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 80%;
+}
+@property --ly {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: -200px;
+}
+@property --fl {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --fc {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: #f6c76e;
+}
+/* The comet that lights a page while it loads, and how far its light has spread. */
+@property --mx {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: -900px;
+}
+@property --my {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --rev {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@utility glass {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(
+      560px circle at var(--lx) var(--ly),
+      rgba(255, 214, 150, 0.17),
+      rgba(185, 173, 255, 0.07) 46%,
+      transparent 74%
+    ),
+    var(--wash, none),
+    linear-gradient(168deg, var(--sp-glass-top), var(--sp-glass-middle) 42%, var(--sp-glass-bottom));
+  -webkit-backdrop-filter: var(--sp-glass-blur);
+  backdrop-filter: var(--sp-glass-blur);
+  box-shadow:
+    0 18px 50px -18px rgba(3, 2, 14, 0.7),
+    0 0 calc(var(--fl) * 46px) color-mix(in srgb, var(--fc) calc(var(--fl) * 46%), transparent);
+
+  /* The rim catches the light on the side that faces the core. */
+  &::before {
+    --lx: inherit;
+    --ly: inherit;
+    --fl: inherit;
+    --fc: inherit;
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    pointer-events: none;
+    z-index: 3;
+    background: radial-gradient(
+      620px circle at var(--lx) var(--ly),
+      color-mix(in srgb, rgba(255, 232, 190, 0.78), var(--fc) calc(var(--fl) * 70%)),
+      color-mix(in srgb, rgba(196, 184, 255, 0.32), var(--fc) calc(var(--fl) * 80%)) 40%,
+      color-mix(in srgb, rgba(255, 255, 255, 0.1), var(--fc) calc(var(--fl) * 70%)) 78%
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+  /* Matte, like paper. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--grain);
+    opacity: 0.09;
+    mix-blend-mode: overlay;
+    pointer-events: none;
+    z-index: -1;
+  }
+}
+
+/* A wash of one pastel from a corner. */
+@utility wash-gold {
+  --wash: radial-gradient(120% 130% at 0% 0%, rgba(246, 199, 110, 0.14), transparent 52%);
+}
+@utility wash-rose {
+  --wash: radial-gradient(120% 120% at 100% 100%, rgba(243, 176, 200, 0.15), transparent 56%);
+}
+@utility wash-lilac {
+  --wash: radial-gradient(120% 130% at 0% 100%, rgba(157, 140, 255, 0.2), transparent 58%);
+}
+@utility wash-blue {
+  --wash: radial-gradient(130% 130% at 100% 100%, rgba(120, 170, 255, 0.2), transparent 56%);
+}
+@utility wash-mint {
+  --wash: radial-gradient(120% 120% at 0% 100%, rgba(164, 230, 200, 0.13), transparent 56%);
+}
+/* Washes do not reach into cards inside a card. */
+.glass .glass:not([class*="wash-"]) {
+  --wash: none;
+}
+
+/* Controls on glass, and round buttons over the sky. */
+@utility soft {
+  background: var(--sp-fill-subtle);
+  box-shadow: inset 0 0 0 1px var(--sp-separator);
+}
+@utility bubble {
+  background: rgba(40, 34, 84, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+/* What stands behind words on every page but Home, so they stay easy to read. */
+.sp-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(7, 6, 21, 0.3), rgba(7, 6, 21, 0.16));
+}
+.sp-veil[data-home] {
+  background: linear-gradient(
+    180deg,
+    rgba(7, 6, 21, 0.38),
+    rgba(7, 6, 21, 0) 26%,
+    rgba(7, 6, 21, 0) 60%,
+    rgba(7, 6, 21, 0.4)
+  );
+}
+
+/* ── type ───────────────────────────────────────────────────────────────── */
+.sp-title {
+  font-size: 36px;
+  line-height: 42px;
+  font-weight: 680;
+  letter-spacing: -0.026em;
+}
+@media (min-width: 768px) {
+  .sp-title {
+    font-size: 42px;
+    line-height: 48px;
+  }
+}
+/* Each letter arrives by itself. */
+.sp-title > span {
+  display: inline-block;
+  white-space: pre;
+}
+
+/* The very first page builds itself in CSS: the code that lights every later one is still on
+   its way. The attribute goes once it has played. */
+@keyframes sp-letter {
+  from {
+    opacity: 0;
+    filter: blur(9px);
+    transform: translateY(0.3em) scale(1.12);
+    color: var(--sp-star-0);
+  }
+}
+@keyframes sp-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(34px) scale(0.955);
+  }
+  45% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-first] .sp-title > span {
+    animation: sp-letter 0.62s calc(0.11s + var(--i, 0) * 22ms) var(--out) backwards;
+  }
+  html[data-first] .sp-app :is(.glass, [data-arrive]) {
+    animation: sp-arrive 0.76s 0.14s var(--out) backwards;
+  }
+  html[data-first] .glass :is(.glass, [data-arrive]) {
+    animation: none;
+  }
+}
+
+/* ── navigation ─────────────────────────────────────────────────────────── */
+.sp-side {
+  background: linear-gradient(180deg, rgba(26, 21, 60, 0.5), rgba(10, 8, 28, 0.62));
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  border-right: 1px solid var(--sp-separator);
+  transition:
+    transform 0.7s var(--out),
+    opacity 0.5s;
+}
+.sp-side__thumb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 12px;
+  background: linear-gradient(100deg, rgba(255, 226, 176, 0.19), rgba(255, 255, 255, 0.085) 60%);
+  box-shadow: inset 0 0 0 1px rgba(255, 236, 204, 0.12);
+}
+.sp-tabbar {
+  border: 0;
+  border-radius: 33px;
+  background: linear-gradient(170deg, rgba(48, 40, 98, 0.93), rgba(20, 16, 48, 0.96));
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(255, 236, 204, 0.14);
+  transition:
+    transform 0.7s var(--out),
+    opacity 0.5s;
+}
+.sp-tabbar .sp-side__thumb {
+  border-radius: 27px;
+}
+/* The devices, in their stars' colours. */
+.sp-stars i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 9px var(--c);
+  transition:
+    opacity 0.5s,
+    transform 0.5s;
+}
+.sp-stars i[data-away] {
+  opacity: 0.22;
+  transform: scale(0.7);
+  box-shadow: none;
+}
+.sp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c, var(--sp-accent));
+  box-shadow: 0 0 8px var(--c, var(--sp-accent));
+  flex: none;
+}
+
+/* An icon plays once as its page arrives. */
+@keyframes sp-icon-star {
+  40% {
+    transform: rotate(45deg) scale(0.7);
+  }
+}
+@keyframes sp-icon-flag {
+  30% {
+    transform: skewY(-9deg);
+  }
+  65% {
+    transform: skewY(5deg);
+  }
+}
+@keyframes sp-icon-draw {
+  from {
+    stroke-dashoffset: 14;
+  }
+}
+@keyframes sp-icon-orbit {
+  0% {
+    transform: rotate(-20deg) scaleY(1);
+  }
+  50% {
+    transform: rotate(70deg);
+  }
+  100% {
+    transform: rotate(160deg);
+  }
+}
+[data-arrived] [data-icon="universe"] path {
+  animation: sp-icon-star 0.8s var(--out);
+  transform-origin: center;
+  transform-box: fill-box;
+}
+[data-arrived] [data-icon="tasks"] path {
+  stroke-dasharray: 14;
+  animation: sp-icon-draw 0.6s 0.1s var(--out) backwards;
+}
+[data-arrived] [data-icon="goals"] path + path {
+  animation: sp-icon-flag 0.8s var(--out);
+  transform-origin: 6px 8px;
+}
+[data-arrived] [data-icon="routines"] ellipse {
+  animation: sp-icon-orbit 0.9s var(--out);
+  transform-origin: 12px 12px;
+}
+[data-arrived] [data-icon="focus"] path:first-of-type {
+  animation: sp-spin 0.8s var(--out);
+  transform-origin: 12px 13.5px;
+}
+
+/* ── rows ───────────────────────────────────────────────────────────────── */
+.sp-row {
+  position: relative;
+  transition: background-color 0.15s;
+}
+/* A hairline between rows that stops short of the glass's edge. */
+.sp-lines > * + *,
+.sp-lines--top > * {
+  background: linear-gradient(var(--sp-separator), var(--sp-separator)) 18px 0 / calc(100% - 36px)
+    1px no-repeat;
+}
+@media (hover: hover) {
+  .sp-row:hover {
+    background-color: rgba(255, 255, 255, 0.028);
+  }
+}
+.sp-row__name {
+  position: relative;
+  transition: color 0.3s;
+}
+.sp-row__name::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 52%;
+  height: 1.5px;
+  width: 100%;
+  background: var(--sp-text-secondary);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 0.42s var(--out);
+}
+[data-done] .sp-row__name {
+  color: var(--sp-text-secondary);
+}
+[data-done] .sp-row__name::after {
+  transform: none;
+}
+/* Waiting to be sent. */
+.sp-wait {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--sp-lilac);
+  flex: none;
+}
+
+.sp-check svg {
+  overflow: visible;
+}
+.sp-check .o {
+  stroke: #aaa3d6;
+  stroke-width: 1.6;
+  fill: rgba(255, 255, 255, 0.02);
+  transition: stroke 0.2s;
+}
+.sp-check:hover .o {
+  stroke: var(--sp-accent);
+}
+.sp-check .f {
+  fill: var(--sp-accent);
+  transform: scale(0);
+  transform-origin: 12px 12px;
+  transition: transform 0.38s var(--spring);
+}
+.sp-check .v {
+  stroke: var(--sp-accent-ink);
+  stroke-width: 2.3;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 14;
+  stroke-dashoffset: 14;
+  transition: stroke-dashoffset 0.26s 0.1s var(--out);
+}
+.sp-check .ray {
+  stroke: var(--sp-champagne);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 0 20;
+  opacity: 0;
+}
+.sp-check[aria-checked="true"] .f {
+  transform: none;
+}
+.sp-check[aria-checked="true"] .v {
+  stroke-dashoffset: 0;
+}
+.sp-check[aria-checked="true"] .o {
+  stroke: var(--sp-accent);
+}
+.sp-check[data-pop] .ray {
+  animation: sp-ray 0.62s var(--out);
+}
+@keyframes sp-ray {
+  0% {
+    stroke-dasharray: 0 20;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  60% {
+    stroke-dasharray: 5 20;
+    opacity: 1;
+  }
+  100% {
+    stroke-dasharray: 0 20;
+    stroke-dashoffset: -8;
+    opacity: 0;
+  }
+}
+
+.sp-switch {
+  position: relative;
+  width: 51px;
+  height: 31px;
+  border-radius: 31px;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background 0.25s;
+}
+.sp-switch > span {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.38s var(--spring);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.sp-switch[aria-checked="true"] {
+  background: var(--sp-accent);
+}
+.sp-switch[aria-checked="true"] > span {
+  transform: translateX(20px);
+}
+
+/* ── progress: a comet runs at the head of every bar ────────────────────── */
+.sp-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 8px;
+  background: var(--sp-track);
+}
+.sp-bar > i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: calc(var(--v) * 100%);
+  min-width: 8px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--c) 32%, transparent),
+    var(--c) 82%,
+    color-mix(in srgb, var(--c) 45%, #fff)
+  );
+  transition: width 0.8s var(--spring);
+}
+.sp-bar > i::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 10px 2px var(--c),
+    0 0 24px 4px color-mix(in srgb, var(--c) 50%, transparent);
+}
+.sp-bar[data-none] > i {
+  opacity: 0;
+}
+
+/* ── Home ───────────────────────────────────────────────────────────────── */
+.sp-stat {
+  position: relative;
+  border-radius: 16px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.03));
+  overflow: hidden;
+}
+/* A planet's edge, low in the corner of a card. */
+.sp-limb {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  z-index: -1;
+  pointer-events: none;
+  transition: opacity 0.9s;
+}
+.sp-limb > i {
+  position: absolute;
+  width: var(--d);
+  height: var(--d);
+  right: var(--r);
+  top: var(--t);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 34% 4%,
+    #fbd9b8 0,
+    #eaa9bd 16%,
+    #a187d2 34%,
+    #5a4d9f 52%,
+    #2b2560 72%,
+    #1c184a 88%
+  );
+  box-shadow:
+    0 0 0 1px rgba(255, 236, 214, 0.35),
+    0 0 36px rgba(255, 205, 190, 0.38),
+    0 0 110px rgba(180, 150, 255, 0.32);
+}
+.sp-limb > i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    repeating-linear-gradient(
+      174deg,
+      transparent 0 7%,
+      rgba(255, 240, 230, 0.09) 9% 11%,
+      transparent 14% 19%,
+      rgba(60, 40, 120, 0.14) 22% 26%
+    ),
+    var(--grain);
+  opacity: 0.8;
+  mix-blend-mode: soft-light;
+}
+
+/* ── tiles ──────────────────────────────────────────────────────────────── */
+.sp-tile {
+  transition: transform 0.4s var(--spring);
+}
+@media (hover: hover) {
+  .sp-tile:hover {
+    transform: translateY(-3px);
+  }
+}
+/* What only matters while you point at something: a handle to drag it by. */
+@media (hover: hover) {
+  .sp-quiet {
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  :is(.sp-tile, .sp-row):hover .sp-quiet,
+  .sp-quiet:focus-visible,
+  .sp-quiet[aria-pressed="true"] {
+    opacity: 1;
+  }
+}
+
+/* ── Goals ──────────────────────────────────────────────────────────────── */
+.sp-count {
+  border-radius: 17px;
+  background: rgba(20, 16, 50, 0.56);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.sp-count[data-lead] {
+  box-shadow: inset 0 0 0 1px var(--sp-accent-line);
+}
+.sp-moon {
+  animation: sp-spin var(--sp, 14s) linear infinite;
+  transform-origin: 32px 32px;
+}
+
+/* ── Routines: a day is a ring, full days in a row are a constellation ──── */
+.sp-month {
+  container-type: inline-size;
+  --day: 38px;
+}
+@media (min-width: 768px) {
+  .sp-month {
+    --day: 42px;
+  }
+}
+.sp-day {
+  position: relative;
+  width: var(--day);
+  height: var(--day);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 500;
+}
+.sp-day > svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+.sp-day .a {
+  stroke-dasharray: calc(var(--v) * 100px) 100px;
+  transition: stroke-dasharray 0.8s var(--out);
+}
+.sp-day .core {
+  fill: rgba(16, 13, 40, 0.6);
+  transition: fill 0.22s;
+}
+.sp-day > .n {
+  position: relative;
+  transition: color 0.2s 0.1s;
+}
+.sp-day[data-full] {
+  color: var(--sp-champagne);
+}
+.sp-day[data-full] .a {
+  filter: drop-shadow(0 0 5px rgba(246, 199, 110, 0.75));
+}
+.sp-day[data-ahead] {
+  color: #8d87b4;
+}
+.sp-day[data-today] {
+  color: var(--sp-accent);
+  font-weight: 650;
+}
+.sp-day[data-today][data-full] {
+  color: var(--sp-accent-ink);
+}
+.sp-day[data-today][data-full] .core {
+  fill: var(--sp-accent);
+}
+.sp-day[data-selected]::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px rgba(246, 199, 110, 0.6);
+}
+/* From one full day to the next. */
+.sp-link {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 1.6px;
+  margin-left: calc(var(--day) / 2);
+  /* From this ring's edge to the next one's: a seventh of the month less one ring. */
+  width: calc(100cqw / 7 - var(--day));
+  background: linear-gradient(90deg, var(--sp-accent), rgba(246, 199, 110, 0.55), var(--sp-accent));
+  transform-origin: 0 50%;
+  border-radius: 2px;
+  pointer-events: none;
+}
+/* The one that reaches today waits until today's ring has closed. */
+.sp-link[data-next] {
+  transform: scaleX(0);
+  transition: transform 0.5s 0.5s var(--out);
+}
+.sp-link[data-next][data-closed] {
+  transform: none;
+}
+@utility day-panel {
+  --wash: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--tone) 25%, transparent),
+    color-mix(in srgb, var(--tone) 6%, transparent) 62%
+  );
+}
+
+/* ── Focus: the timer is an eclipse, the galaxy is behind it ────────────── */
+.sp-strip > * {
+  height: 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--c) 34%, transparent);
+  position: relative;
+  overflow: hidden;
+  transition: height 0.4s var(--spring);
+}
+.sp-strip > [data-state="done"] {
+  background: color-mix(in srgb, var(--c) 80%, transparent);
+}
+.sp-strip > [data-state="current"] {
+  height: 10px;
+  background: color-mix(in srgb, var(--c) 38%, transparent);
+}
+.sp-strip > [data-state="current"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--c);
+  border-radius: 6px;
+  transform-origin: 0 50%;
+  transform: scaleX(calc(1 - var(--p)));
+}
+
+.sp-focus {
+  --hot: var(--sp-accent);
+}
+.sp-focus[data-break] {
+  --hot: var(--sp-lilac);
+}
+.sp-week > div > i {
+  display: block;
+  width: min(34px, 72%);
+  border-radius: 10px 10px 4px 4px;
+  background: linear-gradient(180deg, #cfc6ff, #9d8cff 40%, rgba(120, 100, 230, 0.42));
+  transform-origin: 50% 100%;
+}
+.sp-week > [data-now] > i {
+  background: linear-gradient(180deg, #fff0cf, #f6c76e 40%, rgba(230, 160, 90, 0.45));
+  box-shadow: 0 0 26px rgba(246, 199, 110, 0.32);
+}
+.sp-week > [data-zero] > i {
+  background: var(--sp-track);
+  box-shadow: none;
+}
+
+/* Left alone, everything but the eclipse goes away. Any touch brings it back. */
+.sp-fade {
+  transition: opacity 0.8s;
+}
+html[data-cinema] .sp-side {
+  transform: translateX(-100%);
+  opacity: 0;
+}
+html[data-cinema] .sp-tabbar {
+  transform: translateY(120px);
+}
+html[data-cinema] .sp-fade {
+  opacity: 0;
+  pointer-events: none;
+}
+/* The first time on a device: only the sky until you are home. */
+html[data-away] :is(.sp-side, .sp-tabbar, .sp-veil, .sp-app) {
+  opacity: 0;
+  pointer-events: none;
+}
+/* The fullscreen timer: nothing but the ring and the sky. */
+html[data-fullscreen] :is(.sp-side, .sp-tabbar, .sp-veil, .sp-app) {
+  opacity: 0;
+  pointer-events: none;
+}
+html[data-cinema] .sp-focus-page .sp-title {
+  opacity: 0;
+}
+.sp-title {
+  transition: opacity 0.8s;
+}
+.sp-stage {
+  transition: transform 1.2s var(--out);
+}
+/* For a goal reached, the page steps aside and you watch. */
+.sp-app {
+  transition:
+    opacity 0.8s,
+    transform 1.2s var(--out);
+}
+html[data-aside] .sp-app {
+  opacity: 0;
+  transform: scale(0.94);
+  pointer-events: none;
+}
+/* Whenever the page is away, so is the small title over it on a phone. */
+html:is([data-aside], [data-cinema], [data-away], [data-fullscreen]) .sp-compact-bar {
+  opacity: 0 !important;
+}
+html[data-aside] .sp-side {
+  transform: translateX(-100%);
+  opacity: 0;
+}
+html[data-aside] .sp-tabbar {
+  transform: translateY(120px);
+}
+:is(.sp-sheet, .sp-scrim) {
+  transition: opacity 0.5s;
+}
+html[data-aside] :is(.sp-sheet, .sp-scrim) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── light that travels ─────────────────────────────────────────────────── */
+.sp-sparks {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 80;
+  overflow: hidden;
+  contain: strict;
+}
+.sp-sparks > i {
+  position: absolute;
+  left: -5px;
+  top: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fffaf0;
+  box-shadow:
+    0 0 14px 4px var(--sc),
+    0 0 44px 12px color-mix(in srgb, var(--sc) 45%, transparent);
+}
+/* The page you leave, for the quarter second it falls back towards the galaxy. */
+.sp-ghost {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── while data loads: the page's own shape in dust, and one comet over all ─ */
+.sp-comet {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 38;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+.sp-comet::before {
+  content: "";
+  position: absolute;
+  right: -4px;
+  top: -9px;
+  width: min(46vw, 520px);
+  height: 18px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(157, 140, 255, 0.16) 30%,
+    rgba(243, 176, 200, 0.34) 62%,
+    rgba(255, 230, 184, 0.95)
+  );
+  clip-path: polygon(0 50%, 100% 12%, 100% 88%);
+  filter: blur(1.5px);
+}
+.sp-comet::after {
+  content: "";
+  position: absolute;
+  left: -60px;
+  top: -60px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    #fff 0 5%,
+    rgba(255, 236, 200, 0.75) 12%,
+    rgba(255, 214, 150, 0.24) 34%,
+    transparent
+  );
+}
+.sp-dust {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sp-dust > i {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      420px circle at calc(var(--mx) - var(--ox)) calc(var(--my) - var(--oy)),
+      rgba(255, 240, 214, 0.98),
+      rgba(246, 205, 170, 0.66) 20%,
+      rgba(185, 173, 255, 0.4) 46%,
+      rgba(185, 173, 255, 0) 78%
+    ),
+    rgba(190, 180, 240, 0.19);
+  -webkit-mask: var(--m) 0 0/100% 100% no-repeat;
+  mask: var(--m) 0 0/100% 100% no-repeat;
+}
+/* A card the comet lights takes its light from the comet. */
+.glass[data-dusty] {
+  --lx: calc(var(--mx) - var(--ox)) !important;
+  --ly: calc(var(--my) - var(--oy)) !important;
+}
+[data-waiting] .sp-ink {
+  visibility: hidden;
+}
+/* Outside the glass, what only the data can say (a count) waits too. */
+.sp-known {
+  transition: opacity 0.5s 0.25s;
+}
+[data-waiting] .sp-known {
+  opacity: 0;
+}
+[data-waiting] :is(.sp-limb, .sp-nebula) {
+  opacity: 0.3;
+}
+/* The answer is here: its light spreads, and dust becomes words where it passes. */
+.sp-ink[data-opening] {
+  -webkit-mask: radial-gradient(
+    circle at calc(var(--mx) - var(--ox)) calc(var(--my) - var(--oy)),
+    #000 calc(var(--rev) - 170px),
+    transparent var(--rev)
+  );
+  mask: radial-gradient(
+    circle at calc(var(--mx) - var(--ox)) calc(var(--my) - var(--oy)),
+    #000 calc(var(--rev) - 170px),
+    transparent var(--rev)
+  );
+}
+.sp-dust[data-opening] {
+  -webkit-mask: radial-gradient(
+    circle at calc(var(--mx) - var(--ox)) calc(var(--my) - var(--oy)),
+    transparent calc(var(--rev) - 170px),
+    #000 var(--rev)
+  );
+  mask: radial-gradient(
+    circle at calc(var(--mx) - var(--ox)) calc(var(--my) - var(--oy)),
+    transparent calc(var(--rev) - 170px),
+    #000 var(--rev)
+  );
+}
+
+/* ── the lock and setup ─────────────────────────────────────────────────── */
+/* Locked: nothing of the planner can be seen, only the sky. */
+html[data-locked] body > :not(.sp-sky, .sp-universe, .sp-sparks, [data-inactivity-lock]) {
+  visibility: hidden !important;
+}
+.sp-route {
+  position: relative;
+}
+.sp-route::before,
+.sp-route::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 8px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+}
+.sp-route::after {
+  background: linear-gradient(90deg, var(--sp-accent), var(--sp-champagne));
+  right: auto;
+  width: calc((100% - 16px) * var(--at));
+  box-shadow: 0 0 12px rgba(246, 199, 110, 0.5);
+  transition: width 0.8s var(--out);
+}
+.sp-route i {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #2a2456;
+  box-shadow: inset 0 0 0 1.6px #6f68a4;
+}
+.sp-route [data-state="done"] i {
+  background: var(--sp-accent);
+  box-shadow: none;
+}
+.sp-route [data-state="now"] i {
+  background: var(--sp-champagne);
+  box-shadow:
+    0 0 0 5px rgba(246, 199, 110, 0.2),
+    0 0 20px rgba(246, 199, 110, 0.6);
+}
+
+/* ── lighter and calmer ─────────────────────────────────────────────────── */
+html[data-tier="low"] .sp-ring .corona,
+html[data-tier="low"] .sp-nebula > i,
+html[data-tier="low"] .sp-moon {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-ring .corona,
+  .sp-ring[data-on] .halo,
+  .sp-nebula > i,
+  .sp-moon,
+  [data-arrived] [data-icon] *,
+  .sp-check[data-pop] .ray,
+  .sp-pin-dot[data-hop] {
+    animation: none !important;
+  }
+  .sp-check *,
+  .sp-bar > i,
+  .sp-day *,
+  .sp-link,
+  .sp-switch > span,
+  .sp-tile,
+  .sp-side,
+  .sp-tabbar,
+  .sp-stage,
+  .sp-app,
+  .sp-row__name::after {
+    transition: none !important;
+  }
+}

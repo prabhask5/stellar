@@ -3,6 +3,7 @@
 import { Suspense, useState } from "react";
 import { whenIdle } from "@/lib/client/idle";
 import { preloadable } from "@/lib/client/preloadable";
+import "@/lib/client/pressed";
 import type { SheetProps } from "./sheet-impl";
 
 export type { SheetProps };

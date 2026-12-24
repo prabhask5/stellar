@@ -299,7 +299,7 @@ export function CalendarTab({
       : `${monthName(cursor.month)} ${cursor.year}`;
 
   return (
-    <div data-testid="calendar-tab">
+    <div className="mt-6" data-testid="calendar-tab">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-title3" aria-live="polite">
           {title}

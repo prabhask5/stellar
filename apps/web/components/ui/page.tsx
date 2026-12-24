@@ -1,10 +1,24 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { loadLight, withLight } from "@/lib/client/light";
 import { cx } from "./cx";
+
+/** A page whose data arrives this quickly simply shows it. */
+const DUST_AFTER_MS = 160;
 
 /**
  * Page container: respects every safe area and leaves room for the tab bar.
+ *
+ * While `waiting`, the page is laid out with sample content nobody can see, and dust in the
+ * same shape stands in for it (see lib/client/light/dust.ts).
  *
  * On phones it also gives the page the iOS large-title behaviour: once the large title
  * has scrolled under the status bar, a compact glass bar with the same title fades in at
@@ -14,15 +28,38 @@ import { cx } from "./cx";
 export function Page({
   children,
   className,
-  wide,
+  waiting = false,
 }: {
   children: ReactNode;
   className?: string;
-  wide?: boolean;
+  waiting?: boolean;
 }) {
   const ref = useRef<HTMLElement>(null);
   const titleEl = useRef<HTMLSpanElement>(null);
   const [compact, setCompact] = useState(false);
+
+  useEffect(() => {
+    const main = ref.current;
+    if (!waiting || !main) return;
+    const t = setTimeout(() => {
+      void loadLight()
+        // The page itself says whether it still waits: the answer may have come meanwhile.
+        .then((light) => main.isConnected && main.dataset.waiting && light.sleep(main))
+        .catch(() => {});
+    }, DUST_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [waiting]);
+  // The real rows are in the page now; the dust opens over them before they are painted.
+  const waited = useRef(false);
+  useLayoutEffect(() => {
+    if (waiting) waited.current = true;
+    else if (waited.current) {
+      waited.current = false;
+      withLight((light) =>
+        light.waiting() ? light.wake() : ref.current && light.grow(ref.current),
+      );
+    }
+  }, [waiting]);
 
   // Phones only; on wider screens the bar does not exist and nothing is observed. The heading
   // is looked up again after each render of the page (a list opening swaps it), which costs
@@ -74,16 +111,32 @@ export function Page({
       </div>
       <main
         ref={ref}
-        className={cx(
-          "mx-auto w-full px-safe pb-clearance",
-          wide ? "max-w-[1240px]" : "max-w-[820px]",
-          className,
-        )}
-        style={{ paddingTop: "calc(max(16px, var(--sat)) + var(--page-top, 20px))" }}
+        data-waiting={waiting || undefined}
+        aria-busy={waiting || undefined}
+        className={cx("w-full px-safe pb-clearance", className)}
+        style={{ paddingTop: "var(--page-top)" }}
       >
+        {waiting && (
+          <p role="status" className="sr-only">
+            Loading
+          </p>
+        )}
         {children}
       </main>
     </>
+  );
+}
+
+/** The large title. Each letter arrives by itself, so each is an element; it is read as one word. */
+export function PageTitle({ children, className }: { children: string; className?: string }) {
+  return (
+    <h1 className={cx("sp-title", className)} aria-label={children}>
+      {[...children].map((c, i) => (
+        <span key={i} aria-hidden="true" style={{ "--i": i } as CSSProperties}>
+          {c}
+        </span>
+      ))}
+    </h1>
   );
 }
 
@@ -91,26 +144,50 @@ export function PageHeader({
   title,
   eyebrow,
   actions,
-  children,
+  className,
 }: {
   title: string;
   eyebrow?: string;
   actions?: ReactNode;
-  children?: ReactNode;
+  className?: string;
 }) {
   return (
-    <header className="mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+    <header
+      data-page-head
+      className={cx("mb-[18px] flex items-start justify-between gap-5 md:mb-[22px]", className)}
+    >
       <div className="min-w-0">
-        {eyebrow && <p className="eyebrow mb-1 text-fg-2">{eyebrow}</p>}
-        <h1 className="text-large-title">{title}</h1>
+        {eyebrow && <p className="eyebrow text-fg-2">{eyebrow}</p>}
+        <PageTitle>{title}</PageTitle>
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
-      {children}
+      {actions && <div className="flex shrink-0 items-center gap-2.5">{actions}</div>}
     </header>
   );
 }
 
-/** A calm, gently cosmic line for empty lists. */
+/** The heading of a part of a page, with its one action. */
+export function SectionTitle({
+  children,
+  id,
+  action,
+  className,
+}: {
+  children: ReactNode;
+  id?: string;
+  action?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cx("flex min-h-9 items-center justify-between gap-4", className)}>
+      <h2 id={id} data-arrive className="text-title3">
+        {children}
+      </h2>
+      {action}
+    </div>
+  );
+}
+
+/** A calm, gently cosmic line for empty lists: a small sun on its way across an open sky. */
 export function EmptyState({
   title,
   body,
@@ -123,13 +200,22 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={cx("flex flex-col items-center px-6 py-10 text-center", className)}>
-      <span
-        className="mb-4 block size-10 rounded-full bg-[radial-gradient(circle_at_35%_35%,rgba(255,214,150,0.9),rgba(246,199,110,0.25)_55%,transparent_72%)]"
-        aria-hidden="true"
-      />
-      <p className="text-headline text-fg">{title}</p>
-      {body && <p className="mt-1 max-w-[320px] text-subhead text-fg-2">{body}</p>}
+    <div className={cx("flex flex-col items-center px-6 pb-10 pt-11 text-center", className)}>
+      <svg width="120" height="64" viewBox="0 0 120 64" className="mb-[18px]" aria-hidden="true">
+        <path
+          d="M8 50Q60 8 112 50"
+          fill="none"
+          stroke="var(--sp-lilac)"
+          strokeOpacity=".5"
+          strokeWidth="1.5"
+          strokeDasharray="1 7"
+          strokeLinecap="round"
+        />
+        <circle cx="60" cy="29" r="8" fill="var(--sp-accent)" />
+        <circle cx="60" cy="29" r="16" fill="var(--sp-accent)" opacity=".16" />
+      </svg>
+      <p className="text-title3 text-fg">{title}</p>
+      {body && <p className="mt-1 max-w-[320px] text-[15px] leading-[21px] text-fg-2">{body}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );

@@ -16,17 +16,20 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANT: Record<Variant, string> = {
-  primary: "bg-accent text-accent-ink font-semibold hover:brightness-105",
-  secondary: "bg-fill-subtle text-fg border border-hairline hover:bg-fill-selected",
+  primary:
+    "bg-accent text-accent-ink font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] hover:brightness-105",
+  secondary:
+    "bg-fill-selected text-fg font-semibold shadow-[inset_0_0_0_1px_var(--sp-separator)] hover:bg-fill-thumb",
   ghost: "text-accent hover:bg-fill-hover",
   danger:
-    "bg-[rgba(255,122,138,0.12)] text-danger border border-[rgba(255,122,138,0.28)] hover:bg-[rgba(255,122,138,0.18)]",
-  tinted: "bg-accent-soft text-accent border border-accent-line hover:bg-[rgba(246,199,110,0.2)]",
+    "bg-[color-mix(in_srgb,var(--sp-danger)_12%,transparent)] text-danger shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--sp-danger)_30%,transparent)] hover:bg-[color-mix(in_srgb,var(--sp-danger)_18%,transparent)]",
+  tinted:
+    "bg-accent-soft text-accent shadow-[inset_0_0_0_1px_var(--sp-accent-line)] hover:bg-[color-mix(in_srgb,var(--sp-accent)_20%,transparent)]",
 };
 
 const SIZE: Record<Size, string> = {
   sm: "h-9 px-3 text-[14px] rounded-chip gap-1.5",
-  md: "h-11 px-4 text-[15px] rounded-button gap-2",
+  md: "h-11 px-[18px] text-[17px] md:text-[15px] rounded-button gap-2",
   lg: "h-[52px] px-6 text-[17px] rounded-[14px] gap-2",
 };
 
@@ -51,7 +54,7 @@ export function Button({
       aria-busy={loading || undefined}
       className={cx(
         "relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap font-medium",
-        "transition-[transform,background-color,filter,opacity] duration-100 ease-out active:scale-[0.97]",
+        "transition-[transform,background-color,filter,opacity] duration-100 ease-out active:scale-[0.96]",
         "disabled:opacity-45 disabled:active:scale-100",
         VARIANT[variant],
         SIZE[size],
@@ -121,12 +124,13 @@ export function IconButton({
       type={type}
       aria-label={label}
       title={label}
+      data-arrive={variant === "glass" ? "" : undefined}
       style={{ width: size, height: size }}
       className={cx(
         "inline-flex shrink-0 items-center justify-center rounded-full text-fg",
         "transition-[transform,background-color,color] duration-100 ease-out active:scale-[0.94] disabled:opacity-40",
-        variant === "glass" && "glass hover:bg-[rgba(40,34,84,0.6)]",
-        variant === "subtle" && "bg-fill-subtle border border-hairline hover:bg-fill-selected",
+        variant === "glass" && "bubble hover:bg-[rgba(62,54,120,0.8)]",
+        variant === "subtle" && "soft hover:bg-fill-selected",
         variant === "plain" && "text-fg-2 hover:bg-fill-hover hover:text-fg",
         className,
       )}

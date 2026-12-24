@@ -18,14 +18,14 @@ The SQL migrations (`migrations/`), the runner that applies them, `bundle.genera
 
 ## `ui-tokens`
 
-`tokens.json` (colours, type ramp, spacing, radii, motion, layout) and the generator that turns it into `css/tokens.css` (CSS variables) and `css/theme.css` (Tailwind theme). The CSS is committed; `pnpm tokens` regenerates it.
+The design tokens (`tokens.json` → `css/tokens.css` and `css/theme.css`, generated), and what the app and the extension both draw: the timer's ring (`ring.tsx`, `css/eclipse.css`), the motion curves (`motion.ts`) and the font.
 
 - **Used by** the web app, the extension (popup and block page) and `universe` (scene colours).
 - **Why separate:** one design source for both apps, so the extension cannot drift from the app.
 
 ## `universe`
 
-The 3D universe (three.js through React Three Fiber), the 2D overlay that draws cosmic events, the event bus and director, the deterministic layout, and quality-tier selection.
+The galaxy and everything around it: one WebGL2 renderer without a library, the worker it runs in, the cosmic events and the bus they arrive on.
 
-- **Used by** the web app only.
-- **Why separate:** it keeps three.js out of the initial JavaScript. The app imports the light parts (`bus`, `store`, `quality`) statically and loads `@stellar/universe/canvas` with a dynamic `import()` when the browser is idle; `pnpm budgets` fails if three.js reaches a page's initial scripts.
+- **Used by** the web app and the extension's block page. Both serve the same bundled file, made by `scripts/build-worker.mjs`.
+- **Why separate:** the app imports only `bus`, `state` and `modes` (no dependencies, a few hundred bytes) into its pages. The host is a lazy chunk, and the engine is only ever in the worker's file; `pnpm budgets` fails if a second copy of it, or three.js, reaches the build.

@@ -69,7 +69,7 @@ test.describe("routines", () => {
     const t = await today();
     const calendar = page.getByTestId("month-calendar");
     const panel = page.getByTestId("day-panel").first();
-    await expect(panel.getByRole("heading")).toHaveText(/^Today, /);
+    await expect(panel.getByRole("heading")).toHaveText("Today");
     // (1 + 5/8 + 12/20 + 0) / 4 = 55.6%
     await expect(panel.getByTestId("day-percent")).toHaveText("56%");
     await expect(panel.getByTestId("routine-row")).toHaveText([
@@ -102,11 +102,9 @@ test.describe("routines", () => {
     const panel = page.getByTestId("day-panel").first();
     const ring = page.getByTestId("month-calendar").locator(`[data-date="${t}"]`);
     await expect(panel.getByTestId("day-percent")).toHaveText("0%");
-    // The summary: ring and number on a phone, number and bar on a desktop; the whole box
+    // The summary: how many, the share, and a bar; the whole box
     // takes the day's colour, red at nothing done to green at everything done.
     const summary = panel.getByTestId("day-summary");
-    const wide = page.viewportSize()!.width >= 1024;
-    await expect(summary).toHaveAttribute("data-layout", wide ? "desktop" : "phone");
     await expect(summary).toContainText("0 of 2 done");
     const look = () =>
       panel.evaluate((el) => {
@@ -142,7 +140,7 @@ test.describe("routines", () => {
     await panel.getByLabel("Water amount").press("Enter");
     await expect(panel.getByTestId("day-percent")).toHaveText("100%");
     await expect(ring).toHaveAttribute("data-percent", "100");
-    await expect(summary).toContainText("All done");
+    await expect(summary).toContainText("2 of 2 done");
     await page.waitForTimeout(400);
     const full = await look();
     expect(full.number, "the colour did not change with progress").not.toBe(empty.number);

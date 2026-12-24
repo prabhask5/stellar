@@ -26,6 +26,20 @@ export function rng(seed: number): () => number {
   };
 }
 
+let state = 0;
+/** Starts the shared generator again. For code that runs every frame and may not allocate. */
+export function reseed(seed: number): void {
+  state = seed >>> 0;
+}
+/** The next number of the shared generator: the same sequence `rng(seed)` gives. */
+export function random(): number {
+  state = (state + 0x6d2b79f5) >>> 0;
+  let t = state;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
 /** A normally distributed number from a uniform generator (Box–Muller). */
 export function gauss(rand: () => number): number {
   let u = 0;

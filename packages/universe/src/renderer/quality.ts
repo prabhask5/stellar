@@ -1,5 +1,5 @@
 /**
- * Quality tiers. A tier sets three things only: how many stars, how many pixels and whether
+ * Quality tiers. A tier sets three things only: how many points, how many pixels and whether
  * there is bloom. Auto picks one from the device, checks it against the first live frames,
  * and never changes what is on screen mid-view: a step-down waits for the next mode change.
  */
@@ -14,6 +14,9 @@ export interface TierProfile {
   haze: number;
   knots: number;
   dust: number;
+  /** Points of the cosmic web, and stars of the neighbour that is simulated. */
+  web: number;
+  bodies: number;
   /** Pixel budget of the drawing buffer. */
   maxPixels: number;
   bloom: boolean;
@@ -29,6 +32,8 @@ export const TIERS: Record<QualityTier, TierProfile> = {
     haze: 22_000,
     knots: 640,
     dust: 4600,
+    web: 30_000,
+    bodies: 9_000,
     maxPixels: 2.4e6,
     bloom: true,
     starLight: 0.42,
@@ -39,7 +44,9 @@ export const TIERS: Record<QualityTier, TierProfile> = {
     haze: 14_000,
     knots: 420,
     dust: 3000,
-    maxPixels: 1.4e6,
+    web: 30_000,
+    bodies: 9_000,
+    maxPixels: 1.7e6,
     bloom: true,
     starLight: 0.55,
     frameBudgetMs: 1000 / 38,
@@ -49,6 +56,8 @@ export const TIERS: Record<QualityTier, TierProfile> = {
     haze: 9000,
     knots: 280,
     dust: 2000,
+    web: 10_000,
+    bodies: 3_500,
     maxPixels: 0.9e6,
     bloom: false,
     starLight: 0.8,
@@ -68,6 +77,8 @@ export interface DeviceSignals {
   /** navigator.deviceMemory in GB, when the browser reports it. */
   deviceMemory?: number;
   hardwareConcurrency?: number;
+  /** A phone in the hand: its battery and heat matter more than a star it cannot show. */
+  phone?: boolean;
   /** 0 = software rendering, 1 = low, 2 = mid, 3 = high. */
   gpuTier: 0 | 1 | 2 | 3;
   /** Battery level 0…1 and charging state, when available. */
@@ -97,7 +108,7 @@ export function lowerOf(a: QualityTier, b: QualityTier): QualityTier {
 /**
  * The tier to render. An explicit setting is respected as it is. Auto reads the device: GPU,
  * memory and cores decide, a battery at or below 20% that is not charging steps down once,
- * and a remembered step-down is kept. Software rendering and data saver get the lightest
+ * a phone gets Balanced at most, and a remembered step-down is kept. Software rendering and data saver get the lightest
  * tier and a still sky, and so does a device Auto found too slow to move (a GPU can hide
  * that it is software). Reduced motion always means a still sky, whatever the setting.
  */
@@ -107,7 +118,7 @@ export function chooseQuality(setting: QualitySetting, d: DeviceSignals): Qualit
   const memory = d.deviceMemory ?? 8;
   const cores = d.hardwareConcurrency ?? 8;
   let tier: QualityTier;
-  if (d.gpuTier >= 3 && memory >= 4 && cores >= 4) tier = "high";
+  if (d.gpuTier >= 3 && memory >= 4 && cores >= 4 && !d.phone) tier = "high";
   else if (d.gpuTier >= 2 && memory >= 2) tier = "balanced";
   else tier = "low";
   if (d.battery && d.battery.level <= 0.2 && !d.battery.charging) tier = stepDown(tier);

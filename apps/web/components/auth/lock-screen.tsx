@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { LockIcon } from "@/components/ui/icons";
+import { cx } from "@/components/ui/cx";
+import { SKY, useSkyView } from "@/components/universe/use-sky-view";
 import { api, ApiRequestError } from "@/lib/client/api";
 import { deviceKind, deviceName } from "@/lib/client/device";
+import { loadLight } from "@/lib/client/light";
+import { calm, play, SOFT } from "@/lib/client/motion";
 import { PinPad } from "./pin-pad";
 
 const PIN_LENGTH_KEY = "sp-pin-length";
@@ -46,7 +48,10 @@ function formatWait(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-/** Full-screen PIN entry over the starfield. */
+/** The dots hop once before the card flies past; a server that is slower than that is waited for. */
+const HOP_MS = 640;
+
+/** PIN entry over the galaxy. With the right PIN you fly past the card, towards it. */
 export function LockScreen({ mode, onSuccess }: LockScreenProps) {
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
@@ -56,6 +61,20 @@ export function LockScreen({ mode, onSuccess }: LockScreenProps) {
   const [now, setNow] = useState(() => Date.now());
   const [autoLength, setAutoLength] = useState<number | null>(null);
   const submitting = useRef(false);
+  const card = useRef<HTMLElement>(null);
+  useSkyView(SKY.lock);
+
+  useEffect(() => {
+    play(card.current, [{ opacity: 0, transform: "scale(0.94)" }, {}], {
+      duration: 700,
+      easing: SOFT,
+    });
+    let stop = () => {};
+    void loadLight()
+      .then((light) => (stop = light.startGlass()))
+      .catch(() => {});
+    return () => stop();
+  }, []);
 
   useEffect(() => {
     setAutoLength(rememberedPinLength());
@@ -80,6 +99,7 @@ export function LockScreen({ mode, onSuccess }: LockScreenProps) {
       submitting.current = true;
       setBusy(true);
       setError(null);
+      const hopped = new Promise((r) => setTimeout(r, calm() ? 0 : HOP_MS));
       try {
         if (mode === "login") {
           await api("/api/v1/auth/pin", {
@@ -89,6 +109,15 @@ export function LockScreen({ mode, onSuccess }: LockScreenProps) {
           await api("/api/v1/auth/unlock", { body: { pin: value } });
         }
         rememberPinLength(value.length);
+        await hopped;
+        await play(
+          card.current,
+          [
+            { opacity: 1, transform: "none" },
+            { opacity: 0, transform: "scale(1.5)", filter: "blur(10px)" },
+          ],
+          { duration: 480, easing: "cubic-bezier(0.5, 0, 0.9, 0.5)", fill: "forwards" },
+        )?.finished.catch(() => {});
         onSuccess();
       } catch (err) {
         setPin("");
@@ -124,57 +153,41 @@ export function LockScreen({ mode, onSuccess }: LockScreenProps) {
       className="flex min-h-dvh flex-col items-center justify-center px-safe pb-safe pt-safe"
       aria-labelledby="lock-title"
     >
-      {/* Portrait: title, keypad, message, button in one column. Sideways phone: the keypad
-          sits beside the rest, so everything, Unlock included, fits the height. */}
-      <div className="grid w-full max-w-[340px] animate-fade-up grid-cols-1 justify-items-center flat:max-w-[640px] flat:grid-cols-2 flat:items-center flat:gap-x-10">
-        <div className="flex flex-col items-center flat:col-start-1 flat:row-start-1 flat:self-end">
-          <span className="mb-5 flex size-14 items-center justify-center rounded-full border border-accent-line bg-accent-soft text-accent short:hidden">
-            <LockIcon size={26} />
-          </span>
-          <p className="eyebrow text-fg-2">Stellar Planner</p>
-          <h1 id="lock-title" className="mt-1.5 text-title1 short:text-title2">
-            Enter your PIN
+      <section
+        ref={card}
+        className="glass wash-gold w-[340px] max-w-full rounded-[32px] px-[30px] pb-[26px] pt-[34px] text-center short:pb-5 short:pt-6 flat:grid flat:w-[600px] flat:grid-cols-2 flat:items-center flat:py-3"
+        data-testid="lock-card"
+      >
+        <div>
+          <h1 id="lock-title" className="text-[26px] font-semibold leading-8 tracking-[-0.014em]">
+            Welcome back
           </h1>
-        </div>
-
-        <div className="mt-7 short:mt-5 flat:col-start-2 flat:row-span-2 flat:row-start-1 flat:mt-0">
-          <PinPad
-            label="PIN"
-            value={pin}
-            onChange={(v) => {
-              setPin(v);
-              if (error && !locked) setError(null);
-            }}
-            onSubmit={submit}
-            autoSubmitLength={autoLength}
-            disabled={busy || locked}
-            errorKey={errorKey}
-          />
-        </div>
-
-        <div className="flex w-full flex-col items-center flat:col-start-1 flat:row-start-2 flat:self-start">
           <p
-            className="mt-5 min-h-[40px] text-center text-subhead text-warning short:mt-2 short:min-h-[24px]"
+            className={cx(
+              "mt-1 text-balance text-[15px] leading-[18px]",
+              locked || error ? "text-warning" : "text-fg-2",
+            )}
             role="alert"
             aria-live="assertive"
           >
-            {locked ? `Too many attempts. Try again in ${formatWait(waitSeconds)}.` : error}
+            {locked
+              ? `Too many attempts. Try again in ${formatWait(waitSeconds)}.`
+              : (error ?? "Enter your PIN")}
           </p>
-
-          <Button
-            variant="primary"
-            size="lg"
-            block
-            glow={pin.length >= 6}
-            loading={busy}
-            disabled={pin.length < 6 || locked}
-            onClick={() => submit(pin)}
-            className="mt-1"
-          >
-            Unlock
-          </Button>
         </div>
-      </div>
+        <PinPad
+          label="PIN"
+          value={pin}
+          onChange={(v) => {
+            setPin(v);
+            if (error && !locked) setError(null);
+          }}
+          onSubmit={submit}
+          autoSubmitLength={autoLength}
+          disabled={busy || locked}
+          errorKey={errorKey}
+        />
+      </section>
     </main>
   );
 }

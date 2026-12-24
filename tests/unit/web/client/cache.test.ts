@@ -11,7 +11,7 @@ import {
 } from "@web/lib/client/cache";
 import { withLingering } from "@web/lib/client/complete";
 import { deviceName } from "@web/lib/client/device";
-import { syncLabel } from "@web/lib/client/sync-store";
+import { syncLabel, useSync } from "@web/lib/client/sync-store";
 
 const task = (id: string, patch: Partial<Task> = {}): Task => ({
   id,
@@ -85,23 +85,18 @@ describe("lingering completions", () => {
 });
 
 describe("sync label", () => {
-  const base = {
-    online: true,
-    pending: 0,
-    syncing: false,
-    realtime: "connected" as const,
-    devices: 3,
-  };
+  const base = { ...useSync.getState(), realtime: "connected" as const, devices: 3 };
   it("describes each state", () => {
-    expect(syncLabel(base)).toEqual({ tone: "live", text: "3 devices in sync" });
-    expect(syncLabel({ ...base, devices: 1 }).text).toBe("1 device in sync");
-    expect(syncLabel({ ...base, pending: 2 })).toEqual({ tone: "busy", text: "Syncing…" });
+    expect(syncLabel(base)).toEqual({ tone: "live", text: "In sync" });
+    // What is on its way is not worth a word; it is shown the moment it is stuck.
+    expect(syncLabel({ ...base, pending: 2 }).text).toBe("In sync");
     expect(syncLabel({ ...base, online: false, pending: 2 })).toEqual({
       tone: "offline",
-      text: "Offline, changes saved",
+      text: "Offline, 2 waiting",
     });
     expect(syncLabel({ ...base, online: false }).text).toBe("Offline");
-    expect(syncLabel({ ...base, realtime: "disconnected" }).text).toBe("Reconnecting…");
+    expect(syncLabel({ ...base, lost: true }).text).toBe("No answer yet");
+    expect(syncLabel({ ...base, realtime: "disconnected" }).text).toBe("Reconnecting");
   });
 });
 

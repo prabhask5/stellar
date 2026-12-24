@@ -140,10 +140,10 @@ describe("camera input", () => {
     const designed = camera.distance;
     for (let i = 0; i < 80; i++) camera.zoomBy(1.2, i);
     camera.update(0, 100, 1280, 800, 0, false);
-    expect(camera.distance).toBeCloseTo(designed / 4, 4);
+    expect(camera.distance).toBeCloseTo(designed / 5, 4);
     for (let i = 0; i < 80; i++) camera.zoomBy(0.8, 200 + i);
     camera.update(0, 300, 1280, 800, 0, false);
-    expect(camera.distance).toBeCloseTo(designed / 0.42, 4);
+    expect(camera.distance).toBeCloseTo(designed / 0.028, 3);
     camera.yaw += 7;
     camera.reset(400);
     settle(camera, 1280, 800);

@@ -19,12 +19,13 @@ export default defineConfig({
       "packages/shared/**",
       "packages/db/**",
       "packages/ui-tokens/**",
+      "packages/universe/**",
       // Only so the lockfile matches the workspace; not part of the extension.
       "apps/web/package.json",
-      "packages/universe/package.json",
     ],
     // Tests live in the root tests/ folder, which is not included above.
-    excludeSources: ["**/*.test.*", "**/*.spec.*"],
+    // The galaxy's script is built from packages/universe, by reviewers too.
+    excludeSources: ["**/*.test.*", "**/*.spec.*", "apps/extension/public/universe-worker.js"],
   },
   manifest: ({ browser }) => ({
     name: "Stellar Focus",

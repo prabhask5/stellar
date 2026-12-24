@@ -28,8 +28,9 @@ A self-hosted personal planner with a galaxy behind it. Tasks, long-term goals, 
 - **Goals.** Todo and progress goals in lists, upcoming events with a live countdown, and progress bars for your day, week, month, year and life.
 - **Routines.** Daily, weekday or every-N-days habits with a month calendar, per-day rings and streaks.
 - **Focus.** A Pomodoro timer that every device shares in real time, with stats and push notifications when a phase ends.
-- **Your universe.** A spiral galaxy of up to 190,000 stars turns behind the app, and answers what you do: a finished task is a shooting star into one of its arms, a completed focus session a flare from its core. It is live on every page and drawn off the main thread, so it never slows a tap or a scroll.
-- **Built iPhone-first.** Installable to the Home Screen, aware of the Dynamic Island and home indicator, instant and usable offline.
+- **Your universe.** A spiral galaxy of up to 190,000 stars turns behind the app, among other galaxies, satellites and a neighbour that comes past when you reach a goal. What you do flies into it as light, and its answer crosses the glass of every card. It is drawn off the main thread, so it never slows a tap or a scroll.
+- **Every device is a star.** What you do on one device shows on the others within about a second, falling out of that device's star onto the row it is about.
+- **Built iPhone-first.** Installable to the Home Screen, aware of the Dynamic Island and home indicator, instant, and fully usable offline: what you do waits, and goes up when the connection is back.
 - **One owner, one PIN.** No accounts. Your data lives in your own Postgres, protected by row-level security.
 
 ## Browser extension
@@ -80,7 +81,7 @@ On a platform, point it at the repository and choose either the Dockerfile build
 
 The first visit leads to `/setup`, which asks for:
 
-- your **Supabase URL**, **anon key** and **service role key**. Use the public HTTPS URL: browsers and the extension talk to Supabase directly.
+- your Supabase **address**, its **public key** (the anon or publishable key) and its **secret key** (the service role or secret key). Use the public HTTPS address: browsers and the extension talk to Supabase directly.
 - optionally a **Postgres connection string**. With it the app runs its migrations over a direct connection and can revoke single devices. It is used by the server only, so it must be reachable from inside the container (for a Supabase on the same host, its pooler or database service on a shared Docker network, not `localhost`). Without it, migrations go through your instance's pg-meta service, or the wizard shows the SQL to paste.
 - a **PIN** of 6 to 12 digits, and optionally your time zone, week start and birthdate.
 
@@ -106,7 +107,7 @@ All optional. A value set here wins over what the wizard saved. See [`.env.examp
 
 ## REST API
 
-Every instance serves a REST API under `/api/v1` for integrations and your own tools. It is described by the OpenAPI document at `/api/v1/openapi.json` on your instance.
+Every instance serves a REST API under `/api/v1` for integrations and your own tools. It is described by the OpenAPI document at `/api/v1/openapi.json` on your instance, and does everything the web app does, live changes and Apple push included. What a native iPhone app needs from it is in [docs/iphone-app.md](docs/iphone-app.md).
 
 ## Development
 

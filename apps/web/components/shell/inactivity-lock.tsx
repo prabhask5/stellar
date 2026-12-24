@@ -1,8 +1,9 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { useSettings } from "@/lib/client/data/hooks";
+import { withLight } from "@/lib/client/light";
 import { preloadable } from "@/lib/client/preloadable";
 import { useUi } from "@/lib/client/ui-store";
 
@@ -74,8 +75,10 @@ export function InactivityLock() {
   // Everything under the lock is taken out of reach: no focus, no clicks, no keys, nothing
   // read out by a screen reader. Sheets and menus opened before the lock live in portals
   // beside the app, so every other child of <body> is made inert, not just the shell.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!locked) return;
+    // Nothing of the planner is left to see either: only the sky (see `data-locked` in CSS).
+    document.documentElement.dataset.locked = "";
     useUi.getState().setCommandOpen(false);
     const overlay = document.querySelector<HTMLElement>("[data-inactivity-lock]");
     const others = [...document.body.children].filter(
@@ -84,6 +87,9 @@ export function InactivityLock() {
     for (const el of others) el.inert = true;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return () => {
+      delete document.documentElement.dataset.locked;
+      const app = document.querySelector<HTMLElement>(".sp-app");
+      withLight((light) => app && light.arrive(app, 1));
       for (const el of others) el.inert = false;
     };
   }, [locked]);
@@ -91,7 +97,7 @@ export function InactivityLock() {
   if (!locked) return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] overflow-y-auto overscroll-contain bg-void/90 backdrop-blur-2xl"
+      className="fixed inset-0 z-[100] overflow-y-auto overscroll-contain"
       data-testid="inactivity-lock"
       data-inactivity-lock=""
     >

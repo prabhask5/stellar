@@ -31,8 +31,10 @@ const ROUTES = {
 };
 // Strings that only exist in the universe's code: the layer and host (the canvas's class
 // name), and the engine (a uniform of its composite shader).
-const UNIVERSE_PARTS = { layer: "sp-universe__canvas", engine: "uFxBloom" };
-const UNIVERSE_MARKERS = Object.values(UNIVERSE_PARTS);
+// The engine is served in the worker's file only, whichever thread runs it.
+const UNIVERSE_PARTS = { layer: "sp-universe__canvas" };
+const ENGINE = "uFxBloom";
+const UNIVERSE_MARKERS = [...Object.values(UNIVERSE_PARTS), ENGINE];
 const WORKER = resolve(web, "public/universe-worker.js");
 
 if (!existsSync(resolve(app, "index.html"))) {
@@ -102,6 +104,10 @@ const found = new Set();
 for (const name of readdirSync(chunkDir, { recursive: true })) {
   if (!String(name).endsWith(".js")) continue;
   const code = readFileSync(resolve(chunkDir, String(name)));
+  if (code.includes(ENGINE)) {
+    failed = true;
+    console.error(`FAIL  a second copy of the engine is in chunks/${name}`);
+  }
   const parts = Object.entries(UNIVERSE_PARTS).filter(([, marker]) => code.includes(marker));
   if (parts.length === 0) continue;
   for (const [part] of parts) found.add(part);
@@ -116,7 +122,7 @@ if (existsSync(WORKER)) {
 }
 const universeKb = universe.reduce((sum, f) => sum + f.gzip, 0) / 1024;
 // A part that cannot be found means the markers above are stale, not that it weighs nothing.
-const missing = ["layer", "engine", "worker"].filter((part) => !found.has(part));
+const missing = ["layer", "worker"].filter((part) => !found.has(part));
 const universeOk = universeKb <= UNIVERSE_KB && missing.length === 0;
 if (!universeOk) failed = true;
 console.info(`Universe (layer, engine and worker together ≤ ${UNIVERSE_KB} KB gzip):`);

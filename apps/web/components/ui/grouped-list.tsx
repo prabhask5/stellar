@@ -4,14 +4,8 @@ import { cx } from "./cx";
 /** iOS inset-grouped list: one glass container, rows divided by hairlines. */
 export function GroupedList({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div
-      className={cx(
-        "glass overflow-hidden rounded-list [&>*+*]:border-t [&>*+*]:border-separator",
-        className,
-      )}
-      {...rest}
-    >
-      {children}
+    <div className={cx("glass rounded-list", className)} {...rest}>
+      <div className="sp-lines overflow-hidden rounded-[inherit]">{children}</div>
     </div>
   );
 }
@@ -81,15 +75,22 @@ export function SectionHeader({
   action,
   tone = "default",
   className,
+  flip,
 }: {
   children: ReactNode;
   action?: ReactNode;
   tone?: "default" | "warning";
   className?: string;
+  /** Its name when things change places (see components/light/slide). */
+  flip?: string;
 }) {
   return (
-    <div className={cx("mb-2 flex min-h-8 items-center justify-between gap-3 px-1", className)}>
+    <div
+      data-flip={flip}
+      className={cx("mb-2 flex min-h-9 items-center justify-between gap-4 px-1", className)}
+    >
       <h2
+        data-arrive
         className={cx(
           "text-[15px] font-semibold leading-5",
           tone === "warning" ? "text-warning" : "text-fg-2",
