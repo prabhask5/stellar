@@ -1,4 +1,4 @@
-import { formatClock, isBlockingActive } from "@stellar/shared/timer";
+import { isBlockingActive } from "@stellar/shared/timer";
 import type { Snapshot } from "./types.ts";
 
 export interface BlockDecision {
@@ -46,31 +46,4 @@ export function remaining(snapshot: Snapshot, now: number): number {
     return minutes * 60_000;
   }
   return 0;
-}
-
-export interface Badge {
-  text: string;
-  color: string;
-}
-
-export const BADGE_FOCUS = "#F6C76E";
-export const BADGE_BREAK = "#9D8CFF";
-
-/** Toolbar badge: remaining minutes during focus (gold), "B" during breaks, nothing when idle. */
-export function badgeFor(snapshot: Snapshot | null, now: number): Badge {
-  if (!snapshot) return { text: "", color: BADGE_FOCUS };
-  const { state } = snapshot;
-  if (state.status === "idle" || state.status === "awaiting")
-    return { text: "", color: BADGE_FOCUS };
-  if (state.phase !== "focus") return { text: "B", color: BADGE_BREAK };
-  if (state.status === "running" && (localEndsAt(snapshot) ?? 0) <= now)
-    return { text: "", color: BADGE_FOCUS };
-  return {
-    text: String(Math.max(1, Math.ceil(remaining(snapshot, now) / 60_000))),
-    color: BADGE_FOCUS,
-  };
-}
-
-export function clock(snapshot: Snapshot, now: number): string {
-  return formatClock(remaining(snapshot, now));
 }

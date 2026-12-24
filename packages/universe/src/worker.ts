@@ -1,6 +1,8 @@
 /**
- * Worker entry: owns the GL context and the frame loop, so the galaxy costs the main thread
- * nothing. Everything it knows arrives as messages from the host.
+ * The one script the engine is served in. In a worker it owns the GL context and the frame
+ * loop, so the galaxy costs the main thread nothing; everything it knows arrives as messages
+ * from the host. Where no worker can draw, the host loads the same file into the page and
+ * takes the engine from `StellarEngine`, so there is only ever one copy to download.
  */
 import type { FromEngine, ToEngine } from "./protocol.ts";
 import { Engine } from "./renderer/engine.ts";
@@ -22,7 +24,10 @@ function supported(): boolean {
   }
 }
 
-scope.onmessage = (e) => {
+const inPage = typeof document !== "undefined";
+if (inPage) (globalThis as { StellarEngine?: typeof Engine }).StellarEngine = Engine;
+
+const onMessage: typeof scope.onmessage = (e) => {
   const message = e.data;
   // Asked before the host hands its canvas over, because a transfer cannot be undone.
   if (message.type === "check") {
@@ -37,3 +42,4 @@ scope.onmessage = (e) => {
     scope.postMessage({ type: "failed", reason: String(error) });
   }
 };
+if (!inPage) scope.onmessage = onMessage;

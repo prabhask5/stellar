@@ -3,7 +3,8 @@ import { dayCompletion, isScheduled, rankAtEnd, type RoutineSchedule } from "@st
 import { emitCosmic, type ScreenPoint } from "@stellar/universe/bus";
 import { findRow, getRows, patchRow, removeRow, setRows, upsertRow } from "../cache";
 import { enqueue } from "../outbox";
-import { currentUserId, insertRow, newId, nowIso } from "./core";
+import { toast } from "../toast";
+import { currentToday, currentUserId, insertRow, newId, nowIso } from "./core";
 
 export interface RoutineInput {
   name: string;
@@ -154,8 +155,9 @@ export function setRoutineLog(
   });
 
   if (completed && !(existing?.completed ?? false)) {
-    emitCosmic({ type: "routine_checked", id: routineId, origin });
-    if (!wasDayComplete && (dayFraction(date) ?? 0) >= 1)
-      emitCosmic({ type: "routine_day_complete", date });
+    if (!wasDayComplete && (dayFraction(date) ?? 0) >= 1) {
+      emitCosmic({ type: "routine_day_complete", date, origin });
+      if (date === currentToday()) toast("Every routine is done.", { tone: "success" });
+    } else emitCosmic({ type: "routine_checked", id: routineId, origin });
   }
 }

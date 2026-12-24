@@ -2,7 +2,6 @@
 
 import { useDemoState } from "@/components/shell/demo";
 import { Page, PageHeader } from "@/components/ui/page";
-import { SyncIndicator } from "@/components/ui/sync-indicator";
 import { AboutSection } from "./about";
 import { AppearanceSection } from "./appearance";
 import { ConnectionSection } from "./connection";
@@ -11,6 +10,7 @@ import { ExtensionSection } from "./extension";
 import { GeneralSection } from "./general";
 import { QuotesSection } from "./quotes";
 import { SecuritySection } from "./security";
+import { SkySection } from "./sky";
 
 const SECTIONS = [
   ["general", "General"],
@@ -41,10 +41,11 @@ export function Settings({ notifications }: { notifications?: React.ReactNode })
   const demo = demoState === true;
   return (
     <Page>
-      <PageHeader title="Settings" actions={<SyncIndicator />} />
+      <PageHeader title="Settings" />
+      <SkySection />
       <nav
         aria-label="Settings sections"
-        className="no-scrollbar -mx-1 -mt-1 mb-5 flex gap-2 overflow-x-auto overflow-y-hidden px-1 py-1"
+        className="no-scrollbar -mx-1 mb-5 mt-6 flex gap-2 overflow-x-auto overflow-y-hidden px-1 py-1"
       >
         {SECTIONS.filter(
           ([id]) => (id !== "notifications" || notifications) && !(demo && LIVE_ONLY.has(id)),
@@ -52,7 +53,7 @@ export function Settings({ notifications }: { notifications?: React.ReactNode })
           <a
             key={id}
             href={`#${id}`}
-            className="flex h-9 shrink-0 items-center rounded-chip border border-hairline bg-fill-subtle px-3 text-[14px] font-medium text-fg-2 hover:bg-fill-selected hover:text-fg"
+            className="soft flex h-9 shrink-0 items-center rounded-chip px-3 text-[14px] font-medium text-fg-2 hover:text-fg"
           >
             {label}
           </a>

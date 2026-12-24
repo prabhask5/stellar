@@ -72,12 +72,20 @@ export function useMinute(): number {
   );
 }
 
+const never = () => () => {};
+/** False only on the server and while its markup is hydrated. */
+const useHydrated = () =>
+  useSyncExternalStore(
+    never,
+    () => true,
+    () => false,
+  );
+
 export function useTimeZone(): string {
   const settings = useSettings();
   // Server render and hydration use UTC; the remembered or device zone takes over right after.
-  const [fallback, setFallback] = useState("UTC");
-  useEffect(() => setFallback(fallbackTimeZone()), []);
-  return settings?.timezone ?? fallback;
+  const hydrated = useHydrated();
+  return settings?.timezone ?? (hydrated ? fallbackTimeZone() : "UTC");
 }
 
 export function useWeekStart(): WeekStart {
@@ -89,8 +97,7 @@ export function useWeekStart(): WeekStart {
 export function useToday(): DateStr {
   const tz = useTimeZone();
   const now = useMinute();
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => setHydrated(true), []);
+  const hydrated = useHydrated();
   return todayIn(tz, hydrated && now ? now : serverNow());
 }
 

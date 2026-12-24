@@ -17,9 +17,9 @@ Every Stellar Planner instance also serves the packages it was built with under 
 ## What it does
 
 - **Timer in the toolbar.** The popup shows the phase and countdown with Start, Pause, Skip and End. It is the same timer as in the app: a change on any device shows everywhere within a second.
-- **Badge.** Minutes remaining during focus, `B` during a break, nothing when idle.
-- **Blocking.** While a focus phase is running **or paused**, navigating to a domain on an active block list (subdomains included) leads to a block page with the live countdown. Tabs already open on a blocked site are redirected when the phase starts. Breaks do not block.
-- **No bypass.** The block page has no unlock button. The block lifts when the focus phase ends, from any device, and the page then offers to continue to the address you were heading for.
+- **An icon that is the timer.** A gold ring that empties with the focus phase, the same ring in lilac during a break, a planet when it is ready, an empty orbit when no planner is connected. Point at it for the minutes.
+- **Blocking.** While a focus phase is running **or paused**, navigating to a domain on an active block list (subdomains included) leads to a block page with the live countdown, over the same galaxy as in the app. Tabs already open on a blocked site are redirected when the phase starts. Breaks do not block.
+- **No bypass.** The block page has no unlock button. The block lifts when the focus phase ends, from any device, and the page you wanted then opens by itself.
 
 Block lists, and which of them are active, are managed on the app's **Focus** page.
 

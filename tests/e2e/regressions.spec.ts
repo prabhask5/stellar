@@ -14,6 +14,7 @@ import {
   wipeData,
   goOffline,
   goOnline,
+  arrived,
 } from "./support/helpers";
 
 const OWNER = "(select id from auth.users where email = 'owner@stellar.local')";
@@ -76,6 +77,7 @@ test.describe("regressions", () => {
       select ${OWNER}, 'Row ' || g, ${today} from generate_series(1, 5) g`);
     await page.goto("/tasks");
     await expect(page.getByTestId("today-tab")).toContainText("Row 5");
+    await arrived(page);
     // 400 ms apart, timed inside the page: the first would be gone before the third.
     const seen = await page.evaluate(async () => {
       const row = (n: number) => document.querySelector<HTMLElement>(`[data-task="Row ${n}"]`);
@@ -253,7 +255,12 @@ test.describe("regressions", () => {
     expect(by["Seed 6"]?.gone, "Seed 6 deleted").toBe(true);
     expect(by["Offline 10"]?.gone, "Offline 10 deleted").toBe(true);
     // And the screen agrees with the database.
-    await expect(page.getByTestId("today-tab").getByTestId("task-row")).toHaveCount(8);
+    await expect(
+      page.getByRole("list", { name: "Today's tasks" }).getByTestId("task-row"),
+    ).toHaveCount(8);
+    await expect(
+      page.getByRole("list", { name: "Completed today" }).getByTestId("task-row"),
+    ).toHaveCount(6);
   });
 
   test("a request that never answers does not freeze sync for good", async ({ page }) => {
@@ -482,7 +489,7 @@ test.describe("regressions", () => {
     const page = await ctx.newPage();
     await page.goto("/tasks");
     const name = page.getByLabel("Task name");
-    await expect(page.getByTestId("today-tab").getByText("Clear skies.")).toBeVisible();
+    await expect(page.getByTestId("today-tab").getByText("Clear skies")).toBeVisible();
     await name.fill("Zone check");
     await name.press("Enter");
     await expect(page.getByTestId("today-tab")).toContainText("Zone check");

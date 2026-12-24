@@ -4,18 +4,11 @@
  * same interface when it cannot.
  */
 import type { CosmicEvent } from "./bus.ts";
-import type { PageMode, RunState } from "./modes.ts";
+import type { PageView, RunState } from "./modes.ts";
 import type { FramingName } from "./renderer/camera.ts";
+import type { DeviceStar } from "./renderer/devices.ts";
 import type { DeviceSignals, QualitySetting, QualityTier } from "./renderer/quality.ts";
 import type { StageInput } from "./state.ts";
-
-export interface PageView {
-  mode: PageMode;
-  framing: FramingName;
-  /** Where the galaxy's centre sits, in clip space. */
-  shiftX: number;
-  shiftY: number;
-}
 
 /** Everything about the device except the GPU, which the engine reads from its own context. */
 export type HostSignals = Omit<DeviceSignals, "gpuTier">;
@@ -31,13 +24,20 @@ export type ToEngine =
       signals: HostSignals;
       page: PageView;
       focusing: boolean;
+      devices: readonly DeviceStar[];
+      /** Draw what is around the galaxy: neighbours, satellites, gas, the web. */
+      surroundings: boolean;
       visible: boolean;
     }
   | { type: "resize"; width: number; height: number; dpr: number }
   | { type: "page"; page: PageView }
+  /** How far the page is scrolled, in parts of the viewport's height. */
+  | { type: "scroll"; by: number }
+  | { type: "devices"; devices: readonly DeviceStar[] }
+  | { type: "surroundings"; on: boolean }
   | { type: "quality"; setting: QualitySetting; signals: HostSignals }
   | { type: "focus"; active: boolean }
-  /** `u`, `v`: the tapped control as a share of the viewport, when there is one. */
+  /** `u`, `v`: where on screen it comes from, as a share of the viewport. */
   | { type: "event"; event: CosmicEvent; u?: number; v?: number }
   | { type: "input"; input: StageInput }
   | { type: "visible"; visible: boolean }
@@ -72,6 +72,12 @@ export interface ProbeResult {
   effects: number;
   /** Events the galaxy has taken up since it started. */
   taken: number;
+  /** Device stars in the sky. */
+  devices: number;
+  /** The neighbouring galaxy is on its way past. */
+  passing: boolean;
+  /** Where the galaxy's centre is, in parts of the viewport. */
+  core: [number, number];
   /** Of 1024 pixels sampled around the galaxy's centre, how many are not black. */
   lit: number;
   /** Average frame time of the last live stretch, ms (0 when unknown). */
@@ -85,5 +91,11 @@ export type FromEngine =
   | { type: "quality"; tier: QualityTier; still: boolean }
   /** Auto found this tier too heavy here (or motion itself): remember that for next time. */
   | { type: "suggest"; tier: QualityTier; still?: boolean }
+  /**
+   * Where things are on screen, in parts of the viewport: the galaxy's centre, then each
+   * device's star in the order of the last `stars`. Sent when it has moved enough to see.
+   */
+  | { type: "place"; at: Float32Array }
+  | { type: "stars"; ids: string[] }
   | ({ type: "probe"; id: number } & ProbeResult)
   | { type: "failed"; reason: string };

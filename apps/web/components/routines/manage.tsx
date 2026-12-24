@@ -52,7 +52,7 @@ export function ManageRoutines({ routines, logs, today, weekStart }: ManageRouti
         >
           <span className="font-medium text-fg">Manage routines</span>
           <span className="flex items-center gap-2 text-[15px] text-fg-2 tnum">
-            {active} active
+            <span className="sp-known">{active} active</span>
             <ChevronRightIcon
               size={16}
               className={cx("transition-transform duration-200", open && "rotate-90")}

@@ -20,6 +20,7 @@ import {
 } from "./cache";
 import { recordRealtimeEvent, recordRealtimeStatus } from "./diagnostics";
 import { rememberTimeZone } from "./data/core";
+import { withLight } from "./light";
 import { hasPending } from "./outbox";
 import { readMeta, type SessionMeta } from "./session";
 import { type Db, getSupabase } from "./supabase";
@@ -93,20 +94,32 @@ function applyChange(table: RealtimeTable, payload: RealtimePostgresChangesPaylo
     }
   } else {
     const row = payload.new;
-    const id = rowId(collection, row);
-    // While a local edit to this row is still queued, the cache already shows the newer intent.
-    if (hasPending(`${collection}:${id}`)) return;
-    // A table that has never been loaded is fetched whole when it is first shown; one
-    // row from here would look like the complete, fresh list.
-    if (queryClient.getQueryData(keys.table(collection)) === undefined) return;
-    // Events can arrive late and out of order: never let an older version replace a newer one.
-    const cached = findRow(collection, id) as { updated_at?: string | null } | null;
-    const incoming = Date.parse(String(row.updated_at ?? ""));
-    const current = Date.parse(String(cached?.updated_at ?? ""));
-    if (cached && Number.isFinite(incoming) && Number.isFinite(current) && incoming < current)
-      return;
-    upsertRow(collection, row as unknown as Collections[typeof collection]);
+    if (!wanted(collection, row)) return;
+    const before = findRow(collection, rowId(collection, row)) as Row | null;
+    // Looked at again when it is applied: a light may fly for most of a second first.
+    const apply = () => {
+      if (wanted(collection, row))
+        upsertRow(collection, row as unknown as Collections[typeof collection]);
+    };
+    let played = false;
+    withLight((light) => (played = light.fromAfar(collection, before, row, apply)));
+    if (!played) apply();
   }
+}
+
+/** Whether a row from the server belongs in the cache as it is now. */
+function wanted(collection: CollectionTable, row: Row): boolean {
+  const id = rowId(collection, row);
+  // While a local edit to this row is still queued, the cache already shows the newer intent.
+  if (hasPending(`${collection}:${id}`)) return false;
+  // A table that has never been loaded is fetched whole when it is first shown; one
+  // row from here would look like the complete, fresh list.
+  if (queryClient.getQueryData(keys.table(collection)) === undefined) return false;
+  // Events can arrive late and out of order: never let an older version replace a newer one.
+  const cached = findRow(collection, id) as { updated_at?: string | null } | null;
+  const incoming = Date.parse(String(row.updated_at ?? ""));
+  const current = Date.parse(String(cached?.updated_at ?? ""));
+  return !(cached && Number.isFinite(incoming) && Number.isFinite(current) && incoming < current);
 }
 
 let channel: RealtimeChannel | null = null;
@@ -164,7 +177,16 @@ function subscribe(db: Db, meta: SessionMeta, deviceKind: "web" | "pwa"): () => 
     for (const [key, metas] of Object.entries(state)) {
       for (const m of metas) devices.add(m.device ?? key);
     }
-    useSync.setState({ devices: Math.max(1, devices.size) });
+    // "web:<id>" → the device's id, which is also its star in the sky.
+    const here = [...devices].map((d) => d.slice(d.indexOf(":") + 1)).sort();
+    useSync.setState((s) => ({
+      devices: Math.max(1, devices.size),
+      here: here.join() === s.here.join() ? s.here : here,
+    }));
+    // A device this one has never heard of: the list of stars is out of date.
+    const known = queryClient.getQueryData<{ data: { id: string }[] }>(keys.devices)?.data;
+    if (known && here.some((id) => /^[0-9a-f-]{36}$/.test(id) && !known.some((d) => d.id === id)))
+      void queryClient.invalidateQueries({ queryKey: keys.devices });
   };
   ch = ch.on("presence", { event: "sync" }, countDevices);
 
@@ -189,7 +211,7 @@ function subscribe(db: Db, meta: SessionMeta, deviceKind: "web" | "pwa"): () => 
           if (hadConnection) void queryClient.invalidateQueries();
           hadConnection = true;
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
-          useSync.setState({ realtime: "disconnected", devices: 1 });
+          useSync.setState({ realtime: "disconnected", devices: 1, here: [] });
           recordRealtimeStatus(false);
         }
       });
@@ -200,6 +222,6 @@ function subscribe(db: Db, meta: SessionMeta, deviceKind: "web" | "pwa"): () => 
     cancelled = true;
     void db.removeChannel(ch);
     if (channel === ch) channel = null;
-    useSync.setState({ realtime: "idle", devices: 1 });
+    useSync.setState({ realtime: "idle", devices: 1, here: [] });
   };
 }

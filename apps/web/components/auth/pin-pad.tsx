@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/cx";
-import { BackspaceIcon } from "@/components/ui/icons";
+import { loadLight, withLight } from "@/lib/client/light";
 
 export interface PinPadProps {
   value: string;
@@ -16,13 +16,15 @@ export interface PinPadProps {
   /** Changes whenever an attempt fails, to replay the shake. */
   errorKey?: number;
   label: string;
+  /** What the key that sends the PIN is called; null where a button beside the pad does it. */
+  submitLabel?: string | null;
 }
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
 
 /**
- * PIN entry. Touch devices get a large iOS-style keypad; with a keyboard you
- * just type (digits, Backspace, Enter). Digits are never shown.
+ * PIN entry: a keypad, and with a keyboard you just type (digits, Backspace, Enter). A light
+ * goes from the key to its dot. Digits are never shown.
  */
 export function PinPad({
   value,
@@ -34,6 +36,7 @@ export function PinPad({
   disabled = false,
   errorKey = 0,
   label,
+  submitLabel = "Unlock",
 }: PinPadProps) {
   const root = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
@@ -65,6 +68,17 @@ export function PinPad({
     if (s.autoSubmitLength && next.length === s.autoSubmitLength) s.onSubmit?.(next);
   }, []);
 
+  /** A key under a finger: the digit, and the light that carries it to its dot. */
+  const tap = (key: string, from: HTMLElement) => {
+    const dot = root.current?.querySelectorAll(".sp-pin-dot")[latest.current.value.length];
+    if (dot && !latest.current.disabled)
+      withLight((light) =>
+        light.spark(light.middle(from), light.middle(dot), "var(--sp-star-0)", 240),
+      );
+    press(key);
+  };
+  useEffect(() => void loadLight().catch(() => {}), []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -88,7 +102,8 @@ export function PinPad({
     return () => window.removeEventListener("keydown", onKey);
   }, [press]);
 
-  const dots = Math.max(minLength, Math.min(value.length, maxLength));
+  const dots = Math.max(minLength, autoSubmitLength ?? 0, Math.min(value.length, maxLength));
+  const full = autoSubmitLength ? value.length >= autoSubmitLength : false;
 
   return (
     <div
@@ -104,38 +119,40 @@ export function PinPad({
         aria-live="polite"
         aria-label={`${label}: ${value.length} ${value.length === 1 ? "digit" : "digits"} entered`}
         className={cx(
-          "flex h-6 items-center justify-center gap-3.5",
+          "mb-[22px] mt-5 flex h-[18px] items-center justify-center gap-3.5 short:mb-4 short:mt-3",
           errorKey > 0 && "animate-shake",
         )}
       >
         {Array.from({ length: dots }, (_, i) => (
-          <span
+          <i
             key={i}
-            className={cx(
-              "size-3 rounded-full border-[1.5px] transition-[background-color,border-color,transform] duration-100",
-              i < value.length
-                ? "scale-110 border-accent bg-accent"
-                : "border-fg-2/70 bg-transparent",
-            )}
+            className="sp-pin-dot"
+            data-on={i < value.length || undefined}
+            data-hop={full || undefined}
+            style={{ animationDelay: `${160 + i * 45}ms` }}
           />
         ))}
       </div>
 
-      <p className="mouse:block mt-4 hidden text-footnote text-fg-2">
-        Type your PIN, then press Enter.
-      </p>
-
       <div
-        className="touch:grid mt-7 hidden grid-cols-3 gap-x-6 gap-y-4 short:mt-5 short:gap-y-3 flat:mt-3 flat:gap-x-4 flat:gap-y-2"
+        className="grid grid-cols-[repeat(3,72px)] justify-center gap-x-[18px] gap-y-3 short:grid-cols-[repeat(3,62px)] short:gap-y-2"
         aria-label="Keypad"
+        role="group"
       >
         {KEYS.map((k) => (
-          <Key key={k} onPress={() => press(k)} disabled={disabled} label={k}>
+          <Key key={k} onPress={(from) => tap(k, from)} disabled={disabled} label={k}>
             {k}
           </Key>
         ))}
-        <span aria-hidden="true" />
-        <Key onPress={() => press("0")} disabled={disabled} label="0">
+        {/* Once the length of the PIN is known it is sent by itself; before that, from here. */}
+        {onSubmit && submitLabel && !autoSubmitLength && value.length >= minLength ? (
+          <Key onPress={() => press("enter")} disabled={disabled} label={submitLabel} plain>
+            <span className="font-semibold text-accent">{submitLabel}</span>
+          </Key>
+        ) : (
+          <span aria-hidden="true" />
+        )}
+        <Key onPress={(from) => tap("0", from)} disabled={disabled} label="0">
           0
         </Key>
         <Key
@@ -144,7 +161,7 @@ export function PinPad({
           label="Delete"
           plain
         >
-          <BackspaceIcon size={28} />
+          Delete
         </Key>
       </div>
     </div>
@@ -158,8 +175,8 @@ function Key({
   label,
   plain,
 }: {
-  children: React.ReactNode;
-  onPress: () => void;
+  children: ReactNode;
+  onPress: (from: HTMLElement) => void;
   disabled?: boolean;
   label: string;
   plain?: boolean;
@@ -169,13 +186,12 @@ function Key({
       type="button"
       aria-label={label}
       disabled={disabled}
-      onClick={onPress}
+      onClick={(e) => onPress(e.currentTarget)}
       className={cx(
-        "flex size-[76px] items-center justify-center rounded-full text-[30px] font-light leading-none text-fg short:size-[64px] short:text-[26px] flat:size-[54px] flat:text-[24px]",
-        "transition-[transform,background-color] duration-100 ease-out active:scale-[0.94] disabled:opacity-40",
+        "grid size-[72px] place-items-center rounded-full short:size-[62px]",
         plain
-          ? "text-fg-2 active:bg-fill-hover"
-          : "border border-hairline bg-fill-subtle active:bg-fill-thumb",
+          ? "text-[15px] text-fg-2 disabled:opacity-60"
+          : "sp-key text-[28px] leading-none text-fg",
       )}
     >
       {children}

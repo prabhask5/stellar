@@ -7,18 +7,22 @@ import {
   type CountdownUnit,
   countdownUnits,
   type DateStr,
+  diffDays,
   eventInstant,
   formatLongDate,
   formatTime,
 } from "@stellar/shared";
 import { useEffect, useMemo, useState } from "react";
 import { Button, IconButton } from "@/components/ui/button";
+import { Limb } from "@/components/ui/celestial";
 import { cx } from "@/components/ui/cx";
 import { DateChip } from "@/components/ui/date-chip";
 import type { DateValue } from "@/components/ui/date-picker";
 import { EmojiPicker } from "@/components/ui/emoji-picker";
 import { TextField } from "@/components/ui/field";
 import { PlusIcon } from "@/components/ui/icons";
+import { SectionTitle } from "@/components/ui/page";
+import { Roll } from "@/components/ui/roll";
 import { Sheet } from "@/components/ui/sheet";
 import { useIsWide } from "@/components/ui/use-media";
 import { createEvent, deleteEvent, updateEvent } from "@/lib/client/data/events";
@@ -29,6 +33,7 @@ import {
   useToday,
   useWeekStart,
 } from "@/lib/client/data/hooks";
+import { sampleEvents } from "@/lib/client/data/sample";
 
 const DEFAULT_EMOJI = "📅";
 const NAMES: Record<CountdownUnit, [one: string, many: string, short: string]> = {
@@ -37,18 +42,18 @@ const NAMES: Record<CountdownUnit, [one: string, many: string, short: string]> =
   weeks: ["week", "weeks", "w"],
   days: ["day", "days", "d"],
   hours: ["hour", "hours", "h"],
-  minutes: ["minute", "minutes", "m"],
-  seconds: ["second", "seconds", "s"],
+  minutes: ["min", "min", "m"],
+  seconds: ["sec", "sec", "s"],
 };
 const CLOCK: ReadonlySet<CountdownUnit> = new Set(["hours", "minutes", "seconds"]);
 const two = (n: number) => String(n).padStart(2, "0");
 const unitName = (unit: CountdownUnit, n: number) => NAMES[unit][n === 1 ? 0 : 1];
 
-/** "Thursday, Dec 30, 2027 · 5:00 PM": the year is said once the date is in another year. */
+/** "Thursday, Dec 30, 2027 · 5:00 PM": the year is said once it would not be clear without. */
 function when(event: CountdownEvent, today: DateStr): string {
   const year = event.date.slice(0, 4);
   const day =
-    year === today.slice(0, 4)
+    year === today.slice(0, 4) || Math.abs(diffDays(today, event.date)) < 300
       ? formatLongDate(event.date)
       : `${formatLongDate(event.date)}, ${year}`;
   return event.time ? `${day} · ${formatTime(event.time)}` : day;
@@ -76,79 +81,48 @@ function brief(c: Countdown): string {
     .join(" ");
 }
 
-/**
- * Desktop: every unit from the largest down to seconds, each in its own tile, the largest
- * in gold. There is room for the whole count side by side.
- */
+/** The five largest units, each in a tile of its own, the largest in gold. A phone shows four. */
 function Tiles({ c }: { c: Countdown }) {
-  const units = countdownUnits(c);
   return (
-    <div className="flex flex-wrap justify-end gap-2" aria-hidden="true" data-testid="event-tiles">
-      {units.map((u, i) => (
-        <div
-          key={u}
-          className={cx(
-            "flex min-w-[72px] flex-col items-center rounded-card border px-3 py-2.5",
-            i === 0 ? "border-accent-line bg-accent-soft" : "border-hairline bg-fill-subtle",
-          )}
-        >
-          <span
-            data-unit={u}
+    <div
+      className="flex w-full gap-1.5 md:w-auto md:gap-2"
+      aria-hidden="true"
+      data-testid="event-tiles"
+    >
+      {countdownUnits(c)
+        .slice(0, 5)
+        .map((u, i) => (
+          <div
+            key={u}
+            data-lead={i === 0 || undefined}
+            data-bone="tile"
             className={cx(
-              "text-[34px] font-semibold leading-none tnum",
-              i === 0 ? "text-accent" : "text-fg",
+              "sp-count flex h-[74px] min-w-0 flex-1 flex-col items-center justify-center gap-1 md:h-[84px] md:w-[76px] md:flex-none",
+              i === 4 && "max-md:hidden",
             )}
           >
-            {CLOCK.has(u) ? two(c[u]) : c[u]}
-          </span>
-          <span className="eyebrow mt-1.5 text-fg-2">{unitName(u, c[u])}</span>
-        </div>
-      ))}
+            <span
+              data-unit={u}
+              className={cx(
+                "block overflow-hidden text-[25px] font-semibold leading-[29px] tnum md:text-[31px] md:leading-[34px]",
+                i === 0 ? "text-accent" : "text-fg",
+              )}
+            >
+              <Roll value={c[u]} />
+            </span>
+            <span className="text-[10px] font-semibold uppercase leading-3 tracking-[0.03em] text-[#cbc6e6] md:text-[11px] md:leading-4 md:tracking-[0.06em]">
+              {unitName(u, c[u])}
+            </span>
+          </div>
+        ))}
     </div>
   );
 }
 
-/**
- * Phone: one number that fills the card (the largest unit), with the rest of the count
- * on a single line under it. Readable at a glance, nothing to scroll sideways.
- */
-function Stack({ c }: { c: Countdown }) {
-  const [first, ...rest] = countdownUnits(c);
-  const lead = first!;
-  const calendar = rest.filter((u) => !CLOCK.has(u) && c[u] > 0);
-  return (
-    <div aria-hidden="true" data-testid="event-stack">
-      <p className="flex items-baseline gap-2">
-        <span
-          className="text-[64px] font-semibold leading-[0.95] text-accent tnum"
-          data-unit={lead}
-        >
-          {CLOCK.has(lead) && lead !== "hours" ? two(c[lead]) : c[lead]}
-        </span>
-        <span className="text-title3 text-fg">{unitName(lead, c[lead])}</span>
-      </p>
-      {rest.length > 0 && (
-        <p className="mt-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-subhead text-fg-2 tnum">
-          {calendar.map((u) => (
-            <span key={u}>
-              <span className="font-semibold text-fg">{c[u]}</span> {unitName(u, c[u])}
-            </span>
-          ))}
-          {rest.some((u) => CLOCK.has(u)) && (
-            <span className="font-semibold text-fg" data-testid="event-clock">
-              {rest
-                .filter((u) => CLOCK.has(u))
-                .map((u) => `${two(c[u])}${NAMES[u][2]}`)
-                .join(" ")}
-            </span>
-          )}
-        </p>
-      )}
-    </div>
-  );
-}
+const emojiTile =
+  "sp-ink grid shrink-0 place-items-center bg-[rgba(255,255,255,0.09)] leading-none";
 
-/** The next event, large. */
+/** The next event, large, over the edge of the planet it is on. */
 function Featured({
   event,
   c,
@@ -163,94 +137,85 @@ function Featured({
   onEdit: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onEdit}
-      aria-label={`${event.name}, ${when(event, today)}, in ${spoken(c)}. Edit`}
-      data-testid="event-featured"
-      data-layout={wide ? "desktop" : "phone"}
-      className={cx(
-        "glass relative w-full overflow-hidden rounded-hero border-accent-line text-left transition-transform duration-100 active:scale-[0.995]",
-        wide ? "flex items-center justify-between gap-6 p-6" : "p-5",
-      )}
-      // A wash of the accent from the corner the emoji sits in, over the glass.
-      style={{
-        backgroundImage:
-          "radial-gradient(120% 140% at 0% 0%, var(--sp-accent-soft), transparent 55%), radial-gradient(90% 120% at 100% 100%, var(--sp-nebula-blue), transparent 60%)",
-      }}
-    >
-      <div className={cx("flex min-w-0 items-center gap-4", !wide && "mb-5")}>
-        <span
-          className={cx(
-            "flex shrink-0 items-center justify-center rounded-card border border-hairline bg-fill-subtle leading-none",
-            wide ? "size-16 text-[34px]" : "size-12 text-[26px]",
-          )}
-          aria-hidden="true"
-        >
-          {event.emoji}
+    <div className="glass wash-gold mt-3 min-h-[138px] overflow-hidden rounded-card-large">
+      <Limb size={wide ? 520 : 340} right={wide ? -70 : -130} top={wide ? 40 : 96} />
+      <button
+        type="button"
+        onClick={onEdit}
+        aria-label={`${event.name}, ${when(event, today)}, in ${spoken(c)}. Edit`}
+        data-testid="event-featured"
+        className="no-hit flex min-h-[138px] w-full flex-wrap items-center gap-3.5 rounded-[inherit] px-5 pb-[18px] pt-5 text-left md:flex-nowrap md:gap-[18px] md:px-6 md:py-[22px]"
+      >
+        <span className={cx(emojiTile, "size-14 rounded-[17px] text-[28px]")} aria-hidden="true">
+          <span data-bone="tile">{event.emoji}</span>
         </span>
-        <span className="min-w-0">
+        <span className="sp-ink min-w-0 flex-1 basis-[60%] md:basis-0">
           <span className="eyebrow block text-accent">Next up</span>
-          <span className={cx("block truncate text-fg", wide ? "text-title2" : "text-title3")}>
+          <span className="block truncate text-[24px] font-semibold leading-[30px] tracking-[-0.014em] text-fg">
             {event.name}
           </span>
-          <span className="mt-0.5 block truncate text-footnote text-fg-2">
+          <span className="block truncate text-[14px] leading-[18px] text-[#cbc6e6]">
             {when(event, today)}
           </span>
         </span>
-      </div>
-      {wide ? <Tiles c={c} /> : <Stack c={c} />}
-    </button>
+        <span className="sp-ink w-full md:w-auto">
+          <Tiles c={c} />
+        </span>
+      </button>
+    </div>
   );
 }
 
-/** Every other event: a compact card on desktop, a row on a phone. */
+const LESSER_WASH = ["wash-lilac", "wash-rose", "wash-blue", "wash-mint"] as const;
+
+/** Every other event. */
 function Lesser({
   event,
   c,
-  wide,
+  index,
   today,
   onEdit,
 }: {
   event: CountdownEvent;
   c: Countdown;
-  wide: boolean;
+  index: number;
   today: DateStr;
   onEdit: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onEdit}
-      aria-label={`${event.name}, ${when(event, today)}, ${c.past ? "passed" : `in ${spoken(c)}`}. Edit`}
-      data-testid="event-item"
-      className={cx(
-        "flex w-full items-center gap-3 text-left transition-colors duration-100 hover:bg-fill-hover",
-        wide ? "glass rounded-card p-4" : "min-h-[60px] px-4 py-2.5",
-        c.past && "opacity-55",
-      )}
+    <div
+      className={cx("sp-tile glass rounded-card", LESSER_WASH[index % 4], c.past && "opacity-55")}
     >
-      <span
-        className="flex size-10 shrink-0 items-center justify-center rounded-chip bg-fill-subtle text-[20px] leading-none"
-        aria-hidden="true"
+      <button
+        type="button"
+        onClick={onEdit}
+        aria-label={`${event.name}, ${when(event, today)}, ${c.past ? "passed" : `in ${spoken(c)}`}. Edit`}
+        data-testid="event-item"
+        className="no-hit flex w-full items-center gap-3.5 rounded-[inherit] px-[18px] py-3.5 text-left"
       >
-        {event.emoji}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-fg">{event.name}</span>
-        <span className="block truncate text-footnote text-fg-2">{when(event, today)}</span>
-      </span>
-      <span
-        className={cx(
-          "shrink-0 text-right font-semibold tnum",
-          wide ? "text-title3" : "text-headline",
-          c.past ? "text-fg-2" : "text-fg",
-        )}
-        aria-hidden="true"
-      >
-        {c.past ? "Passed" : brief(c)}
-      </span>
-    </button>
+        <span
+          className={cx(emojiTile, "size-[42px] rounded-[13px] text-[21px]")}
+          aria-hidden="true"
+        >
+          <span data-bone="tile">{event.emoji}</span>
+        </span>
+        <span className="sp-ink min-w-0 flex-1">
+          <span className="block truncate text-fg">{event.name}</span>
+          <span className="block truncate text-[13px] leading-[18px] text-fg-2">
+            {when(event, today)}
+          </span>
+        </span>
+        <span
+          className={cx(
+            "sp-ink shrink-0 text-right font-semibold tnum",
+            c.past ? "text-fg-2" : "text-fg",
+          )}
+          aria-hidden="true"
+        >
+          {c.past ? "Passed" : brief(c)}
+        </span>
+      </button>
+    </div>
   );
 }
 
@@ -348,7 +313,7 @@ function EventSheet({
  * the end until they are deleted.
  */
 export function UpcomingEvents() {
-  const { rows } = useCollection("sp_events");
+  const { rows, loading } = useCollection("sp_events");
   const tz = useTimeZone();
   const today = useToday();
   const wide = useIsWide();
@@ -356,8 +321,11 @@ export function UpcomingEvents() {
   const [editing, setEditing] = useState<CountdownEvent | "new" | null>(null);
 
   const ordered = useMemo(
-    () => [...rows].sort((a, b) => eventInstant(a, tz) - eventInstant(b, tz)),
-    [rows, tz],
+    () =>
+      (loading ? sampleEvents(today) : [...rows]).sort(
+        (a, b) => eventInstant(a, tz) - eventInstant(b, tz),
+      ),
+    [rows, loading, today, tz],
   );
   const counted = ordered.map((event) => ({ event, c: countdown(now, event, tz) }));
   const upcoming = counted.filter((x) => !x.c.past);
@@ -367,20 +335,22 @@ export function UpcomingEvents() {
 
   return (
     <section aria-labelledby="events-title" data-testid="upcoming-events">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 id="events-title" className="text-title3">
-          Upcoming events
-        </h2>
-        <IconButton label="New event" variant="glass" size={36} onClick={() => setEditing("new")}>
-          <PlusIcon size={18} />
-        </IconButton>
-      </div>
-      {rows.length === 0 ? (
-        <p className="glass rounded-card px-4 py-5 text-subhead text-fg-2">
+      <SectionTitle
+        id="events-title"
+        action={
+          <IconButton label="New event" size={36} onClick={() => setEditing("new")}>
+            <PlusIcon size={18} />
+          </IconButton>
+        }
+      >
+        Upcoming events
+      </SectionTitle>
+      {ordered.length === 0 ? (
+        <p className="glass mt-3 rounded-card px-6 py-5 text-subhead text-fg-2">
           Nothing to count down to yet. Add a date or a deadline and watch it approach.
         </p>
       ) : (
-        <div className="flex flex-col gap-3">
+        <>
           {next && (
             <Featured
               event={next.event}
@@ -391,26 +361,20 @@ export function UpcomingEvents() {
             />
           )}
           {rest.length > 0 && (
-            <div
-              className={
-                wide
-                  ? "grid grid-cols-2 gap-3 xl:grid-cols-3"
-                  : "glass overflow-hidden rounded-list [&>*+*]:border-t [&>*+*]:border-separator"
-              }
-            >
-              {rest.map(({ event, c }) => (
+            <div className="mt-3 grid gap-3 md:grid-cols-2">
+              {rest.map(({ event, c }, i) => (
                 <Lesser
                   key={event.id}
                   event={event}
                   c={c}
-                  wide={wide}
+                  index={i}
                   today={today}
                   onEdit={() => setEditing(event)}
                 />
               ))}
             </div>
           )}
-        </div>
+        </>
       )}
       <EventSheet
         open={editing !== null}

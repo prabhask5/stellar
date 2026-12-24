@@ -3,18 +3,31 @@
 import { parseAmount } from "@/lib/client/amount";
 import { formatAmount } from "@stellar/shared";
 import { useRef, useState } from "react";
+import { Roll } from "./roll";
 
 export interface AmountLabelProps {
   current: number;
   total: number | null;
   unit?: string | null;
   label: string;
+  /** For the unit, where a phone has no room for it. */
+  unitClassName?: string;
+  /** Between the two numbers. */
+  joiner?: string;
   /** Called with the typed value. Omit to make the label read-only. */
   onSet?: (value: number, element: HTMLElement) => void;
 }
 
 /** "5 / 8 glasses". Tapping the current number turns it into an input for an exact value. */
-export function AmountLabel({ current, total, unit, label, onSet }: AmountLabelProps) {
+export function AmountLabel({
+  current,
+  total,
+  unit,
+  label,
+  joiner = " / ",
+  unitClassName,
+  onSet,
+}: AmountLabelProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -54,15 +67,15 @@ export function AmountLabel({ current, total, unit, label, onSet }: AmountLabelP
             setDraft(formatAmount(current));
             setEditing(true);
           }}
-          className="-mx-1 -my-2 rounded-md px-1 py-2 font-medium text-fg underline decoration-fg-2/40 decoration-dotted underline-offset-4 hover:decoration-accent"
+          className="-mx-1 -my-2 rounded-md px-1 py-2 font-semibold text-fg decoration-accent decoration-dotted underline-offset-4 hover:underline"
         >
-          {formatAmount(current)}
+          <Roll value={formatAmount(current)} />
         </button>
       ) : (
         <span className="font-medium text-fg">{formatAmount(current)}</span>
       )}
-      {total !== null && <> / {formatAmount(total)}</>}
-      {unit ? ` ${unit}` : ""}
+      {total !== null && `${joiner}${formatAmount(total)}`}
+      {unit && <span className={unitClassName}> {unit}</span>}
     </span>
   );
 }

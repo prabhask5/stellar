@@ -23,6 +23,7 @@ function make(name: string, paths: ReactNode) {
         strokeLinejoin="round"
         aria-hidden="true"
         focusable="false"
+        data-icon={name.toLowerCase()}
         {...rest}
       >
         {paths}
@@ -74,7 +75,7 @@ export const GearIcon = make(
   "Gear",
   <>
     <circle cx="12" cy="12" r="3" />
-    <path d="M19.4 13.5a1.6 1.6 0 0 0 .3 1.8l.05.05a2 2 0 1 1-2.8 2.8l-.05-.05a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V19.5a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1.05-1.5 1.6 1.6 0 0 0-1.8.3l-.05.05a2 2 0 1 1-2.8-2.8l.05-.05a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3.5a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1.05 1.6 1.6 0 0 0-.3-1.8l-.05-.05a2 2 0 1 1 2.8-2.8l.05.05a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3.5a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.05-.05a2 2 0 1 1 2.8 2.8l-.05.05a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z" />
+    <path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" />
   </>,
 );
 
@@ -155,8 +156,8 @@ export const BackspaceIcon = make(
 export const CalendarIcon = make(
   "Calendar",
   <>
-    <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
-    <path d="M3.5 9.5h17M8 3v4M16 3v4" />
+    <rect x="4" y="5.5" width="16" height="14.5" rx="3" />
+    <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
   </>,
 );
 export const ClockIcon = make(
@@ -170,10 +171,10 @@ export const TextIcon = make("Text", <path d="M5 7h14M5 12h14M5 17h8" />);
 export const GridIcon = make(
   "Grid",
   <>
-    <rect x="4" y="4" width="6.5" height="6.5" rx="1.8" />
-    <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8" />
-    <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8" />
-    <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8" />
+    <rect x="4.5" y="4.5" width="6" height="6" rx="1.5" />
+    <rect x="13.5" y="4.5" width="6" height="6" rx="1.5" />
+    <rect x="4.5" y="13.5" width="6" height="6" rx="1.5" />
+    <rect x="13.5" y="13.5" width="6" height="6" rx="1.5" />
   </>,
 );
 export const LockIcon = make(
@@ -274,26 +275,19 @@ export const SlidersIcon = make(
   </>,
 );
 
-// Timer controls (solid shapes read better at small sizes)
-export const PlayIcon = make("Play", <path d="M8 5.5v13l10.5-6.5L8 5.5Z" fill="currentColor" />);
-export const PauseIcon = make(
-  "Pause",
-  <>
-    <rect x="7" y="5.5" width="3.4" height="13" rx="1.2" fill="currentColor" stroke="none" />
-    <rect x="13.6" y="5.5" width="3.4" height="13" rx="1.2" fill="currentColor" stroke="none" />
-  </>,
+// Timer controls: solid shapes
+const solid = (name: string, d: string) =>
+  make(name, <path d={d} fill="currentColor" stroke="none" />);
+export const PlayIcon = solid(
+  "Play",
+  "M7.5 4.2v15.6a1.2 1.2 0 0 0 1.8 1l12.4-7.8a1.2 1.2 0 0 0 0-2L9.3 3.2a1.2 1.2 0 0 0-1.8 1z",
 );
-export const StopIcon = make(
+export const PauseIcon = solid("Pause", "M6.5 4.5h3.6v15H6.5zM13.9 4.5h3.6v15h-3.6z");
+export const StopIcon = solid(
   "Stop",
-  <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none" />,
+  "M7 5.5h10A1.5 1.5 0 0 1 18.5 7v10a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 17V7A1.5 1.5 0 0 1 7 5.5z",
 );
-export const SkipIcon = make(
-  "Skip",
-  <>
-    <path d="M6.5 6v12l8.5-6-8.5-6Z" fill="currentColor" />
-    <path d="M17.5 6v12" />
-  </>,
-);
+export const SkipIcon = solid("Skip", "M5 5v14l10.5-7zM16.5 5H19v14h-2.5z");
 export const FullscreenIcon = make(
   "Fullscreen",
   <path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15" />,

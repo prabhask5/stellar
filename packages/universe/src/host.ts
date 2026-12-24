@@ -8,14 +8,10 @@
  * Capabilities are detected by trying them, never by reading the user agent.
  */
 import { type CosmicEvent, onCosmic } from "./bus.ts";
-import type {
-  EngineInfo,
-  FromEngine,
-  HostSignals,
-  PageView,
-  ProbeResult,
-  ToEngine,
-} from "./protocol.ts";
+import type { EngineInfo, FromEngine, HostSignals, ProbeResult, ToEngine } from "./protocol.ts";
+import { type PageView, scrolls } from "./modes.ts";
+import type { DeviceStar } from "./renderer/devices.ts";
+import type { Engine } from "./renderer/engine.ts";
 import type { QualitySetting, QualityTier } from "./renderer/quality.ts";
 import { onStageInput, type StageInput } from "./state.ts";
 
@@ -25,12 +21,16 @@ export interface UniverseHostOptions {
   container: HTMLElement;
   /**
    * Where the worker script (this package's `worker.ts`, bundled by the app) is served.
-   * Without one the engine runs on the main thread.
+   * The engine is in there, whichever thread runs it.
    */
-  workerUrl?: string;
+  workerUrl: string;
   page: PageView;
   setting: QualitySetting;
   focusing: boolean;
+  devices: readonly DeviceStar[];
+  surroundings: boolean;
+  /** Where the galaxy's centre and the device stars are now (see `place` in the protocol). */
+  onPlace?: (at: Float32Array, ids: readonly string[]) => void;
   /** The first galaxy frame is on the canvas. */
   onReady: (info: EngineInfo & { path: EnginePath }) => void;
   onQuality?: (tier: QualityTier, still: boolean) => void;
@@ -42,6 +42,8 @@ export interface UniverseHost {
   setPage: (page: PageView) => void;
   setQuality: (setting: QualitySetting) => void;
   setFocusing: (focusing: boolean) => void;
+  setDevices: (devices: readonly DeviceStar[]) => void;
+  setSurroundings: (on: boolean) => void;
   /** What the engine is doing right now. Resolves null when there is no engine. */
   probe: () => Promise<(ProbeResult & { path: EnginePath }) | null>;
   destroy: () => void;
@@ -98,6 +100,9 @@ async function readSignals(): Promise<HostSignals> {
     deviceMemory: nav.deviceMemory,
     hardwareConcurrency: nav.hardwareConcurrency,
     battery,
+    phone:
+      window.matchMedia("(pointer: coarse)").matches &&
+      Math.min(window.screen.width, window.screen.height) < 768,
     ...readCap(),
   };
 }
@@ -111,10 +116,9 @@ function makeCanvas(container: HTMLElement): HTMLCanvasElement {
 }
 
 /** Starts the worker and asks whether it can draw. Resolves null when it cannot. */
-function startWorker(url: string | undefined): Promise<Worker | null> {
+function startWorker(url: string): Promise<Worker | null> {
   return new Promise((resolve) => {
     if (
-      !url ||
       typeof Worker === "undefined" ||
       typeof OffscreenCanvas === "undefined" ||
       !("transferControlToOffscreen" in HTMLCanvasElement.prototype)
@@ -146,11 +150,30 @@ function startWorker(url: string | undefined): Promise<Worker | null> {
   });
 }
 
+type EngineClass = typeof Engine;
+
+/** The engine for the main thread: the worker's own file, run in the page. */
+function loadEngine(url: string): Promise<EngineClass> {
+  const page = globalThis as { StellarEngine?: EngineClass };
+  return new Promise((resolve, reject) => {
+    if (page.StellarEngine) return resolve(page.StellarEngine);
+    const script = document.createElement("script");
+    script.src = url;
+    script.onload = () =>
+      page.StellarEngine ? resolve(page.StellarEngine) : reject(new Error("no engine"));
+    script.onerror = () => reject(new Error("the engine could not be loaded"));
+    document.head.append(script);
+  });
+}
+
 export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
   const { container } = options;
   let page = options.page;
   let setting = options.setting;
   let focusing = options.focusing;
+  let devices = options.devices;
+  let surroundings = options.surroundings;
+  let starIds: readonly string[] = [];
   let destroyed = false;
   let path: EnginePath = "worker";
   let send: ((message: ToEngine) => void) | null = null;
@@ -174,7 +197,9 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
     if (message.type === "ready") {
       drawn = true;
       options.onReady({ ...message, path });
-    } else if (message.type === "quality") options.onQuality?.(message.tier, message.still);
+    } else if (message.type === "place") options.onPlace?.(message.at, starIds);
+    else if (message.type === "stars") starIds = message.ids;
+    else if (message.type === "quality") options.onQuality?.(message.tier, message.still);
     else if (message.type === "suggest") saveCap(message.tier, message.still === true);
     else if (message.type === "probe") {
       const { type: _type, id, ...result } = message;
@@ -219,6 +244,8 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
         signals,
         page,
         focusing,
+        devices,
+        surroundings,
         visible: !document.hidden,
       },
       canvas instanceof HTMLCanvasElement ? undefined : [canvas],
@@ -229,7 +256,7 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
   const startInline = async () => {
     path = "inline";
     try {
-      const { Engine } = await import("./renderer/engine.ts");
+      const Engine = await loadEngine(options.workerUrl);
       if (destroyed) return;
       const canvas = makeCanvas(container);
       const engine = new Engine(canvas, onMessage);
@@ -290,6 +317,17 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
   observer?.observe(container);
   window.addEventListener("resize", onResize);
 
+  // The galaxy rises with the page. One message a frame at most, and none where it does not.
+  let scrollFrame = 0;
+  const onScroll = () => {
+    if (scrollFrame || !scrolls(page)) return;
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = 0;
+      send?.({ type: "scroll", by: window.scrollY / Math.max(1, window.innerHeight) });
+    });
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+
   const onVisible = () => send?.({ type: "visible", visible: !document.hidden });
   document.addEventListener("visibilitychange", onVisible);
   // A page restored from the back/forward cache comes back without a visibility change.
@@ -331,12 +369,7 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
 
   return {
     setPage(next) {
-      if (
-        next.mode === page.mode &&
-        next.framing === page.framing &&
-        next.shiftX === page.shiftX &&
-        next.shiftY === page.shiftY
-      )
+      if ((Object.keys(next) as (keyof PageView)[]).every((k) => k === "ms" || next[k] === page[k]))
         return;
       page = next;
       send?.({ type: "page", page });
@@ -350,6 +383,15 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
       if (next === focusing) return;
       focusing = next;
       send?.({ type: "focus", active: focusing });
+    },
+    setDevices(next) {
+      devices = next;
+      send?.({ type: "devices", devices });
+    },
+    setSurroundings(next) {
+      if (next === surroundings) return;
+      surroundings = next;
+      send?.({ type: "surroundings", on: surroundings });
     },
     probe() {
       if (!send) return Promise.resolve(null);
@@ -371,6 +413,8 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
       if (watchdog) clearTimeout(watchdog);
       observer?.disconnect();
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(scrollFrame);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onVisible);
       window.removeEventListener("pagehide", onLeave);

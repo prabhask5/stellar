@@ -202,6 +202,9 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       eslint:
         specifier: ^10.15.0
         version: 10.15.0(jiti@2.7.0)
@@ -244,6 +247,9 @@ importers:
       '@stellar/ui-tokens':
         specifier: workspace:*
         version: link:../../packages/ui-tokens
+      '@stellar/universe':
+        specifier: workspace:*
+        version: link:../../packages/universe
       '@supabase/supabase-js':
         specifier: ^2.119.2
         version: 2.119.2
@@ -398,7 +404,15 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
-  packages/ui-tokens: {}
+  packages/ui-tokens:
+    dependencies:
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+    devDependencies:
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.0
 
   packages/universe:
     dependencies:
@@ -412,6 +426,9 @@ importers:
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
 
 packages:
 

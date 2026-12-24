@@ -27,11 +27,11 @@ test.describe("PIN login", () => {
   }, info) => {
     await page.goto("/tasks");
     await expect(page).toHaveURL(/\/lock\?next=%2Ftasks$/);
-    await expect(page.getByRole("heading", { name: "Enter your PIN" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
     await shot("lock");
 
     // Nothing is inside the top inset (notch / Dynamic Island) or under the home indicator.
-    const box = await page.getByText("Stellar Planner", { exact: true }).boundingBox();
+    const box = await page.getByRole("heading", { name: "Welcome back" }).boundingBox();
     const insets = await page.evaluate(() => {
       const cs = getComputedStyle(document.documentElement);
       return {
@@ -41,9 +41,9 @@ test.describe("PIN login", () => {
     });
     if (insetsFor(info.project.name) === "island") expect(insets.top).toBe(59);
     expect(box!.y).toBeGreaterThanOrEqual(insets.top);
-    const unlock = await page.getByRole("button", { name: "Unlock" }).boundingBox();
+    const last = await page.getByRole("button", { name: "Delete" }).boundingBox();
     const viewport = page.viewportSize()!;
-    expect(unlock!.y + unlock!.height).toBeLessThanOrEqual(viewport.height - insets.bottom);
+    expect(last!.y + last!.height).toBeLessThanOrEqual(viewport.height - insets.bottom);
 
     await enterPin(page, "000000", info.project.name);
     await page.getByRole("button", { name: "Unlock" }).click();
@@ -80,7 +80,7 @@ test.describe("PIN login", () => {
     await enterPin(page, "111111", info.project.name);
     await page.getByRole("button", { name: "Unlock" }).click();
     await expect(page.getByText(/Too many attempts\. Try again in 0:(30|29|28)\./)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Unlock" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "1", exact: true })).toBeDisabled();
     await shot("lock-locked-out");
 
     // Even the right PIN is refused while locked, with a generic message and Retry-After.
@@ -226,7 +226,7 @@ test.describe("PIN login", () => {
     expect((await b.request.get("/api/v1/auth/session")).status()).toBe(401);
     const pageB = await b.newPage();
     await pageB.goto("/");
-    await expect(pageB.getByRole("heading", { name: "Enter your PIN" })).toBeVisible();
+    await expect(pageB.getByRole("heading", { name: "Welcome back" })).toBeVisible();
 
     // The PIN still works afterwards (the hidden password was rotated server-side).
     await signIn(a);

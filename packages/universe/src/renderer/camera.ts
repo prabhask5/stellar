@@ -6,18 +6,19 @@ import { clamp, easeInOut, lerp, lookAtOrigin, perspective } from "./math.ts";
 
 export const FOV = 0.9;
 const NEAR = 0.02;
-const FAR = 60;
+const FAR = 160;
 const PITCH_MIN = 0.08;
 const PITCH_MAX = 1.45;
-const ZOOM_MIN = 0.42;
-const ZOOM_MAX = 4;
+/** From a few arms to the whole cosmic web. */
+const ZOOM_MIN = 0.028;
+const ZOOM_MAX = 5;
 /** Per-second decay of the spin left after a drag. */
 const INERTIA_DECAY = 5;
 const AUTO_ORBIT_AFTER_MS = 4000;
 const AUTO_ORBIT_SPEED = 0.025;
 const HOME_YAW = 0.6;
 
-export type FramingName = "home" | "focus" | "page";
+export type FramingName = "home" | "group" | "web" | "focus" | "page";
 
 export interface Framing {
   /** Radians above the galactic plane. */
@@ -30,11 +31,19 @@ export interface Framing {
 export const FRAMINGS: Record<FramingName, Framing> = {
   // About 35° above the plane, the galaxy across 85% of the short side.
   home: { pitch: 0.61, fill: 0.85, exposure: 1 },
+  // Far enough out to see the neighbours, and then the web they all hang in.
+  group: { pitch: 0.42, fill: 0.235, exposure: 1.05 },
+  web: { pitch: 0.5, fill: 0.062, exposure: 1.1 },
   // Closer and lower: a more dramatic angle for the timer.
   focus: { pitch: 0.36, fill: 1.15, exposure: 0.72 },
   // Behind content: wide and slightly dimmer.
   page: { pitch: 0.74, fill: 0.78, exposure: 0.62 },
 };
+
+/** The same direction as `yaw`, by the shortest way from `from`. */
+export function nearestTurn(yaw: number, from: number): number {
+  return yaw + Math.round((from - yaw) / (Math.PI * 2)) * Math.PI * 2;
+}
 
 /** How much closer the camera sits while a focus phase runs. */
 const FOCUS_DOLLY = 0.82;
@@ -127,9 +136,8 @@ export class Camera {
   }
 
   /** Double tap on Home: back to the designed view, the short way round. */
-  reset(nowMs: number): void {
-    const turns = Math.round((this.yaw - HOME_YAW) / (Math.PI * 2));
-    this.moveTo(FRAMINGS.home, 700, this.shiftX, this.shiftY, HOME_YAW + turns * Math.PI * 2);
+  reset(nowMs: number, framing: Framing = FRAMINGS.home, yaw = HOME_YAW): void {
+    this.moveTo(framing, 700, this.shiftX, this.shiftY, nearestTurn(yaw, this.yaw));
     this.lastInputAt = nowMs;
   }
 
@@ -224,6 +232,17 @@ export class Camera {
     lookAtOrigin(this.view, this.axes, this.eye[0], this.eye[1], this.eye[2]);
     perspective(this.projection, FOV, this.aspect, NEAR, FAR);
     this.pxScale = height / 2 / tan;
+  }
+
+  /** Where a world point appears: parts of the viewport from the top left, into `out` at `i`. */
+  project(p: Float32Array | readonly number[], out: Float32Array, i = 0): void {
+    const v = this.view;
+    const m = this.projection;
+    const x = v[0]! * p[0]! + v[4]! * p[1]! + v[8]! * p[2]! + v[12]!;
+    const y = v[1]! * p[0]! + v[5]! * p[1]! + v[9]! * p[2]! + v[13]!;
+    const z = v[2]! * p[0]! + v[6]! * p[1]! + v[10]! * p[2]! + v[14]!;
+    out[i] = ((m[0]! * x) / -z + this.shiftX) * 0.5 + 0.5;
+    out[i + 1] = 0.5 - ((m[5]! * y) / -z + this.shiftY) * 0.5;
   }
 
   /**

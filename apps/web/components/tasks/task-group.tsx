@@ -2,9 +2,6 @@
 
 import type { Task } from "@stellar/db";
 import type { DateStr } from "@stellar/shared";
-import { AnimatePresence, useReducedMotion } from "motion/react";
-import * as m from "motion/react-m";
-import type { ReactNode } from "react";
 import { cx } from "@/components/ui/cx";
 import { TaskRow, type TaskRowProps } from "./task-row";
 
@@ -16,11 +13,9 @@ export interface TaskGroupProps {
   onReschedule?: (task: Task) => void;
   label: string;
   className?: string;
-  /** Rendered after the rows inside the same card. */
-  footer?: ReactNode;
 }
 
-/** A grouped list of task rows. Rows slide in and collapse out with a layout animation. */
+/** A pane of task rows. Rows and panes slide to their places (see components/light/slide). */
 export function TaskGroup({
   tasks,
   today,
@@ -29,32 +24,12 @@ export function TaskGroup({
   onReschedule,
   label,
   className,
-  footer,
 }: TaskGroupProps) {
-  const reduce = useReducedMotion();
   return (
-    <div
-      role="list"
-      aria-label={label}
-      className={cx("glass overflow-hidden rounded-list", className)}
-    >
-      <AnimatePresence initial={false}>
-        {tasks.map((task, i) => (
-          <m.div
-            key={task.id}
-            role="listitem"
-            layout={reduce ? false : "position"}
-            initial={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
-            transition={{
-              type: "spring",
-              stiffness: 420,
-              damping: 38,
-              opacity: { duration: 0.15 },
-            }}
-            className={cx("overflow-hidden", i > 0 && "border-t border-separator")}
-          >
+    <div className={cx("glass overflow-clip rounded-list", className)} data-flip={`group:${label}`}>
+      <div role="list" aria-label={label} className="sp-ink sp-lines">
+        {tasks.map((task) => (
+          <div key={task.id} role="listitem" data-flip={`task:${task.id}`}>
             <TaskRow
               task={task}
               today={today}
@@ -62,10 +37,9 @@ export function TaskGroup({
               onOpen={onOpen}
               onReschedule={onReschedule}
             />
-          </m.div>
+          </div>
         ))}
-      </AnimatePresence>
-      {footer}
+      </div>
     </div>
   );
 }

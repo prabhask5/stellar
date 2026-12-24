@@ -132,6 +132,8 @@ export async function signIn(context: BrowserContext): Promise<void> {
   await context.addInitScript(() => {
     try {
       localStorage.setItem("sp-pin-length", "6");
+      // The flight home on a device's first evening has its own test.
+      localStorage.setItem("sp-been-home", "1");
     } catch {
       // ignored
     }
@@ -164,6 +166,18 @@ export async function applyInsets(page: Page, insets: Insets): Promise<void> {
     if (document.documentElement) watch();
     else document.addEventListener("readystatechange", watch, { once: true });
   }, `sp-insets-${insets}`);
+}
+
+/** The page has finished arriving: nothing on it is still on its way to its place. */
+export async function arrived(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () =>
+      !document.documentElement.hasAttribute("data-first") &&
+      !document.querySelector("[data-waiting], .sp-ghost") &&
+      [...document.querySelectorAll("main .glass, main [data-arrive]")].every((el) =>
+        el.getAnimations().every((a) => a.playState !== "running"),
+      ),
+  );
 }
 
 let ipCounter = 0;

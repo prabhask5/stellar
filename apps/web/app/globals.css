@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "@stellar/ui-tokens/css/tokens.css";
 @import "@stellar/ui-tokens/css/theme.css";
+@import "@stellar/ui-tokens/css/eclipse.css";
+@import "./nebula.css";
 
 @source "../components";
 @source "../lib";
@@ -18,18 +20,21 @@
   --kb: 0px;
   --page-pad: 20px;
   --tabbar-h: var(--sp-tab-bar-height);
-  --tabbar-bottom: max(12px, var(--sab));
+  --tabbar-bottom: max(14px, var(--sab));
   /* Space a scroll container must leave free below its content. */
-  --bottom-clearance: calc(var(--tabbar-h) + var(--tabbar-bottom) + 24px);
+  --bottom-clearance: calc(var(--tabbar-h) + var(--tabbar-bottom) + 44px);
+  /* Above the title: clear of the status bar, and never tight. */
+  --page-top: max(60px, calc(var(--sat) + 1px));
   --nav-w: 0px;
   color-scheme: dark;
 }
 
 @media (min-width: 768px) {
   :root {
-    --page-pad: clamp(20px, 4vw, 56px);
+    --page-pad: 44px;
     --nav-w: 72px;
-    --bottom-clearance: calc(max(24px, var(--sab)) + 16px);
+    --bottom-clearance: max(40px, var(--sab));
+    --page-top: max(36px, calc(var(--sat) + 12px));
   }
 }
 
@@ -78,12 +83,11 @@ html.sp-insets-landscape {
     overscroll-behavior: none;
     touch-action: manipulation;
     font-variant-numeric: tabular-nums;
-    font-feature-settings: "cv11", "ss01";
     /* A word longer than its container (a URL, a pasted token) wraps instead of overflowing. */
     overflow-wrap: break-word;
   }
 
-  @media (min-width: 1024px) {
+  @media (min-width: 768px) {
     body {
       font-size: 15px;
       line-height: 20px;
@@ -279,48 +283,56 @@ html.sp-insets-landscape {
 /* ---------------------------------------------------------------------------
    Surfaces
 --------------------------------------------------------------------------- */
-@utility glass {
-  background: var(--sp-glass-fill);
-  border: 1px solid var(--sp-glass-border);
-  -webkit-backdrop-filter: var(--sp-glass-blur);
-  backdrop-filter: var(--sp-glass-blur);
-}
-
+/* Over other content (menus, toasts, the command bar): the same glass, nearly solid. */
 @utility glass-strong {
-  background: var(--sp-glass-fill-strong);
-  border: 1px solid var(--sp-glass-border);
-  -webkit-backdrop-filter: var(--sp-glass-blur);
-  backdrop-filter: var(--sp-glass-blur);
+  background: linear-gradient(170deg, rgba(50, 42, 102, 0.95), rgba(22, 18, 52, 0.97));
+  box-shadow:
+    0 16px 50px rgba(0, 0, 0, 0.5),
+    inset 0 0 0 1px rgba(255, 236, 204, 0.16);
 }
 
 /* Sheets and dialogs are solid: what is behind them must not show through and compete with
    the form, and a large blurred layer is the most expensive thing to animate. */
+.sp-scrim {
+  background: rgba(5, 4, 16, 0.55);
+}
 .sp-sheet {
-  background: rgb(22, 18, 50);
-  border: 1px solid var(--sp-glass-border);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  background: linear-gradient(
+    168deg,
+    var(--sp-sheet-top),
+    var(--sp-sheet) 45%,
+    var(--sp-sheet-bottom)
+  );
+  box-shadow:
+    0 40px 120px rgba(0, 0, 0, 0.6),
+    inset 0 0 0 1px rgba(255, 236, 204, 0.16);
 }
 
 /* The Low tier and browsers without backdrop-filter get the opaque fill. */
-html[data-tier="low"] .glass,
-html[data-tier="low"] .glass-strong {
-  background: var(--sp-glass-fill-strong);
+html[data-tier="low"] .glass {
+  background:
+    var(--wash, none),
+    linear-gradient(
+      168deg,
+      rgba(46, 39, 92, 0.94),
+      rgba(27, 22, 62, 0.95) 42%,
+      rgba(18, 15, 44, 0.96)
+    );
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
 /* Without blur, list text passing under the tab bar would stay sharp, so the bar is solid. */
 html[data-tier="low"] .sp-tabbar {
-  background-color: rgb(17, 14, 42) !important;
+  background: rgb(24, 20, 56) !important;
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .glass,
-  .glass-strong {
-    background: rgba(24, 20, 56, 0.92);
+  .glass {
+    background: var(--wash, none), rgba(24, 20, 56, 0.92);
   }
   .sp-tabbar {
-    background-color: rgb(17, 14, 42) !important;
+    background: rgb(24, 20, 56) !important;
   }
 }
 
@@ -594,16 +606,20 @@ html[data-tier="low"] .sp-over__comet {
 
 /* Toasts sit above the floating tab bar on phones. */
 :root {
-  --toast-bottom: calc(var(--tabbar-h) + var(--tabbar-bottom) + 12px);
+  --toast-bottom: calc(var(--tabbar-h) + var(--tabbar-bottom) + 18px);
 }
 @media (min-width: 768px) {
   :root {
-    --toast-bottom: max(24px, var(--sab));
+    --toast-bottom: max(28px, var(--sab));
   }
 }
 
 /* Signed-in shell: content clears the rail / sidebar from 768px up. */
 .sp-app {
+  position: relative;
+  z-index: 1;
+  /* The timer's corona reaches past the edges of a phone; the page does not get wider for it. */
+  overflow-x: clip;
   padding-left: calc(var(--nav-w) + var(--sal));
 }
 @media (max-width: 767.98px) {

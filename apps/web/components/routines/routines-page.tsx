@@ -5,13 +5,13 @@ import { addDays, addMonths, type DateStr, endOfMonth, parts, toDateStr } from "
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { IconButton } from "@/components/ui/button";
-import { GlassCard } from "@/components/ui/glass-card";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
-import { Page } from "@/components/ui/page";
+import { Page, PageHeader } from "@/components/ui/page";
 import { Sheet } from "@/components/ui/sheet";
 import { useIsDesktop, useMounted } from "@/components/ui/use-media";
 import { upsertRow } from "@/lib/client/cache";
 import { useCollection, useReady, useToday, useWeekStart } from "@/lib/client/data/hooks";
+import { sampleRoutines } from "@/lib/client/data/sample";
 import { getSupabase } from "@/lib/client/supabase";
 import { DayPanel, dayTitle } from "./day-panel";
 import { ManageRoutines } from "./manage";
@@ -48,12 +48,15 @@ export function RoutinesPage() {
   const desktop = useIsDesktop();
   const today = useToday();
   const weekStart = useWeekStart();
-  const { rows: routines } = useCollection("sp_routines");
-  const { rows: logs } = useCollection("sp_routine_logs");
+  const { rows: routines, loading } = useCollection("sp_routines");
+  const { rows: loaded, loading: logsLoading } = useCollection("sp_routine_logs");
+  const waiting = !mounted || loading || logsLoading;
   const sorted = useMemo(
-    () => [...routines].sort((a, b) => a.sort_order - b.sort_order),
-    [routines],
+    () =>
+      waiting ? sampleRoutines(today) : [...routines].sort((a, b) => a.sort_order - b.sort_order),
+    [waiting, today, routines],
   );
+  const logs = useMemo(() => (waiting ? [] : loaded), [waiting, loaded]);
   const [cursor, setCursor] = useState<{ year: number; month: number } | null>(null);
   const [selected, setSelected] = useState<DateStr | null>(null);
   const [sheetDate, setSheetDate] = useState<DateStr | null>(null);
@@ -77,41 +80,40 @@ export function RoutinesPage() {
   const inlineDate = desktop ? (selected ?? today) : today;
 
   return (
-    <Page wide>
-      <header className="mb-5 flex items-center justify-between">
-        <h1 className="text-large-title">Routines</h1>
-        <div className="flex gap-2">
-          <IconButton label="Previous month" variant="glass" size={40} onClick={() => shift(-1)}>
-            <ChevronLeftIcon size={20} />
-          </IconButton>
-          <IconButton label="Next month" variant="glass" size={40} onClick={() => shift(1)}>
-            <ChevronRightIcon size={20} />
-          </IconButton>
-        </div>
-      </header>
-
-      {mounted && (
-        // One shrinkable column on phones: without minmax(0, 1fr) a grid track is as wide as its
-        // widest content, and WebKit then lays the calendar out wider than the screen.
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:items-start lg:gap-6">
-          <GlassCard radius="card" className="min-w-0 p-4">
-            <MonthCalendar
-              year={view.year}
-              month={view.month}
-              today={today}
-              weekStart={weekStart}
-              routines={sorted}
-              logs={logs}
-              selected={desktop ? inlineDate : null}
-              onSelect={onSelect}
-            />
-          </GlassCard>
-          <div className="flex min-w-0 flex-col gap-4">
-            <DayPanel date={inlineDate} today={today} routines={sorted} logs={logs} />
-            <ManageRoutines routines={sorted} logs={logs} today={today} weekStart={weekStart} />
-          </div>
-        </div>
-      )}
+    <Page waiting={waiting}>
+      <PageHeader
+        title="Routines"
+        actions={
+          <>
+            <IconButton label="Previous month" size={36} onClick={() => shift(-1)}>
+              <ChevronLeftIcon size={18} />
+            </IconButton>
+            <IconButton label="Next month" size={36} onClick={() => shift(1)}>
+              <ChevronRightIcon size={18} />
+            </IconButton>
+          </>
+        }
+      />
+      {/* One shrinkable column on phones: without minmax(0, 1fr) a grid track is as wide as its
+          widest content, and WebKit then lays the calendar out wider than the screen. */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <section className="glass wash-lilac min-w-0 rounded-card px-3 py-[18px] md:px-6 md:pb-6 md:pt-[22px]">
+          <MonthCalendar
+            year={view.year}
+            month={view.month}
+            today={today}
+            weekStart={weekStart}
+            routines={sorted}
+            logs={logs}
+            selected={desktop ? inlineDate : null}
+            onSelect={onSelect}
+          />
+        </section>
+        <DayPanel date={inlineDate} today={today} routines={sorted} logs={logs} />
+      </div>
+      <div className="mt-[26px]">
+        <ManageRoutines routines={sorted} logs={logs} today={today} weekStart={weekStart} />
+      </div>
 
       <Sheet
         open={sheetDate !== null}

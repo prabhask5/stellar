@@ -81,7 +81,7 @@ test.describe("tasks", () => {
     } else {
       await expect(page.getByTestId("task-lists").getByTestId("list-card")).toHaveCount(6);
       await expect(page.getByTestId("list-card").first()).toContainText("Groceries");
-      await expect(page.getByTestId("list-card").first()).toContainText("3 tasks");
+      await expect(page.getByTestId("list-card").first()).toContainText("3 left");
     }
   });
 
@@ -91,7 +91,7 @@ test.describe("tasks", () => {
     );
     await page.goto("/tasks");
     const name = page.getByLabel("Task name");
-    await expect(page.getByTestId("today-tab").getByText("Clear skies.")).toBeVisible();
+    await expect(page.getByTestId("today-tab").getByText("Clear skies")).toBeVisible();
 
     // Enter submits; on the Today tab the task is due today.
     await name.fill("Water the plants");
@@ -272,7 +272,7 @@ test.describe("tasks", () => {
     await page.goto("/tasks");
     if (listsInTab(info.project.name)) await openTab(page, "Lists");
     const panel = page.getByTestId("task-lists").filter({ visible: true });
-    await expect(panel.getByText("No lists yet.")).toBeVisible();
+    await expect(panel.getByText("No lists yet")).toBeVisible();
 
     for (const [name, query, emoji] of [
       ["Groceries", "cart", "🛒"],
@@ -291,10 +291,7 @@ test.describe("tasks", () => {
       await page.getByRole("button", { name: "Add list" }).click();
       await expect(panel.getByTestId("list-card").filter({ hasText: name })).toContainText(emoji);
     }
-    await expect(panel.getByTestId("list-card")).toHaveText([
-      /Groceries.*0 tasks/,
-      /Reading.*0 tasks/,
-    ]);
+    await expect(panel.getByTestId("list-card")).toHaveText([/Groceries.*Empty/, /Reading.*Empty/]);
 
     // Keyboard reorder: focus the handle, Space to lift, arrow, Space to drop.
     await expect(page.getByRole("dialog")).toHaveCount(0);

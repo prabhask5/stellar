@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 /** Subscribes to a media query. False during SSR and the first client render. */
 export function useMediaQuery(query: string): boolean {
@@ -28,10 +28,17 @@ export const useIsDesktop = () => useMediaQuery("(min-width: 1024px)");
 export const useIsTouch = () => useMediaQuery("(pointer: coarse)");
 export const useReducedMotionPref = () => useMediaQuery("(prefers-reduced-motion: reduce)");
 
+const never = () => () => {};
+/**
+ * False on the server and while its markup is being hydrated, true from then on. A page that
+ * is navigated to is true in its very first render, so it is whole when it arrives.
+ */
 export function useMounted(): boolean {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  return mounted;
+  return useSyncExternalStore(
+    never,
+    () => true,
+    () => false,
+  );
 }
 
 /**

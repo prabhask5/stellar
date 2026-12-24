@@ -6,7 +6,8 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useKeyboardInset, useSettledViewport } from "@/components/ui/use-media";
 import { ApiRequestError } from "@/lib/client/api";
 import { queryClient } from "@/lib/client/cache";
-import "@/lib/client/data/core";
+import { fetchTable, TABLES } from "@/lib/client/data/core";
+import { focusStats } from "@/lib/client/data/focus-stats";
 import { useReady } from "@/lib/client/data/hooks";
 import { isDemo } from "@/lib/client/demo";
 import { whenIdle } from "@/lib/client/idle";
@@ -72,7 +73,17 @@ function DemoProviders({ children }: { children: ReactNode }) {
 }
 
 function LiveProviders({ children }: { children: ReactNode }) {
-  const persister = useMemo(() => createIdbPersister(), []);
+  const persister = useMemo(() => {
+    const stored = createIdbPersister();
+    return {
+      ...stored,
+      restoreClient: async () => {
+        const client = await stored.restoreClient();
+        if (!client) useSync.setState({ fresh: true });
+        return client;
+      },
+    };
+  }, []);
   useKeyboardInset();
   useSettledViewport();
 
@@ -81,6 +92,7 @@ function LiveProviders({ children }: { children: ReactNode }) {
     let cancelled = false;
     let retry: ReturnType<typeof setTimeout> | null = null;
     let delay = 2000;
+    let cancelRest = () => {};
     // Known connection details (from a previous launch) let cached data and queued changes work at once.
     if (readMeta()) useReady.setState({ ready: true });
     const stopOutbox = startOutbox();
@@ -96,6 +108,11 @@ function LiveProviders({ children }: { children: ReactNode }) {
           delay = 2000;
           useReady.setState({ ready: true });
           stopRealtime = startRealtime(deviceKind());
+          // The pages not opened yet: whole when they are, and there when offline.
+          cancelRest = whenIdle(() => {
+            for (const table of TABLES) void fetchTable(table).catch(() => {});
+            void queryClient.prefetchQuery(focusStats);
+          });
         })
         .catch((err: unknown) => {
           // Unauthorized: getSession already left for the PIN screen. Anything else heals.
@@ -142,6 +159,7 @@ function LiveProviders({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pageshow", onPageShow);
       cancelSync();
+      cancelRest();
       stopOutbox();
       stopRealtime?.();
     };

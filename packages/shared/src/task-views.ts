@@ -2,7 +2,7 @@
  * Task views as pure filters over one task array. "Same task object everywhere;
  * views are just filters." Mirrors SQL `sp_tasks_view`.
  */
-import { type DateStr, formatShortDate, formatTime, relativeDayName } from "./dates.ts";
+import { addDays, type DateStr, formatShortDate, formatTime, relativeDayName } from "./dates.ts";
 
 export interface TaskLike {
   id: string;
@@ -168,7 +168,12 @@ export function dueLabel(
   if (task.due_date === null) return null;
   if (isOverdue(task, today)) {
     return {
-      text: context === "home" ? "Overdue" : formatShortDate(task.due_date, today),
+      text:
+        context === "home"
+          ? "Overdue"
+          : task.due_date === addDays(today, -1)
+            ? "Yesterday"
+            : formatShortDate(task.due_date, today),
       tone: "warning",
     };
   }

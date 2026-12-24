@@ -1,19 +1,21 @@
 "use client";
 
 import type { TaskList } from "@stellar/db";
-import { listCounts, needsRebalance } from "@stellar/shared";
-import { useEffect, useMemo, useState } from "react";
+import { needsRebalance } from "@stellar/shared";
+import { type HTMLAttributes, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Button, IconButton } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm";
+import { Orbit } from "@/components/ui/celestial";
 import { cx } from "@/components/ui/cx";
 import { EmojiPicker } from "@/components/ui/emoji-picker";
 import { TextField } from "@/components/ui/field";
 import { DragIcon, PlusIcon } from "@/components/ui/icons";
-import { EmptyState } from "@/components/ui/page";
+import { EmptyState, SectionTitle } from "@/components/ui/page";
 import { Sheet } from "@/components/ui/sheet";
 import { Sortable, SortableItem } from "@/components/ui/sortable";
 import { keys, queryClient } from "@/lib/client/cache";
-import { useCollection } from "@/lib/client/data/hooks";
+import { useCollection, useToday } from "@/lib/client/data/hooks";
+import { SAMPLE_LISTS, sampleTasks } from "@/lib/client/data/sample";
 import {
   createTaskList,
   deleteTaskList,
@@ -25,17 +27,24 @@ import { enqueue } from "@/lib/client/outbox";
 export interface ListCardProps {
   emoji: string;
   name: string;
-  /** "12 tasks", or a progress line for goal lists. */
-  meta: React.ReactNode;
+  /** "3 left", or a progress line for goal lists. */
+  meta: ReactNode;
   onOpen: () => void;
-  handle?: React.HTMLAttributes<HTMLElement>;
+  handle?: HTMLAttributes<HTMLElement>;
   dragging?: boolean;
-  children?: React.ReactNode;
-  /** Top-right adornment, e.g. the mini planet on goal lists. */
-  corner?: React.ReactNode;
+  children?: ReactNode;
+  /** Top-right: the list's orbit, or its planet. */
+  corner?: ReactNode;
+  /** A wash of colour (see `wash-*`). */
+  wash?: string;
+  /** Goal lists are a little taller: they carry a bar. */
+  kind?: "task" | "goal";
 }
 
-/** Card with a 44px emoji tile, name, count or progress, and a 6-dot drag handle. */
+/**
+ * A list as a tile: emoji, name, how much is left. It is dragged by the handle that shows
+ * under the mouse, or by holding a finger on it.
+ */
 export function ListCard({
   emoji,
   name,
@@ -45,40 +54,46 @@ export function ListCard({
   dragging,
   children,
   corner,
+  wash,
+  kind = "task",
 }: ListCardProps) {
   return (
     <div
-      className={cx(
-        "glass relative flex h-full flex-col rounded-card transition-[box-shadow,transform] duration-200",
-        dragging && "scale-[1.03] shadow-[0_18px_44px_rgba(0,0,0,0.5)]",
-      )}
-      data-testid="list-card"
+      className={cx("sp-tile glass h-full rounded-card", wash, dragging && "scale-[1.03]")}
+      data-testid={kind === "goal" ? "goal-list-card" : "list-card"}
       data-list={name}
+      onTouchStart={handle?.onTouchStart}
     >
       <button
         type="button"
         onClick={onOpen}
-        className="flex flex-1 flex-col items-start rounded-card p-4 text-left"
+        className={cx(
+          "no-hit flex size-full flex-col items-start rounded-[inherit] p-4 text-left",
+          kind === "goal" ? "min-h-[150px]" : "min-h-[132px]",
+        )}
       >
-        {/* Named by its content ("Open Groceries 3 tasks"), so what is heard contains what is seen. */}
-        <span className="sr-only">Open </span>
-        <span
-          className="mb-3 flex size-11 items-center justify-center rounded-[14px] bg-fill-subtle text-[22px] leading-none"
-          aria-hidden="true"
-        >
-          {emoji}
+        <span className="sp-ink block w-full">
+          {/* Named by its content ("Open Groceries 3 left"), so what is heard contains what is seen. */}
+          <span className="sr-only">Open </span>
+          <span className="block text-[26px] leading-8" aria-hidden="true">
+            <span data-bone="tile" className="inline-block">
+              {emoji}
+            </span>
+          </span>
+          {corner}
+          <span className="mt-5 block truncate text-[15px] font-semibold leading-5 text-fg">
+            {name}
+          </span>
+          {children}
+          <span className="block text-[13px] leading-[18px] text-fg-2 tnum">{meta}</span>
         </span>
-        <span className="block w-full truncate text-headline text-fg">{name}</span>
-        {children}
-        <span className="mt-0.5 block text-footnote text-fg-2 tnum">{meta}</span>
       </button>
-      {corner && <span className="pointer-events-none absolute right-10 top-4">{corner}</span>}
       {handle && (
         <button
           type="button"
           {...handle}
           aria-label={`Reorder ${name}`}
-          className="absolute right-1.5 top-2 flex size-9 cursor-grab touch-none items-center justify-center rounded-chip text-fg-2/70 hover:bg-fill-hover hover:text-fg active:cursor-grabbing"
+          className="sp-quiet absolute bottom-2 right-1.5 z-[1] grid size-9 cursor-grab touch-none place-items-center rounded-chip text-fg-2 hover:bg-fill-selected hover:text-fg active:cursor-grabbing touch:sr-only"
         >
           <DragIcon size={18} />
         </button>
@@ -215,7 +230,9 @@ export function rebalance(
   setTimeout(() => void queryClient.invalidateQueries({ queryKey: keys.table(table) }), 1200);
 }
 
-/** Task lists: reorderable emoji cards with open-task counts and a "+" to create. */
+const TILE_WASH = ["wash-mint", "wash-lilac", "wash-blue", "wash-rose", "wash-gold"] as const;
+
+/** Task lists: reorderable tiles with how much is left in each, and a "+" to create. */
 export function TaskListsPanel({
   onOpen,
   columns = 2,
@@ -223,34 +240,42 @@ export function TaskListsPanel({
   onOpen: (list: TaskList) => void;
   columns?: 2 | 3;
 }) {
-  const { rows: lists, loading } = useCollection("sp_task_lists");
+  const { rows, loading } = useCollection("sp_task_lists");
   const { rows: tasks } = useCollection("sp_tasks");
+  const today = useToday();
   const [creating, setCreating] = useState(false);
-  const sorted = useMemo(() => [...lists].sort((a, b) => a.sort_order - b.sort_order), [lists]);
-  const counts = useMemo(() => listCounts(tasks), [tasks]);
+  const sorted = useMemo(
+    () => (loading ? [...SAMPLE_LISTS] : [...rows].sort((a, b) => a.sort_order - b.sort_order)),
+    [rows, loading],
+  );
+  const counts = useMemo(() => {
+    const by = new Map<string, { total: number; open: number }>();
+    for (const t of loading ? sampleTasks(today) : tasks) {
+      if (!t.list_id) continue;
+      const n = by.get(t.list_id) ?? { total: 0, open: 0 };
+      n.total++;
+      if (!t.completed) n.open++;
+      by.set(t.list_id, n);
+    }
+    return by;
+  }, [tasks, loading, today]);
 
   return (
     <section aria-labelledby="task-lists-title" data-testid="task-lists">
-      <div className="mb-2 flex items-center justify-between">
-        <h2 id="task-lists-title" className="text-title3">
-          Task lists
-        </h2>
-        <IconButton
-          label="New task list"
-          variant="glass"
-          size={36}
-          onClick={() => setCreating(true)}
-        >
-          <PlusIcon size={18} />
-        </IconButton>
-      </div>
-      <p className="mb-4 text-footnote text-fg-2">
-        Drag to reorder. List tasks stay out of Today and All.
-      </p>
-      {sorted.length === 0 && !loading ? (
-        <div className="glass rounded-card">
+      <SectionTitle
+        id="task-lists-title"
+        action={
+          <IconButton label="New task list" size={36} onClick={() => setCreating(true)}>
+            <PlusIcon size={18} />
+          </IconButton>
+        }
+      >
+        Task lists
+      </SectionTitle>
+      {sorted.length === 0 ? (
+        <div className="glass mt-3 rounded-card">
           <EmptyState
-            title="No lists yet."
+            title="No lists yet"
             body="Lists hold tasks without dates: groceries, ideas, a packing list."
             className="py-8"
           />
@@ -265,22 +290,30 @@ export function TaskListsPanel({
         >
           <div
             className={cx(
-              "grid gap-3",
+              "mt-3 grid gap-3",
               columns === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2",
             )}
           >
-            {sorted.map((list) => {
-              const n = counts.get(list.id) ?? 0;
+            {sorted.map((list, i) => {
+              const n = counts.get(list.id) ?? { total: 0, open: 0 };
               return (
                 <SortableItem key={list.id} id={list.id}>
                   {({ handle, dragging }) => (
                     <ListCard
                       emoji={list.emoji}
                       name={list.name}
-                      meta={n === 1 ? "1 task" : `${n} tasks`}
+                      meta={n.open > 0 ? `${n.open} left` : n.total > 0 ? "All done" : "Empty"}
                       onOpen={() => onOpen(list)}
                       handle={handle}
                       dragging={dragging}
+                      wash={TILE_WASH[i % TILE_WASH.length]}
+                      corner={
+                        n.total > 0 && (
+                          <span className="absolute right-3 top-3">
+                            <Orbit total={n.total} done={n.total - n.open} />
+                          </span>
+                        )
+                      }
                     />
                   )}
                 </SortableItem>

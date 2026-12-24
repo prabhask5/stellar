@@ -14,3 +14,5 @@ tests/playwright-report
 tests/**/.tmp
 # managed by prabhask5/standards
 .github/workflows/ci.yml
+# the approved prototype, kept as it was
+tests/approved

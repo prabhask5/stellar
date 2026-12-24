@@ -15,6 +15,7 @@ import {
   syncPush,
 } from "@/lib/client/push";
 import { toast, toastError } from "@/lib/client/toast";
+import { ApplePushRow } from "./apple-push";
 import { Section } from "./parts";
 
 // One status for the whole app, so the switch in Settings and the prompt on Focus can never
@@ -147,6 +148,7 @@ export function NotificationsSection() {
             }
           />
         )}
+        <ApplePushRow />
       </GroupedList>
       {status?.support === "supported" && (
         <p className="px-1 text-footnote text-fg-2">{IOS_HINT}</p>

@@ -18,9 +18,14 @@ interface UiState {
   setLocked: (locked: boolean) => void;
 }
 
-export const LINGER_MS = 600;
+/**
+ * How long a completed task stays where it was, struck through, before it leaves. Counted
+ * from the last one completed, so several done in a row leave together and nothing slides
+ * under the next tap.
+ */
+export const LINGER_MS = 1750;
 
-const lingerTimers = new Map<string, ReturnType<typeof setTimeout>>();
+let lingerTimer: ReturnType<typeof setTimeout> | null = null;
 
 export const useUi = create<UiState>((set, get) => ({
   commandOpen: false,
@@ -32,18 +37,13 @@ export const useUi = create<UiState>((set, get) => ({
   // closes up under the finger puts another task where the next tap lands.
   linger: (id) => {
     set((s) => ({ lingering: new Set(s.lingering).add(id) }));
-    for (const each of [...lingerTimers.keys(), id]) {
-      clearTimeout(lingerTimers.get(each));
-      lingerTimers.set(
-        each,
-        setTimeout(() => get().unlinger(each), LINGER_MS),
-      );
-    }
+    if (lingerTimer) clearTimeout(lingerTimer);
+    lingerTimer = setTimeout(() => {
+      lingerTimer = null;
+      set({ lingering: new Set() });
+    }, LINGER_MS);
   },
   unlinger: (id) => {
-    const pending = lingerTimers.get(id);
-    if (pending) clearTimeout(pending);
-    lingerTimers.delete(id);
     if (!get().lingering.has(id)) return;
     const next = new Set(get().lingering);
     next.delete(id);

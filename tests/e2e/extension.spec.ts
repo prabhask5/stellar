@@ -40,22 +40,21 @@ async function launch(
 }
 
 async function connect(popup: Page, appUrl: string): Promise<void> {
-  await popup
-    .getByLabel("Stellar Planner address")
-    .fill(`  ${appUrl.replace("http://", "")}/focus  `);
-  await popup.getByRole("button", { name: "Continue" }).click();
-  await expect(
-    popup.getByRole("status").filter({ hasText: "Found Stellar Planner" }),
-  ).toBeVisible();
+  await popup.getByLabel("Address").fill(`  ${appUrl.replace("http://", "")}/focus  `);
+  await popup.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(popup.getByRole("status").filter({ hasText: "Found your planner" })).toBeVisible();
   for (const digit of PIN) await popup.getByRole("button", { name: digit, exact: true }).click();
   await popup.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(popup.getByTestId("clock")).toHaveText("25:00", { timeout: 20_000 });
+  await expect(popup.getByTestId("timer-clock")).toHaveText("25:00", { timeout: 20_000 });
 }
 
 // The pages evaluated below are extension pages, where the `chrome` API exists.
 interface ExtensionApi {
   declarativeNetRequest: { getDynamicRules: () => Promise<unknown[]> };
-  action: { getBadgeText: (details: object) => Promise<string> };
+  action: {
+    getBadgeText: (details: object) => Promise<string>;
+    getTitle: (details: object) => Promise<string>;
+  };
   storage: { local: { get: (keys: null) => Promise<Record<string, unknown>> } };
 }
 declare const chrome: ExtensionApi;
@@ -68,7 +67,8 @@ const state = async () =>
   )[0]!;
 const rules = (popup: Page) =>
   popup.evaluate(() => chrome.declarativeNetRequest.getDynamicRules().then((r) => r.length));
-const badge = (popup: Page) => popup.evaluate(() => chrome.action.getBadgeText({}));
+/** What the toolbar icon says (its picture is checked in tests/unit/extension). */
+const toolbar = (popup: Page) => popup.evaluate(() => chrome.action.getTitle({}));
 
 test.describe("browser extension", () => {
   test.beforeEach(({ browserName }, info) => {
@@ -108,11 +108,11 @@ test.describe("browser extension", () => {
       const popup = await context.newPage();
       await popup.setViewportSize({ width: 360, height: 600 });
       await popup.goto(`chrome-extension://${id}/popup.html`);
-      await expect(popup.getByRole("heading", { name: "Connect your planner" })).toBeVisible();
+      await expect(popup.getByRole("heading", { name: "Find your planner" })).toBeVisible();
 
       // A wrong PIN is refused with the server's generic message.
-      await popup.getByLabel("Stellar Planner address").fill(baseURL!);
-      await popup.getByRole("button", { name: "Continue" }).click();
+      await popup.getByLabel("Address").fill(baseURL!);
+      await popup.getByRole("button", { name: "Connect", exact: true }).click();
       for (const digit of "000000")
         await popup.getByRole("button", { name: digit, exact: true }).click();
       await popup.getByRole("button", { name: "Connect", exact: true }).click();
@@ -123,13 +123,13 @@ test.describe("browser extension", () => {
 
       await connect(popup, baseURL!);
       await expect(popup.getByRole("status").filter({ hasText: "Synced" })).toBeVisible();
-      await expect(popup.getByText("Blocks during focus")).toBeVisible();
+      await expect(popup.getByText("Will block")).toBeVisible();
       expect(
         (await sql(`select kind from sp_devices where kind = 'extension' and revoked_at is null`))
           .length,
       ).toBe(1);
       expect(await rules(popup)).toBe(0);
-      expect(await badge(popup)).toBe("");
+      expect(await toolbar(popup)).toBe("Stellar Focus: ready");
 
       // A tab already open on a site that is about to be blocked.
       const open = await context.newPage();
@@ -138,11 +138,13 @@ test.describe("browser extension", () => {
 
       // Start from the popup: every device follows, and blocking begins.
       await popup.getByRole("button", { name: "Start focus" }).click();
-      await expect(popup.getByTestId("clock")).toHaveText(/^24:5\d$/);
+      await expect(popup.getByTestId("timer-clock")).toHaveText(/^24:5\d$/);
       await expect(popup.getByText("Blocking now")).toBeVisible();
       await expect.poll(async () => (await state()).status).toBe("running");
       await expect.poll(() => rules(popup)).toBe(3);
-      expect(await badge(popup)).toBe("25");
+      expect(await toolbar(popup)).toBe("Stellar Focus: focusing, 25 minutes left");
+      // No number is put over the icon.
+      expect(await popup.evaluate(() => chrome.action.getBadgeText({}))).toBe("");
       await popup.screenshot({ path: `${SHOTS_DIR}/desktop/extension-popup.png` });
 
       // The already-open tab was redirected to the block page, which counts down live.
@@ -154,11 +156,9 @@ test.describe("browser extension", () => {
       await expect(open.getByRole("heading", { name: "This orbit is closed." })).toBeVisible();
       await expect(open.getByText(`${SITE} is blocked until your focus phase ends.`)).toBeVisible();
       await expect(open.getByText("Focus · Round 1 of 4")).toBeVisible();
-      const first = await open.getByTestId("countdown").innerText();
-      await expect(open.getByTestId("countdown")).not.toHaveText(first, { timeout: 3000 });
-      await expect(
-        open.getByText(`Synced with 127.0.0.1:${PORT} · Blocking Social, News`),
-      ).toBeVisible();
+      const first = await open.getByTestId("timer-clock").innerText();
+      await expect(open.getByTestId("timer-clock")).not.toHaveText(first, { timeout: 3000 });
+      await expect(open.getByText("Synced with your planner")).toBeVisible();
       await open.screenshot({ path: `${SHOTS_DIR}/desktop/extension-blocked.png` });
       // No bypass is offered.
       await expect(open.getByRole("link")).toHaveCount(0);
@@ -211,16 +211,23 @@ test.describe("browser extension", () => {
       await popup.getByRole("button", { name: "Skip phase" }).click();
       await expect.poll(async () => (await state()).phase).toBe("short_break");
       await expect.poll(() => rules(popup)).toBe(0);
-      await expect(open.getByRole("heading", { name: "Focus complete" })).toBeVisible();
-      const link = open.getByRole("link", { name: `Continue to ${SITE}` });
-      await expect(link).toHaveAttribute("href", `http://${SITE}:${PORT}/api/health`);
-      await link.click();
-      await expect(open.locator("body")).toContainText('"status":"ok"');
-      expect(await badge(popup)).toBe("");
+      await open.bringToFront();
+      await expect(open.getByRole("heading", { name: "Open again." })).toBeVisible();
+      await expect(open.getByText("Focus done")).toBeVisible();
+      await expect(open.getByRole("link", { name: SITE })).toHaveAttribute(
+        "href",
+        `http://${SITE}:${PORT}/api/health`,
+      );
+      // Nothing has to be pressed: the page that was wanted opens by itself.
+      await expect(open.locator("body")).toContainText('"status":"ok"', { timeout: 15_000 });
+      await popup.bringToFront();
+      expect(await toolbar(popup)).toBe("Stellar Focus: ready");
 
-      // Breaks show "B" on the badge and never block.
+      // A break is shown in lilac, and never blocks.
       await popup.getByRole("button", { name: "Start short break" }).click();
-      await expect.poll(() => badge(popup)).toBe("B");
+      await expect.poll(() => toolbar(popup)).toBe("Stellar Focus: on a break, 5 minutes left");
+      await expect(popup.getByText("Everything is open")).toBeVisible();
+      await expect(popup.getByText("Open for now")).toBeVisible();
       expect(await rules(popup)).toBe(0);
 
       // Disconnect clears the session and any rules.
@@ -228,7 +235,7 @@ test.describe("browser extension", () => {
       await popup.getByRole("button", { name: "Settings" }).click();
       await expect(popup.getByText(baseURL!)).toBeVisible();
       await popup.getByRole("button", { name: "Disconnect" }).click();
-      await expect(popup.getByRole("heading", { name: "Connect your planner" })).toBeVisible();
+      await expect(popup.getByRole("heading", { name: "Find your planner" })).toBeVisible();
       expect(
         await popup.evaluate(() =>
           chrome.storage.local.get(null).then((all) => Object.keys(all).length),
@@ -260,7 +267,7 @@ test.describe("browser extension", () => {
       await expect(tab).toHaveURL(/blocked\.html\?site=youtube\.com/);
       // With no network at all, the alarm set for phase_ends_at removes the rules.
       await expect.poll(() => rules(popup), { timeout: 15_000 }).toBe(0);
-      await expect(tab.getByRole("heading", { name: "Focus complete" })).toBeVisible();
+      await expect(tab.getByRole("heading", { name: "Open again." })).toBeVisible();
       await context.setOffline(false);
     } finally {
       await context.close();

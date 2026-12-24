@@ -24,12 +24,12 @@ export function Chip({
       type={type}
       aria-pressed={rest["aria-pressed"] ?? active}
       className={cx(
-        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-chip border font-medium",
-        "transition-[transform,background-color,border-color,color] duration-100 active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100",
-        size === "md" ? "h-9 px-3 text-[14px]" : "h-8 px-2.5 text-[13px]",
+        "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-chip font-medium",
+        "transition-[transform,background-color,box-shadow,color] duration-100 active:scale-[0.96] disabled:opacity-40 disabled:active:scale-100",
+        size === "md" ? "h-9 px-[13px] text-[14px]" : "h-8 px-2.5 text-[13px]",
         active
-          ? "border-accent-line bg-accent-soft text-accent"
-          : "border-hairline bg-fill-subtle text-fg-2 hover:bg-fill-selected hover:text-fg",
+          ? "bg-accent-soft text-accent shadow-[inset_0_0_0_1px_var(--sp-accent-line)]"
+          : "soft text-fg-2 hover:text-fg",
         className,
       )}
       {...rest}

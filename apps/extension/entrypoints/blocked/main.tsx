@@ -1,15 +1,69 @@
-import { isBlockingActive, phaseLabel } from "@stellar/shared/timer";
-import { useEffect, useMemo } from "react";
+import { phaseLabel } from "@stellar/shared/timer";
+import { play } from "@stellar/ui-tokens/motion";
+import { emitCosmic } from "@stellar/universe/bus";
+import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { clock, decide, remaining } from "../../lib/blocking.ts";
+import { decide, localEndsAt } from "../../lib/blocking.ts";
+import { Face } from "../../lib/face.tsx";
 import { parseBlockedLocation } from "../../lib/rules.ts";
+import type { Snapshot } from "../../lib/types.ts";
 import { send, useLink, useNow } from "../../lib/use-link.ts";
 import "./style.css";
 
+// The page answers at once; the galaxy comes when it can.
+const Sky = lazy(() => import("../../lib/sky.tsx").then((m) => ({ default: m.Sky })));
+
+/** How long the light of the end is watched before the page that was wanted opens. */
+const BACK_AFTER_MS = 2800;
+/** A page opened by itself a moment ago and closed again is not opened by itself once more. */
+const AGAIN_MS = 15_000;
+
+/** The timer as it stands once the focus phase has run out here and nobody has said so yet. */
+function next(snapshot: Snapshot, now: number): Snapshot {
+  const { state, settings } = snapshot;
+  if (state.status !== "running" || state.phase !== "focus") return snapshot;
+  // Still running: the site was taken off its list, and the phase goes on.
+  if ((localEndsAt(snapshot) ?? 0) > now) return snapshot;
+  const long = state.round % Math.max(1, settings.rounds_before_long) === 0;
+  return {
+    ...snapshot,
+    state: { ...state, status: "awaiting", phase: long ? "long_break" : "short_break" },
+  };
+}
+
+/** Goes back to the page that was wanted, as soon as somebody is looking. */
+function useWayBack(target: string | null, open: boolean): void {
+  useEffect(() => {
+    if (!open || !target) return;
+    const key = `back:${target}`;
+    if (Date.now() - Number(sessionStorage.getItem(key) ?? 0) < AGAIN_MS) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const go = () => {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      timer = setTimeout(() => {
+        // The rules are taken away by the background; it has done so once it answers.
+        void send({ type: "resync" })
+          .catch(() => undefined)
+          .then(() => {
+            sessionStorage.setItem(key, String(Date.now()));
+            window.location.replace(target);
+          });
+      }, BACK_AFTER_MS);
+    };
+    go();
+    document.addEventListener("visibilitychange", go);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", go);
+    };
+  }, [target, open]);
+}
+
 /**
- * Shown instead of a blocked site. There is deliberately no way to unlock it:
- * the only way through is for the focus phase to end (pausing does not count),
- * from any device.
+ * Shown instead of a blocked site. There is deliberately no way to unlock it: the only way
+ * through is for the focus phase to end (pausing does not count), from any device. Then the
+ * light bursts past the edge, and the page that was wanted opens.
  */
 function Blocked() {
   const { loaded, connection, snapshot, status } = useLink();
@@ -18,6 +72,8 @@ function Blocked() {
     () => parseBlockedLocation(window.location.search, window.location.hash),
     [],
   );
+  const ring = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
 
   // Ask the background for fresh state when the page opens and when it regains focus.
   useEffect(() => {
@@ -27,105 +83,117 @@ function Blocked() {
     return () => window.removeEventListener("focus", refresh);
   }, []);
 
-  if (!loaded) return null;
-
   const decision = decide(snapshot, now);
-  const blocking =
+  const closed =
     decision.block &&
     (site === "" || decision.patterns.some((p) => site === p || site.endsWith(`.${p}`)));
+  useWayBack(target, loaded && !closed);
+
+  // The moment it opens, seen from here.
+  const was = useRef(false);
+  useEffect(() => {
+    if (!loaded) return;
+    if (was.current && !closed) {
+      emitCosmic({ type: "focus_completed" });
+      play(
+        ring.current?.querySelector(".halo"),
+        [
+          { transform: "scale(1)", opacity: 1 },
+          { transform: "scale(3.2)", opacity: 0 },
+        ],
+        1500,
+      );
+      play(
+        title.current,
+        [
+          { opacity: 0, filter: "blur(10px)", transform: "scale(1.1)" },
+          { opacity: 1, filter: "none", transform: "none" },
+        ],
+        800,
+      );
+    }
+    was.current = closed;
+  }, [loaded, closed]);
+
+  if (!loaded) return null;
+
   const state = snapshot?.state;
-  const host = connection ? new URL(connection.appUrl).host : null;
-  const lists = snapshot?.blocking.lists.map((l) => l.name).join(", ") ?? "";
-
-  if (!blocking || !snapshot || !state) {
-    const completed = state && !isBlockingActive(state);
-    return (
-      <main className="blocked">
-        <div className="eclipse" role="img" aria-label="Focus complete">
-          <div className="eclipse__halo" />
-          <div className="eclipse__disk" />
-          <div className="eclipse__body">
-            <p className="eyebrow eclipse__eyebrow">
-              {completed && state.phase !== "focus" ? phaseLabel(state.phase) : "Clear"}
-            </p>
-            <p className="eclipse__time" style={{ fontSize: 44, margin: "10px 0" }}>
-              Open
-            </p>
-          </div>
+  const over = snapshot ? next(snapshot, now) : null;
+  const after = over !== null && over.state.phase !== "focus";
+  const live = closed || (over?.state.phase === "focus" && over.state.status !== "idle");
+  const paused = state?.status === "paused";
+  return (
+    <>
+      <Suspense>
+        <Sky behind={ring} />
+      </Suspense>
+      <main className="blocked sp-focus" data-open={!closed || undefined}>
+        <div ref={ring}>
+          {live && snapshot && state ? (
+            <Face
+              snapshot={snapshot}
+              now={now}
+              eyebrow={`Focus · Round ${state.round} of ${snapshot.settings.rounds_before_long}`}
+              caption={paused ? "paused" : "remaining"}
+            />
+          ) : (
+            over && (
+              <Face
+                snapshot={over}
+                now={now}
+                done
+                eyebrow={after ? "Focus done" : phaseLabel(over.state.phase)}
+                caption={
+                  !after
+                    ? "Open"
+                    : over.settings.short_break_min === 5 && over.state.phase === "short_break"
+                      ? "Take five"
+                      : "Take a break"
+                }
+              />
+            )
+          )}
         </div>
-        <h1 className="blocked__title">Focus complete</h1>
-        <p className="blocked__line">
-          {site ? `${site} is open again.` : "Your sites are open again."}
-        </p>
-        {target && (
-          <a className="btn btn--primary blocked__action" href={target} rel="noreferrer">
-            Continue to {site || "the site"}
-          </a>
+        <h1 ref={title}>{closed ? "This orbit is closed." : "Open again."}</h1>
+        {closed ? (
+          <p className="blocked__line">
+            {site || "This site"} is blocked until your focus phase ends.
+            {paused ? " The timer is paused, and the block stays on." : ""}
+          </p>
+        ) : (
+          <p className="blocked__line">
+            {target ? (
+              <>
+                Taking you back to{" "}
+                <a href={target} rel="noreferrer">
+                  {site || new URL(target).hostname}
+                </a>
+                .
+              </>
+            ) : (
+              "Your sites are open."
+            )}
+          </p>
         )}
-        <Footer host={host} status={status} text={host ? `Synced with ${host}` : "Not connected"} />
+        <p className="blocked__foot">
+          <span
+            className={
+              status === "connected"
+                ? "dot dot--live"
+                : status === "offline"
+                  ? "dot dot--warn"
+                  : "dot"
+            }
+            aria-hidden="true"
+          />
+          {!connection
+            ? "Not connected"
+            : status === "offline"
+              ? "Offline. The timer runs on."
+              : "Synced with your planner"}
+        </p>
       </main>
-    );
-  }
-
-  const left = remaining(snapshot, now);
-  const total = state.phase_total_ms ?? snapshot.settings.focus_min * 60_000;
-  const done = total > 0 ? Math.min(1, Math.max(0, 1 - left / total)) : 0;
-  const paused = state.status === "paused";
-
-  return (
-    <main className="blocked">
-      <div
-        className="eclipse"
-        role="timer"
-        aria-label={`${clock(snapshot, now)} remaining in this focus phase`}
-      >
-        <div className="eclipse__halo" />
-        <div className="eclipse__disk" />
-        <div className="eclipse__body">
-          <p className="eyebrow eclipse__eyebrow">
-            Focus · Round {state.round} of {snapshot.settings.rounds_before_long}
-          </p>
-          <p className="eclipse__time" data-testid="countdown">
-            {clock(snapshot, now)}
-          </p>
-          <p className="eclipse__caption">{paused ? "paused" : "remaining"}</p>
-        </div>
-      </div>
-      <h1 className="blocked__title">This orbit is closed.</h1>
-      <p className="blocked__line">
-        {site || "This site"} is blocked until your focus phase ends.
-        {paused ? " The timer is paused, and the block stays on." : ""}
-      </p>
-      <div
-        className="blocked__progress"
-        role="progressbar"
-        aria-label="Focus phase progress"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(done * 100)}
-      >
-        <span style={{ width: `${done * 100}%` }} />
-      </div>
-      <Footer
-        host={host}
-        status={status}
-        text={`${status === "offline" ? "Offline, last synced with" : "Synced with"} ${host ?? "your planner"}${lists ? ` · Blocking ${lists}` : ""}`}
-      />
-    </main>
-  );
-}
-
-function Footer({ status, text }: { host: string | null; status: string; text: string }) {
-  return (
-    <p className="blocked__footer">
-      <span
-        className={
-          status === "connected" ? "dot dot--live" : status === "offline" ? "dot dot--warn" : "dot"
-        }
-        aria-hidden="true"
-      />
-      {text}
-    </p>
+    </>
   );
 }
 

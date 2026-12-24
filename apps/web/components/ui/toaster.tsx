@@ -1,15 +1,21 @@
 "use client";
 
-import { AnimatePresence, useReducedMotion } from "motion/react";
-import * as m from "motion/react-m";
-import { useEffect } from "react";
-import { type Toast, useToasts } from "@/lib/client/toast";
-import { cx } from "./cx";
-import { CheckIcon, WarningIcon } from "./icons";
+import { AnimatePresence, usePresence } from "motion/react";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef } from "react";
+import { calm, OUT, play, SPRING } from "@/lib/client/motion";
+import { type Toast, type ToastTone, useToasts } from "@/lib/client/toast";
+
+const LIGHT: Record<ToastTone, string> = {
+  default: "var(--sp-star-0)",
+  success: "var(--sp-mint)",
+  quiet: "var(--sp-lilac)",
+  error: "var(--sp-danger)",
+};
 
 function ToastItem({ toast }: { toast: Toast }) {
   const dismiss = useToasts((s) => s.dismiss);
-  const reduce = useReducedMotion();
+  const [present, remove] = usePresence();
+  const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const t = setTimeout(() => dismiss(toast.id), toast.duration);
@@ -18,71 +24,74 @@ function ToastItem({ toast }: { toast: Toast }) {
     // completed"), which must give its Undo the full time again.
   }, [toast.id, toast.duration, toast.shownAt, dismiss]);
 
+  // It springs up from below the edge, and sinks back.
+  useLayoutEffect(() => {
+    play(
+      ref.current,
+      [
+        { opacity: 0, transform: "translateY(90px)" },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: 500, easing: SPRING },
+    );
+  }, []);
+  useEffect(() => {
+    if (present || !remove) return;
+    const gone = setTimeout(remove, 400);
+    ref.current?.animate(
+      [{}, { opacity: 0, ...(calm() ? {} : { transform: "translateY(90px)" }) }],
+      { duration: 250, easing: OUT, fill: "forwards" },
+    );
+    return () => clearTimeout(gone);
+  }, [present, remove]);
+
+  const action = toast.undo
+    ? { label: "Undo", run: toast.undo }
+    : toast.action && { label: toast.action.label, run: toast.action.run };
   return (
-    <m.div
-      layout={!reduce}
+    <div
+      ref={ref}
       role={toast.tone === "error" ? "alert" : "status"}
-      initial={reduce ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.97 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.97 }}
-      transition={{ type: "spring", stiffness: 400, damping: 32 }}
-      className="glass-strong pointer-events-auto flex min-h-12 w-full items-center gap-3 rounded-[16px] py-1.5 pl-4 pr-1.5 shadow-[0_12px_36px_rgba(0,0,0,0.45)]"
+      inert={!present}
+      className="glass-strong pointer-events-auto flex min-h-[50px] max-w-full items-center gap-3 rounded-[25px] py-1 pl-[18px] pr-[18px] text-[14px] font-medium leading-5"
     >
-      {toast.tone !== "default" && (
-        <span className={cx("shrink-0", toast.tone === "error" ? "text-danger" : "text-success")}>
-          {toast.tone === "error" ? <WarningIcon size={18} /> : <CheckIcon size={18} />}
-        </span>
-      )}
-      <p className="min-w-0 flex-1 py-1.5 text-[15px] leading-5 text-fg">{toast.message}</p>
-      {toast.undo && (
+      <span
+        className="sp-dot"
+        style={{ "--c": LIGHT[toast.tone] } as CSSProperties}
+        aria-hidden="true"
+      />
+      <p className="min-w-0 py-2 text-fg">{toast.message}</p>
+      {action && (
         <button
           type="button"
           onClick={() => {
-            toast.undo?.();
+            action.run();
             dismiss(toast.id);
           }}
-          className="h-9 shrink-0 rounded-chip px-3 text-[15px] font-semibold text-accent hover:bg-fill-hover"
+          className="-mr-1.5 h-10 shrink-0 rounded-chip px-1.5 font-semibold text-accent"
         >
-          Undo
+          {action.label}
         </button>
       )}
-      {toast.action && (
-        <button
-          type="button"
-          onClick={() => {
-            toast.action?.run();
-            dismiss(toast.id);
-          }}
-          className="h-9 shrink-0 rounded-chip px-3 text-[15px] font-semibold text-accent hover:bg-fill-hover"
-        >
-          {toast.action.label}
-        </button>
-      )}
-    </m.div>
+    </div>
   );
 }
 
-/** Glass toasts at the bottom of the screen, above the tab bar and the home indicator. */
+/** What just happened, and its Undo, above the tab bar and the home indicator. */
 export function Toaster() {
   const toasts = useToasts((s) => s.toasts);
   return (
     <div
       role="region"
       aria-label="Notifications"
-      className="pointer-events-none fixed inset-x-0 z-[80] flex flex-col items-center gap-2 md:items-end"
-      style={{
-        bottom: "calc(var(--toast-bottom, max(16px, var(--sab))) + var(--kb))",
-        paddingLeft: "max(16px, var(--sal))",
-        paddingRight: "max(16px, var(--sar))",
-      }}
+      className="pointer-events-none fixed right-0 z-[80] flex flex-col items-center gap-2 px-4"
+      style={{ left: "var(--nav-w)", bottom: "calc(var(--toast-bottom) + var(--kb))" }}
     >
-      <div className="flex w-full max-w-[420px] flex-col gap-2">
-        <AnimatePresence initial={false}>
-          {toasts.map((t) => (
-            <ToastItem key={t.id} toast={t} />
-          ))}
-        </AnimatePresence>
-      </div>
+      <AnimatePresence initial={false}>
+        {toasts.map((t) => (
+          <ToastItem key={t.id} toast={t} />
+        ))}
+      </AnimatePresence>
     </div>
   );
 }

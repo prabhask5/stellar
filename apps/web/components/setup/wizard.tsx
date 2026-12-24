@@ -1,25 +1,38 @@
 "use client";
 
 import { isDateStr } from "@stellar/shared";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { PinPad } from "@/components/auth/pin-pad";
 import { rememberPinLength } from "@/components/auth/lock-screen";
 import { Button, Spinner } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { FieldShell, inputClass, TextArea, TextField } from "@/components/ui/field";
-import { GlassCard } from "@/components/ui/glass-card";
 import {
   CheckIcon,
   ChevronLeftIcon,
   CopyIcon,
   InfoIcon,
-  SparkleIcon,
   WarningIcon,
   XIcon,
 } from "@/components/ui/icons";
+import { Mark } from "@/components/ui/mark";
+import { PageTitle } from "@/components/ui/page";
+import { ProgressBar } from "@/components/ui/progress";
 import { SegmentedControl } from "@/components/ui/segmented";
+import { SKY, useSkyView } from "@/components/universe/use-sky-view";
 import { api, ApiRequestError } from "@/lib/client/api";
 import { deviceKind, deviceName } from "@/lib/client/device";
+import { loadLight } from "@/lib/client/light";
+import { play, SOFT } from "@/lib/client/motion";
 
 type Step = "welcome" | "connect" | "database" | "pin" | "profile" | "done";
 const ORDER: Step[] = ["welcome", "connect", "database", "pin", "profile", "done"];
@@ -108,7 +121,7 @@ export function SetupWizard() {
 
   const index = ORDER.indexOf(step);
   return (
-    <Frame progress={state.pinReset ? null : index} total={ORDER.length}>
+    <Frame step={state.pinReset ? undefined : step} near={index > ORDER.indexOf("connect")}>
       {step === "welcome" && <Welcome state={state} onNext={() => go("connect")} />}
       {step === "connect" && (
         <Connect
@@ -128,87 +141,98 @@ export function SetupWizard() {
 }
 
 // ── layout ──────────────────────────────────────────────────────────────────
+/** What the way through setup is marked with. Welcome comes before it, and done after. */
+const STOPS = ["Supabase", "Tables", "PIN", "Your days"];
+
+/** Four places on one orbit; its light has come as far as you have. */
+function Route({ at }: { at: number }) {
+  return (
+    <ol
+      className="sp-route mx-1.5 mb-[22px] flex justify-between md:mb-7"
+      style={{ "--at": Math.min(1, at / (STOPS.length - 1)) } as CSSProperties}
+      role="progressbar"
+      aria-label="Setup progress"
+      aria-valuemin={1}
+      aria-valuemax={STOPS.length}
+      aria-valuenow={at + 1}
+      aria-valuetext={STOPS[at]}
+    >
+      {STOPS.map((name, i) => {
+        const state = i < at ? "done" : i === at ? "now" : "ahead";
+        return (
+          <li
+            key={name}
+            data-state={state}
+            className={cx(
+              "flex w-[18px] flex-col items-center gap-2.5 whitespace-nowrap text-[13px] leading-5",
+              state === "now" ? "font-semibold text-fg" : "text-fg-2",
+            )}
+          >
+            <i />
+            <span className="hidden md:block">{name}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function Frame({
   children,
-  progress,
-  total,
+  step,
+  near = false,
 }: {
-  children: React.ReactNode;
-  progress?: number | null;
-  total?: number;
+  children: ReactNode;
+  step?: Step;
+  /** There is a database: the galaxy comes closer. */
+  near?: boolean;
 }) {
+  const card = useRef<HTMLDivElement>(null);
+  useSkyView(near ? SKY.nearer : SKY.far);
+  useEffect(() => {
+    let stop = () => {};
+    void loadLight()
+      .then((light) => (stop = light.startGlass()))
+      .catch(() => {});
+    return () => stop();
+  }, []);
+  // Every step comes up out of the sky like the first one did.
+  useLayoutEffect(() => {
+    play(card.current, [{ opacity: 0, transform: "translateY(26px) scale(0.97)" }, {}], {
+      duration: 720,
+      easing: SOFT,
+    });
+  }, [step]);
+  const at = step ? ORDER.indexOf(step) - 1 : -1;
   return (
-    <main className="flex min-h-dvh flex-col items-center px-safe pb-safe pt-safe md:justify-center">
-      <div className="my-auto w-full max-w-[480px] py-6">
-        {typeof progress === "number" && total ? (
-          <div
-            className="mb-5 flex justify-center gap-1.5"
-            role="progressbar"
-            aria-label="Setup progress"
-            aria-valuemin={1}
-            aria-valuemax={total}
-            aria-valuenow={progress + 1}
-          >
-            {Array.from({ length: total }, (_, i) => (
-              <span
-                key={i}
-                className={cx(
-                  "h-1 rounded-full transition-all duration-300",
-                  i === progress
-                    ? "w-6 bg-accent"
-                    : i < progress
-                      ? "w-1.5 bg-accent/60"
-                      : "w-1.5 bg-track",
-                )}
-              />
-            ))}
-          </div>
-        ) : null}
-        <GlassCard
-          strong
-          radius="hero"
-          className="animate-fade-up p-6 md:p-8"
-          data-testid="setup-card"
-        >
-          {children}
-        </GlassCard>
+    <main className="flex min-h-dvh flex-col items-center justify-center pb-safe pt-safe">
+      <div
+        ref={card}
+        className="glass wash-lilac my-4 w-[560px] max-w-[calc(100vw-32px)] rounded-[32px] px-[22px] pb-6 pt-[26px] md:px-[34px] md:pb-[30px] md:pt-8"
+        data-testid="setup-card"
+      >
+        {at >= 0 && at < STOPS.length && <Route at={at} />}
+        {children}
       </div>
     </main>
   );
 }
 
-function Header({
-  title,
-  body,
-  eyebrow,
-}: {
-  title: string;
-  body?: React.ReactNode;
-  eyebrow?: string;
-}) {
+function Header({ title, body }: { title: string; body?: ReactNode }) {
   return (
-    <header className="mb-6">
-      {eyebrow && <p className="eyebrow mb-2 text-accent">{eyebrow}</p>}
-      <h1 className="text-title1">{title}</h1>
-      {body && <p className="mt-2 text-subhead text-fg-2">{body}</p>}
+    <header className="mb-4">
+      <h1 className="text-[28px] font-semibold leading-[34px] tracking-[-0.014em]">{title}</h1>
+      {body && <p className="mt-1.5 text-[15px] leading-[21px] text-fg-2">{body}</p>}
     </header>
   );
 }
 
-function Note({
-  tone = "info",
-  children,
-}: {
-  tone?: "info" | "warning";
-  children: React.ReactNode;
-}) {
+function Note({ tone = "info", children }: { tone?: "info" | "warning"; children: ReactNode }) {
   return (
     <div
       className={cx(
-        "flex gap-2.5 rounded-button border p-3 text-footnote",
-        tone === "warning"
-          ? "border-warning/30 bg-warning/10 text-warning"
-          : "border-hairline bg-fill-subtle text-fg-2",
+        "flex gap-2.5 rounded-button p-3 text-footnote",
+        tone === "warning" ? "bg-warning/10 text-warning" : "soft text-fg-2",
       )}
     >
       <span className="mt-px shrink-0">
@@ -219,7 +243,16 @@ function Note({
   );
 }
 
-function Footer({ onBack, children }: { onBack?: () => void; children: React.ReactNode }) {
+function Footer({
+  onBack,
+  note,
+  children,
+}: {
+  onBack?: () => void;
+  /** Said beside the button, where there is room. */
+  note?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="mt-7 flex items-center gap-3">
       {onBack && (
@@ -227,7 +260,8 @@ function Footer({ onBack, children }: { onBack?: () => void; children: React.Rea
           <ChevronLeftIcon size={20} />
         </Button>
       )}
-      <div className="flex-1">{children}</div>
+      {note && <p className="flex-1 text-[13px] leading-[18px] text-fg-2 max-md:hidden">{note}</p>}
+      <div className={note ? "max-md:flex-1" : "flex-1"}>{children}</div>
     </div>
   );
 }
@@ -236,12 +270,12 @@ function Footer({ onBack, children }: { onBack?: () => void; children: React.Rea
 function Welcome({ state, onNext }: { state: SetupState; onNext: () => void }) {
   return (
     <div className="text-center">
-      <span className="mx-auto mb-6 flex size-16 items-center justify-center rounded-full border border-accent-line bg-accent-soft text-accent">
-        <SparkleIcon size={30} strokeWidth={2} />
+      <span className="mx-auto mb-5 block w-fit">
+        <Mark size={88} />
       </span>
-      <h1 className="text-large-title">Stellar Planner</h1>
+      <PageTitle>Stellar Planner</PageTitle>
       <p className="mx-auto mt-3 max-w-[340px] text-subhead text-fg-2">
-        Tasks, goals, routines and focus, in a universe that grows with everything you finish. Setup
+        Tasks, goals, routines and focus, in front of a galaxy that answers everything you do. Setup
         takes about two minutes.
       </p>
       {state.appSecretSource === "file" && (
@@ -311,13 +345,12 @@ function Connect({
   return (
     <form onSubmit={submit} noValidate>
       <Header
-        eyebrow="Step 1 of 4"
-        title="Connect Supabase"
-        body="Your data lives in your own Supabase. These keys are stored encrypted on this server and never leave it."
+        title="Connect your Supabase"
+        body="Your data stays in your own database. Keys are encrypted inside your container."
       />
       <div className="flex flex-col gap-4">
         <TextField
-          label="Supabase URL"
+          label="Address"
           name="url"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
@@ -336,7 +369,7 @@ function Connect({
           required
         />
         <TextField
-          label="Anon key"
+          label="Public key"
           name="anonKey"
           type="password"
           value={anonKey}
@@ -348,10 +381,10 @@ function Connect({
           spellCheck={false}
           mono
           disabled={env.anonKey}
-          hint={env.anonKey ? envHint : undefined}
+          hint={env.anonKey ? envHint : "Supabase calls it the anon or publishable key."}
         />
         <TextField
-          label="Service role key"
+          label="Secret key"
           name="serviceRoleKey"
           type="password"
           value={serviceRoleKey}
@@ -366,7 +399,7 @@ function Connect({
           hint={
             env.serviceRoleKey
               ? envHint
-              : "Used only by this server, to create your private account."
+              : "The service role or secret key. Only this server uses it, to create your account."
           }
         />
         <TextField
@@ -419,9 +452,18 @@ function Connect({
         </p>
       )}
 
-      <Footer onBack={onBack}>
+      <Footer
+        onBack={onBack}
+        note={
+          <>
+            Set in the environment instead?
+            <br />
+            Then this step is skipped.
+          </>
+        }
+      >
         <Button type="submit" variant="primary" size="lg" block loading={busy}>
-          {busy ? "Checking" : "Test and continue"}
+          {busy ? "Checking" : "Check and continue"}
         </Button>
       </Footer>
     </form>
@@ -459,9 +501,91 @@ interface MigrationRow {
   error?: string;
 }
 
-function titleCase(name: string): string {
-  const s = name.replace(/_/g, " ");
-  return s.charAt(0).toUpperCase() + s.slice(1);
+/** What each migration brings, in the owner's words. */
+const BRINGS: Record<string, string> = {
+  core: "Your account and settings",
+  tasks: "Tasks and lists",
+  goals: "Goals",
+  routines: "Routines and logs",
+  focus: "Focus sessions and block lists",
+  universe: "The first universe",
+  sync_and_maintenance: "Live changes",
+  quotes: "Quotes",
+  server_time: "One clock for every device",
+  polish_pass_1: "Polish",
+  remove_progression: "Fewer things to keep",
+  events: "Events",
+  remove_universe_progression: "A lighter universe",
+  every_device: "A star for every device",
+};
+const brings = (name: string): string => {
+  const plain = name.replace(/_/g, " ");
+  return BRINGS[name] ?? plain.charAt(0).toUpperCase() + plain.slice(1);
+};
+
+const ROW_PX = 34;
+const SHOWN_ROWS = 6;
+
+/** Six of the migrations around the one that runs; the list moves up as they get done. */
+function Migrations({ rows, failed }: { rows: MigrationRow[]; failed: boolean }) {
+  const done = rows.filter((r) => r.status === "done" || r.status === "skipped").length;
+  const first = Math.max(0, Math.min(done - 3, rows.length - SHOWN_ROWS));
+  if (rows.length === 0)
+    return (
+      <p className="flex items-center gap-2.5 py-2 text-fg-2" data-testid="migrations">
+        <Spinner /> Connecting to the database
+      </p>
+    );
+  return (
+    <>
+      <div
+        className={cx("mt-3.5", failed ? "max-h-[300px] overflow-y-auto" : "overflow-hidden")}
+        style={failed ? undefined : { height: Math.min(rows.length, SHOWN_ROWS) * ROW_PX }}
+      >
+        <ul
+          aria-label="Migrations"
+          data-testid="migrations"
+          className="transition-transform duration-500 ease-(--out) motion-reduce:transition-none"
+          style={failed ? undefined : { transform: `translateY(${-first * ROW_PX}px)` }}
+        >
+          {rows.map((r) => (
+            <li
+              key={r.version}
+              data-status={r.status}
+              className={cx("py-[7px] leading-5", r.status === "pending" && "opacity-50")}
+            >
+              <span className="flex justify-between gap-4">
+                <span className="truncate">{brings(r.name)}</span>
+                <span
+                  className={cx(
+                    "shrink-0",
+                    r.status === "running"
+                      ? "text-accent"
+                      : r.status === "failed"
+                        ? "text-danger"
+                        : "text-mint",
+                  )}
+                >
+                  {r.status === "running"
+                    ? "Now"
+                    : r.status === "failed"
+                      ? "Failed"
+                      : r.status === "pending"
+                        ? ""
+                        : "Done"}
+                </span>
+              </span>
+              {r.error && <p className="mt-0.5 break-words text-footnote text-danger">{r.error}</p>}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <ProgressBar value={done / rows.length} label="Tables" className="mt-4" />
+      <p className="mt-3 text-[13px] leading-[18px] text-fg-2 tnum">
+        {done} of {rows.length}
+      </p>
+    </>
+  );
 }
 
 function Database({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
@@ -593,37 +717,15 @@ function Database({ onBack, onNext }: { onBack: () => void; onNext: () => void }
   return (
     <div>
       <Header
-        eyebrow="Step 2 of 4"
-        title="Prepare the database"
+        title={phase === "done" ? "The tables are there" : "Making the tables"}
         body={
           phase === "manual"
             ? "No direct database connection is available, so this step is done by hand. It takes a minute."
-            : "Creating the tables Stellar Planner needs. They are all prefixed sp_, so they sit safely beside anything else in your database."
+            : "All prefixed sp_, beside whatever else is in your database. Safe to run again at any time."
         }
       />
 
-      {phase !== "manual" && (
-        <ul className="flex flex-col gap-2.5" aria-label="Migrations" data-testid="migrations">
-          {rows.map((r) => (
-            <li key={r.version} className="flex gap-2.5 text-subhead" data-status={r.status}>
-              <StatusDot status={r.status} />
-              <div className="min-w-0">
-                <p className={r.status === "pending" ? "text-fg-2" : "text-fg"}>
-                  {titleCase(r.name)}
-                </p>
-                {r.error && (
-                  <p className="mt-0.5 break-words text-footnote text-danger">{r.error}</p>
-                )}
-              </div>
-            </li>
-          ))}
-          {rows.length === 0 && (
-            <li className="flex items-center gap-2.5 text-subhead text-fg-2">
-              <Spinner /> Connecting to the database
-            </li>
-          )}
-        </ul>
-      )}
+      {phase !== "manual" && <Migrations rows={rows} failed={phase === "failed"} />}
 
       {phase === "manual" && sql && (
         <div className="flex flex-col gap-4">
@@ -747,7 +849,6 @@ function CreatePin({ reset, onNext }: { reset: boolean; onNext: () => void }) {
   return (
     <div className="flex flex-col items-center text-center">
       <Header
-        eyebrow={reset ? "PIN reset" : "Step 3 of 4"}
         title={confirming ? "Enter it again" : reset ? "Create a new PIN" : "Create your PIN"}
         body={
           confirming
@@ -757,6 +858,7 @@ function CreatePin({ reset, onNext }: { reset: boolean; onNext: () => void }) {
       />
       <PinPad
         label={confirming ? "Confirm PIN" : "New PIN"}
+        submitLabel={null}
         value={pin}
         onChange={(v) => {
           setPin(v);
@@ -874,7 +976,6 @@ function Profile({ onNext }: { onNext: () => void }) {
       noValidate
     >
       <Header
-        eyebrow="Step 4 of 4"
         title="About you"
         body="Used for your day, week and life progress. All of it is optional and can be changed later in Settings."
       />
@@ -961,8 +1062,8 @@ function Done({ state }: { state: SetupState }) {
   return (
     <div>
       <div className="text-center">
-        <span className="mx-auto mb-6 flex size-16 items-center justify-center rounded-full border border-accent-line bg-accent-soft text-accent">
-          <CheckIcon size={30} strokeWidth={2.4} />
+        <span className="mx-auto mb-5 block w-fit">
+          <Mark size={88} />
         </span>
         <h1 className="text-title1">You&rsquo;re all set</h1>
         <p className="mx-auto mt-2 max-w-[340px] text-subhead text-fg-2">

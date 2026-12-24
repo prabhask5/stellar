@@ -19,9 +19,9 @@ export default defineConfig({
       "packages/shared/**",
       "packages/db/**",
       "packages/ui-tokens/**",
+      "packages/universe/**",
       // Only so the lockfile matches the workspace; not part of the extension.
       "apps/web/package.json",
-      "packages/universe/package.json",
     ],
     // Tests live in the root tests/ folder, which is not included above.
     excludeSources: ["**/*.test.*", "**/*.spec.*"],

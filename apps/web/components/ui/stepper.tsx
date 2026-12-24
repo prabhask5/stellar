@@ -5,7 +5,6 @@ import { haptic } from "@/lib/client/haptics";
 import { formatAmount } from "@stellar/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cx } from "./cx";
-import { MinusIcon, PlusIcon } from "./icons";
 
 export interface StepperProps {
   value: number;
@@ -102,20 +101,23 @@ export function Stepper({
       onPointerLeave={stop}
       onPointerCancel={stop}
       onContextMenu={(e) => e.preventDefault()}
-      className="flex h-11 w-11 items-center justify-center text-fg transition-colors duration-100 hover:bg-fill-hover active:bg-fill-thumb disabled:text-fg-2/40 lg:h-9 lg:w-10"
+      className="flex h-[38px] w-11 items-center justify-center text-fg transition-colors duration-100 hover:bg-fill-selected active:bg-fill-thumb disabled:text-fg-2/40"
     >
-      {dir > 0 ? <PlusIcon size={18} /> : <MinusIcon size={18} />}
+      <span aria-hidden="true" className="pb-0.5 text-[20px] leading-9">
+        {dir > 0 ? "+" : "−"}
+      </span>
     </button>
   );
 
   return (
     <div
       className={cx(
-        "inline-flex select-none items-stretch overflow-hidden rounded-chip border border-hairline bg-fill-subtle",
+        "sp-stepper soft inline-flex shrink-0 select-none items-stretch overflow-hidden rounded-[12px]",
         className,
       )}
       role="group"
       aria-label={label}
+      data-bone="block"
     >
       {button(-1)}
       <span className="w-px self-stretch bg-separator" aria-hidden="true" />

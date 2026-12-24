@@ -84,7 +84,7 @@ export function listProgress(goals: readonly GoalLike[]): ListProgress {
   return {
     fraction,
     over: complete === total ? raw / total : fraction,
-    percent: Math.round(fraction * 100),
+    percent: toPercent(fraction),
     complete,
     total,
     allComplete: complete === total,
@@ -161,8 +161,9 @@ export function timeProgress(
   };
 }
 
+/** A whole percentage. 100 is kept for what is finished: 199 of 200 is 99. */
 export function toPercent(fraction: number): number {
-  return Math.round(clamp01(fraction) * 100);
+  return fraction >= 1 ? 100 : Math.min(99, Math.round(clamp01(fraction) * 100));
 }
 
 /** "1h 15m", "45m", "0m". */

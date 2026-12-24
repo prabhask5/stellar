@@ -97,6 +97,13 @@ describe("routine day completion", () => {
       instanceProgress({ type: "progress", total_amount: 8, completed: false, amount: 99 }),
     ).toBe(1);
   });
+
+  it("says 100% only for what is finished", () => {
+    expect(toPercent(199 / 200)).toBe(99);
+    expect(toPercent(0.9999)).toBe(99);
+    expect(toPercent(1)).toBe(100);
+    expect(toPercent(0.004)).toBe(0);
+  });
 });
 
 describe("time progress", () => {

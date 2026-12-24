@@ -29,7 +29,7 @@ test.describe("app shell", () => {
       /Good (morning|afternoon|evening|night)/,
     );
     const card = page.getByTestId("today-card");
-    await expect(card.getByText("Clear skies. Nothing left in orbit today.")).toBeVisible();
+    await expect(card.getByText("Nothing left in orbit today.")).toBeVisible();
     await expect(card.getByText("None today")).toBeVisible();
     await shot("home-empty");
 
@@ -97,7 +97,7 @@ test.describe("app shell", () => {
       )
       .toBe(1);
 
-    await expect(page.getByTestId("devices")).toContainText("This device");
+    await expect(page.getByTestId("devices")).toContainText("This one");
     await expect(page.getByTestId("connection")).toContainText("Connected");
     await expect(page.getByTestId("connection")).toContainText(new URL(SUPABASE_URL).host);
     await shot("settings");
@@ -207,8 +207,8 @@ test.describe("app shell", () => {
     await Promise.all([page.goto("/"), page2.goto("/")]);
     const card1 = page.getByTestId("today-card");
     const card2 = page2.getByTestId("today-card");
-    await expect(card1.getByText("Clear skies.")).toBeVisible();
-    await expect(card2.getByText("Clear skies.")).toBeVisible();
+    await expect(card1.getByText("Clear skies")).toBeVisible();
+    await expect(card2.getByText("Clear skies")).toBeVisible();
     await Promise.all(listening);
     await realtimeDelivering(page, page2);
 

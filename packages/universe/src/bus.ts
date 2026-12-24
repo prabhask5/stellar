@@ -9,20 +9,36 @@ export interface ScreenPoint {
   y: number;
 }
 
+/** On every event: the device it happened on, when that is not this one. */
+interface Elsewhere {
+  device?: string;
+}
+interface Item extends Elsewhere {
+  id: string;
+  /** The control that was tapped. */
+  origin?: ScreenPoint;
+}
+
 export type CosmicEvent =
-  | { type: "task_created"; id: string; origin?: ScreenPoint }
-  | { type: "task_completed"; id: string; origin?: ScreenPoint }
-  | { type: "task_uncompleted"; id: string; origin?: ScreenPoint }
-  | { type: "task_deleted"; id: string; origin?: ScreenPoint }
-  | { type: "overdue_postponed"; count: number }
+  | ({ type: "task_created" } & Item)
+  | ({ type: "task_completed" } & Item)
+  | ({ type: "task_uncompleted" } & Item)
+  | ({ type: "task_deleted" } & Item)
+  /** The last open task of the day is done. */
+  | ({ type: "tasks_cleared" } & Elsewhere)
+  | ({ type: "overdue_postponed"; count: number; origin?: ScreenPoint } & Elsewhere)
   /** `amount` is the size of the step as a share of the goal's total, 0…1. */
-  | { type: "goal_progress"; id: string; amount: number; origin?: ScreenPoint }
-  | { type: "goal_completed"; id: string; origin?: ScreenPoint }
-  | { type: "routine_checked"; id: string; origin?: ScreenPoint }
-  | { type: "routine_day_complete"; date: string }
+  | ({ type: "goal_progress"; amount: number } & Item)
+  | ({ type: "goal_completed" } & Item)
+  | ({ type: "routine_checked" } & Item)
+  | ({ type: "routine_day_complete"; date: string; origin?: ScreenPoint } & Elsewhere)
+  /** A date the owner was counting down to is here. */
+  | { type: "event_arrived"; id: string }
   | { type: "focus_started" }
   | { type: "focus_break" }
-  | { type: "focus_completed" };
+  | { type: "focus_completed" }
+  /** Another device came into the sky. */
+  | { type: "device_joined"; device: string };
 
 export type CosmicEventType = CosmicEvent["type"];
 export type CosmicListener = (event: CosmicEvent) => void;
@@ -32,14 +48,17 @@ export const COSMIC_EVENT_TYPES: readonly CosmicEventType[] = [
   "task_completed",
   "task_uncompleted",
   "task_deleted",
+  "tasks_cleared",
   "overdue_postponed",
   "goal_progress",
   "goal_completed",
   "routine_checked",
   "routine_day_complete",
+  "event_arrived",
   "focus_started",
   "focus_break",
   "focus_completed",
+  "device_joined",
 ];
 
 const listeners = new Set<CosmicListener>();
@@ -51,9 +70,26 @@ const BACKLOG_MAX = 24;
 const log: CosmicEventType[] = [];
 const LOG_MAX = 200;
 
+/**
+ * What stands between an event and the sky. The interface puts itself here (see
+ * `components/light`): a spark first flies from the control into the galaxy, and the event
+ * is delivered when it lands.
+ */
+type Conductor = (event: CosmicEvent, deliver: (event: CosmicEvent) => void) => void;
+let conductor: Conductor | null = null;
+
+export function setConductor(next: Conductor | null): void {
+  conductor = next;
+}
+
 export function emitCosmic(event: CosmicEvent): void {
   log.push(event.type);
   if (log.length > LOG_MAX) log.shift();
+  if (conductor) conductor(event, deliver);
+  else deliver(event);
+}
+
+function deliver(event: CosmicEvent): void {
   if (listeners.size === 0) {
     backlog.push({ event, at: Date.now() });
     if (backlog.length > BACKLOG_MAX) backlog.shift();
@@ -88,6 +124,7 @@ export function cosmicLog(): readonly CosmicEventType[] {
 /** Test hook. */
 export function resetCosmicBus(): void {
   listeners.clear();
+  conductor = null;
   backlog.length = 0;
   log.length = 0;
 }

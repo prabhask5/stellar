@@ -1,6 +1,6 @@
 // Upcoming events on the Goals page: add, live countdown in the owner's time zone, the
 // phone and desktop layouts, edit, delete with Undo.
-import { ensureConfigured, expect, isPhone, signIn, sql, test, wipeData } from "./support/helpers";
+import { ensureConfigured, expect, signIn, sql, test, wipeData } from "./support/helpers";
 import { expectInvariants } from "./support/invariants";
 
 const OWNER = "(select id from auth.users where email = 'owner@stellar.local')";
@@ -14,7 +14,7 @@ test.describe("upcoming events", () => {
     await signIn(context);
   });
 
-  test("add an event, watch it count down, edit it, delete it and undo", async ({ page }, info) => {
+  test("add an event, watch it count down, edit it, delete it and undo", async ({ page }) => {
     await page.goto("/goals");
     const section = page.getByTestId("upcoming-events");
     await expect(section.getByRole("heading", { name: "Upcoming events" })).toBeVisible();
@@ -44,10 +44,8 @@ test.describe("upcoming events", () => {
     const featured = section.getByTestId("event-featured");
     await expect(featured).toContainText("Product launch");
     await expect(featured).toContainText("Next up");
-    await expect(featured).toHaveAttribute(
-      "data-layout",
-      isPhone(info.project.name) ? "phone" : "desktop",
-    );
+    // Tomorrow is hours, minutes and seconds away.
+    await expect(featured.locator("[data-unit]:visible")).toHaveCount(3);
     await expect
       .poll(async () => (await sql(`select name, time from sp_events`))[0])
       .toEqual({ name: "Product launch", time: null });
@@ -82,7 +80,7 @@ test.describe("upcoming events", () => {
 
   test("counts in the owner's time zone, nearest first, with passed events last", async ({
     page,
-  }, info) => {
+  }) => {
     // The owner lives in Tokyo; the browser does not.
     await sql(`update sp_settings set timezone = 'Asia/Tokyo' where user_id = ${OWNER}`);
     await sql(`
@@ -115,17 +113,12 @@ test.describe("upcoming events", () => {
     await expect(section.getByTestId("event-item").nth(1)).toContainText(/1y 1mo/);
     await expect(section.getByTestId("event-item").nth(2)).toContainText("Passed");
 
-    // Phone: one large number and a line. Desktop: a tile per unit.
-    if (isPhone(info.project.name)) {
-      await expect(featured.getByTestId("event-stack")).toBeVisible();
-      await expect(featured.getByTestId("event-tiles")).toHaveCount(0);
-    } else {
-      await expect(featured.getByTestId("event-tiles")).toBeVisible();
-      const units = await featured
-        .locator("[data-unit]")
-        .evaluateAll((els) => els.map((e) => e.getAttribute("data-unit")));
-      expect(units.slice(-2)).toEqual(["minutes", "seconds"]);
-    }
+    // A tile per unit, down to the second.
+    const units = await featured
+      .getByTestId("event-tiles")
+      .locator("[data-unit]")
+      .evaluateAll((els) => els.map((e) => e.getAttribute("data-unit")));
+    expect(units.slice(-2)).toEqual(["minutes", "seconds"]);
     await expectInvariants(page, "upcoming events");
     await section.scrollIntoViewIfNeeded();
   });

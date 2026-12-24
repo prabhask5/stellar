@@ -29,7 +29,8 @@ export function createProgram(gl: GL, vertex: string, fragment: string): Program
   const count = Number(gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) ?? 0);
   for (let i = 0; i < count; i++) {
     const name = gl.getActiveUniform(program, i)?.name;
-    if (name) uniforms[name] = gl.getUniformLocation(program, name);
+    // An array is reported as `name[0]`; it is set by its plain name.
+    if (name) uniforms[name.replace("[0]", "")] = gl.getUniformLocation(program, name);
   }
   return { program, uniforms };
 }
@@ -57,6 +58,37 @@ export function createPoints(
   });
   gl.bindVertexArray(null);
   return { vao, buffers };
+}
+
+/**
+ * One quad (a strip of four corners in attribute 0) per instance, whose other attributes lie
+ * one after another in `data`: `sizes` floats each, `stride` floats together.
+ */
+export function createInstances(
+  gl: GL,
+  data: Float32Array,
+  stride: number,
+  sizes: readonly number[],
+): PointBuffer & { count: number } {
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const corners = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const instances = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  let offset = 0;
+  sizes.forEach((size, i) => {
+    gl.enableVertexAttribArray(i + 1);
+    gl.vertexAttribPointer(i + 1, size, gl.FLOAT, false, stride * 4, offset * 4);
+    gl.vertexAttribDivisor(i + 1, 1);
+    offset += size;
+  });
+  gl.bindVertexArray(null);
+  return { vao, buffers: [corners, instances], count: data.length / stride };
 }
 
 export function deletePoints(gl: GL, points: PointBuffer | null): void {

@@ -92,14 +92,14 @@ export function InlineSelect<T extends string>({
 export const rowInput =
   "h-11 rounded-chip bg-transparent px-2 text-right text-fg-2 outline-none [color-scheme:dark] hover:text-fg focus-visible:outline-2 focus-visible:outline-accent";
 
-/** "Just now", "5 min ago", "3 h ago", "Nov 20". */
+/** "Just now", "5 minutes ago", "3 hours ago", "Nov 20". */
 export function relativeTime(iso: string, now = Date.now()): string {
   const diff = Math.max(0, now - Date.parse(iso));
   const minutes = Math.floor(diff / 60_000);
   if (minutes < 2) return "Just now";
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 60) return `${minutes} minutes ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
+  if (hours < 24) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
   const days = Math.floor(hours / 24);
   if (days < 7) return days === 1 ? "Yesterday" : `${days} days ago`;
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });

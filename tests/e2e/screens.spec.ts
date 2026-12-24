@@ -248,7 +248,7 @@ test.describe("screens", () => {
     await step("lock", async () => {
       await page.context().clearCookies();
       await page.goto("/lock");
-      await expect(page.getByRole("heading", { name: "Enter your PIN" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
     });
 
     expect(problems, "problems found on the sweep").toEqual([]);

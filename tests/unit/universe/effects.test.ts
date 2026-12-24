@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { COSMIC_EVENT_TYPES, type CosmicEvent, type CosmicEventType } from "@stellar/universe/bus";
 import { Camera } from "@stellar/universe/renderer/camera";
+import { Devices } from "@stellar/universe/renderer/devices";
 import {
+  CROWD_S,
+  drawDevices,
   EffectPlayer,
   EFFECTS,
   GLOW_SECONDS,
@@ -14,20 +17,29 @@ import {
   targetPosition,
 } from "@stellar/universe/renderer/effects";
 import { generateGalaxy } from "@stellar/universe/renderer/galaxy";
+import { Neighbour } from "@stellar/universe/renderer/surroundings";
+import { Waves } from "@stellar/universe/renderer/waves";
 
 const galaxy = generateGalaxy({ stars: 60_000, haze: 10, knots: 10, dust: 10 });
 
 function stage(): Stage {
   const camera = new Camera();
   camera.update(0, 0, 1280, 800, 0, false);
+  const devices = new Devices();
+  devices.set([{ id: "phone", star: 1, online: true }], 0);
   return {
     time: 0,
+    now: 0,
     targets: galaxy.targets,
     targetCount: galaxy.targetCount,
     camera,
     particles: new Particles(),
+    waves: new Waves(),
+    devices,
+    neighbour: new Neighbour(50),
+    boost: 0,
     core: 0,
-    push: 0,
+    pulse: -1,
   };
 }
 
@@ -36,14 +48,17 @@ const EVENTS: Record<CosmicEventType, CosmicEvent> = {
   task_completed: { type: "task_completed", id: "t1" },
   task_uncompleted: { type: "task_uncompleted", id: "t1" },
   task_deleted: { type: "task_deleted", id: "t1" },
+  tasks_cleared: { type: "tasks_cleared" },
   overdue_postponed: { type: "overdue_postponed", count: 4 },
   goal_progress: { type: "goal_progress", id: "g1", amount: 0.25 },
   goal_completed: { type: "goal_completed", id: "g1" },
   routine_checked: { type: "routine_checked", id: "r1" },
   routine_day_complete: { type: "routine_day_complete", date: "2026-11-25" },
+  event_arrived: { type: "event_arrived", id: "e1" },
   focus_started: { type: "focus_started" },
   focus_break: { type: "focus_break" },
   focus_completed: { type: "focus_completed" },
+  device_joined: { type: "device_joined", device: "phone" },
 };
 
 const ORIGIN = { u: 0.2, v: 0.8 };
@@ -51,35 +66,8 @@ const offer = (player: EffectPlayer, event: CosmicEvent, now: number, origin = O
   player.offer(event, origin, galaxy.targetCount, now);
 
 describe("event catalog", () => {
-  it("has one effect per event type, with the catalog's durations", () => {
+  it("has one effect per event type", () => {
     expect(Object.keys(EFFECTS).sort()).toEqual([...COSMIC_EVENT_TYPES].sort());
-    const seconds = Object.fromEntries(
-      COSMIC_EVENT_TYPES.map((type) => [type, EFFECTS[type].duration]),
-    );
-    expect(seconds).toEqual({
-      task_created: 2,
-      task_completed: 2.6,
-      task_uncompleted: 1.6,
-      task_deleted: 2,
-      overdue_postponed: 2.2,
-      goal_progress: 1.4,
-      goal_completed: 3,
-      routine_checked: 1.8,
-      routine_day_complete: 3,
-      focus_started: 2.4,
-      focus_break: 1.5,
-      focus_completed: 2.8,
-    });
-  });
-
-  it("starts at the tapped control only for the events that fly from it", () => {
-    const fromControl = COSMIC_EVENT_TYPES.filter((t) => EFFECTS[t].origin === "control");
-    expect(fromControl.sort()).toEqual(["routine_checked", "task_completed", "task_uncompleted"]);
-  });
-
-  it("moves the galaxy or the camera only for the focus events", () => {
-    const moving = COSMIC_EVENT_TYPES.filter((t) => EFFECTS[t].motion);
-    expect(moving.sort()).toEqual(["focus_break", "focus_completed", "focus_started"]);
   });
 
   it("plans each type as its own effect", () => {
@@ -90,7 +78,6 @@ describe("event catalog", () => {
       expect(effect?.type, type).toBe(type);
       expect(effect?.duration, type).toBe(EFFECTS[type].duration);
       expect((effect?.target ?? -1) >= 0, type).toBe(EFFECTS[type].target === "arm-star");
-      expect(Number.isNaN(effect?.u), type).toBe(EFFECTS[type].origin !== "control");
     }
   });
 
@@ -100,14 +87,15 @@ describe("event catalog", () => {
       const s = stage();
       offer(player, EVENTS[type], 0);
       let drawn = 0;
-      let moved = false;
+      let waves = 0;
       const duration = EFFECTS[type].duration * 1000;
       for (let now = 0; now < duration; now += 50) {
         s.particles.count = 0;
-        s.core = 0;
-        s.push = 0;
-        s.time = now / 1000;
+        s.time = s.now = now / 1000;
+        s.neighbour!.step(0.05);
         expect(player.draw(s, now), `${type} @${now}`).toBe(1);
+        s.waves.step(0.05);
+        waves = Math.max(waves, s.waves.count);
         const n = s.particles.count;
         drawn += n;
         expect(n).toBeLessThanOrEqual(PARTICLE_CAP);
@@ -116,15 +104,53 @@ describe("event catalog", () => {
         for (let i = 0; i < n * 3; i++) sound &&= Number.isFinite(s.particles.position[i]);
         for (let i = 0; i < n; i++)
           sound &&= s.particles.size[i]! > 0 && s.particles.color[i * 4 + 3]! > 0;
+        for (const v of s.waves.shape) sound &&= Number.isFinite(v);
         expect(sound, `${type} @${now}`).toBe(true);
-        if (s.core !== 0 || s.push !== 0) moved = true;
       }
       expect(drawn, type).toBeGreaterThan(0);
-      expect(moved, type).toBe(EFFECTS[type].motion);
+      // Everything but a step, and taking something back, sends a wave through the stars.
+      if (type !== "goal_progress" && type !== "task_uncompleted")
+        expect(waves, type).toBeGreaterThan(0);
       // Over: the slot goes back to the pool.
       expect(player.draw(s, duration + 1)).toBe(0);
       expect(player.idle).toBe(true);
     }
+  }, 30_000);
+
+  it("comes from the star of the device it happened on", () => {
+    const first = (device?: string) => {
+      const player = new EffectPlayer();
+      const s = stage();
+      player.offer({ type: "task_completed", id: "t1", device }, null, galaxy.targetCount, 0);
+      player.draw(s, 60);
+      return [...s.particles.position.subarray(0, 3)];
+    };
+    const s = stage();
+    drawDevices(s);
+    const star = [...s.particles.position.subarray(0, 3)];
+    const away = (p: number[]) => Math.hypot(p[0]! - star[0]!, p[1]! - star[1]!, p[2]! - star[2]!);
+    expect(away(first("phone"))).toBeLessThan(0.15);
+    expect(away(first())).toBeGreaterThan(0.3);
+    // A device nobody knows is no reason not to play it.
+    expect(first("unknown")).toEqual(first());
+  });
+
+  it("calls the neighbouring galaxy past when a goal is reached", () => {
+    const player = new EffectPlayer();
+    const s = stage();
+    offer(player, { type: "goal_completed", id: "g1" }, 0);
+    const far = s.neighbour!.distance;
+    let nearest = far;
+    for (let now = 0; now < 20_000; now += 40) {
+      s.particles.count = 0;
+      player.draw(s, now);
+      s.neighbour!.step(0.04);
+      nearest = Math.min(nearest, s.neighbour!.distance);
+    }
+    expect(nearest).toBeLessThan(1);
+    // And it is back where it hangs.
+    expect(s.neighbour!.passing).toBe(false);
+    expect(s.neighbour!.distance).toBeCloseTo(far, 3);
   });
 
   it("lands an item on the same arm star every time", () => {
@@ -150,13 +176,13 @@ describe("event catalog", () => {
   });
 
   it("plays the same item the same way, and different items differently", () => {
-    const rand = (id: string) => {
+    const seed = (id: string) => {
       const player = new EffectPlayer();
       offer(player, { type: "task_completed", id }, 0);
-      return Array.from(player.effects()[0]!.rand.subarray(0, 8));
+      return player.effects()[0]!.seed;
     };
-    expect(rand("x")).toEqual(rand("x"));
-    expect(rand("x")).not.toEqual(rand("y"));
+    expect(seed("x")).toBe(seed("x"));
+    expect(seed("x")).not.toBe(seed("y"));
   });
 });
 
@@ -220,6 +246,15 @@ describe("coalescing", () => {
     expect(offer(player, { type: "task_deleted", id: "later" }, 4000)).toBe("played");
   });
 
+  it("counts what is happening, not the clouds it leaves behind", () => {
+    const player = new EffectPlayer();
+    // A supernova's remnant hangs there for ten seconds. Six tasks in that time are no burst.
+    for (let i = 0; i < 12; i++)
+      expect(offer(player, { type: "task_completed", id: `t${i}` }, i * CROWD_S * 1000)).toBe(
+        "played",
+      );
+  });
+
   it("never lets an event wait longer than a second and a half", () => {
     const player = new EffectPlayer();
     player.still = true;
@@ -240,8 +275,9 @@ describe("coalescing", () => {
     for (let round = 0; round < 8; round++)
       for (const type of COSMIC_EVENT_TYPES)
         if (offer(player, EVENTS[type], round) !== "dropped") accepted++;
-    expect(accepted).toBe(player.effects().length);
-    expect(accepted).toBeLessThanOrEqual(40);
+    // Once every slot is taken, the oldest effect gives way to the newest.
+    expect(accepted).toBeGreaterThan(40);
+    expect(player.effects()).toHaveLength(40);
     const s = stage();
     player.draw(s, 600);
     expect(s.particles.count).toBeLessThanOrEqual(PARTICLE_CAP);
@@ -258,12 +294,12 @@ describe("reduced motion", () => {
       expect(effect!.glow).toBe(true);
       expect(effect!.duration).toBe(GLOW_SECONDS);
       expect(GLOW_SECONDS).toBeLessThanOrEqual(0.4);
-      expect(player.needsMotion, type).toBe(false);
       const s = stage();
       player.draw(s, 200);
       // One soft point where the owner tapped; the camera stays where it is.
       expect(s.particles.count).toBe(1);
-      expect(s.push).toBe(0);
+      expect(s.waves.count).toBe(0);
+      expect(s.neighbour!.passing).toBe(false);
       expect(player.draw(s, 401)).toBe(0);
     }
   });

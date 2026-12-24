@@ -7,11 +7,20 @@
     ".": "./src/index.ts",
     "./tokens.json": "./tokens.json",
     "./css/*": "./css/*",
-    "./generate": "./src/generate.ts"
+    "./fonts/*": "./fonts/*",
+    "./generate": "./src/generate.ts",
+    "./motion": "./src/motion.ts",
+    "./ring": "./src/ring.tsx"
   },
   "scripts": {
     "generate": "node scripts/generate.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
+  },
+  "dependencies": {
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0"
   }
 }

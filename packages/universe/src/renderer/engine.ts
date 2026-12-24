@@ -10,12 +10,14 @@
  *
  * The frame loop allocates nothing: every array it touches exists before the first frame.
  */
-import { runState } from "../modes.ts";
-import type { FromEngine, PageView, ProbeResult, ToEngine } from "../protocol.ts";
-import { Camera, FRAMINGS } from "./camera.ts";
-import { EffectPlayer, Particles, type Stage } from "./effects.ts";
+import { type PageView, runState, SCROLL_SHARE, scrolls } from "../modes.ts";
+import type { FromEngine, ProbeResult, ToEngine } from "../protocol.ts";
+import { Camera, FOV, nearestTurn } from "./camera.ts";
+import { Devices, MAX_DEVICES, starPosition } from "./devices.ts";
+import { drawDevices, EffectPlayer, Particles, type Stage } from "./effects.ts";
 import { type Galaxy, generateGalaxy } from "./galaxy.ts";
 import {
+  createInstances,
   createPoints,
   createProgram,
   createTarget,
@@ -26,7 +28,7 @@ import {
   type Program,
   type Target,
 } from "./gl.ts";
-import { clamp, easeInOut, lerp } from "./math.ts";
+import { bell, clamp, clamp01, easeInOut, lerp, rng } from "./math.ts";
 import { PALETTE, type Rgb } from "./palette.ts";
 import {
   bufferSize,
@@ -46,16 +48,40 @@ import {
   DOWN_FS,
   FX_FS,
   FX_VS,
+  GAL_FS,
+  GAL_VS,
+  GAS_FS,
+  JET_VS,
   QUAD_VS,
+  SAT_VS,
   STAR_FS,
   STAR_VS,
 } from "./shaders.ts";
+import {
+  GALAXY_STRIDE,
+  JET_POINTS,
+  makeGalaxies,
+  makeJet,
+  makeSatellites,
+  makeWeb,
+  Neighbour,
+  type Satellite,
+} from "./surroundings.ts";
+import { Waves } from "./waves.ts";
 
 const FADE_MS = 300;
-const MOVE_MS = 700;
 /** How fast the scene settles into and out of a focus phase, per second. */
-const FOCUS_RATE = 2.2;
+const FOCUS_RATE = 1.5;
+/** Light an event leaves in the core, per second. */
+const BOOST_RATE = 1.6;
+const GAS_LIGHT = 0.075;
+/** How far the galaxy's centre moves on screen before the interface is told, in parts of it. */
+const PLACE_STEP = 0.0015;
 const BLACK: Rgb = [0, 0, 0];
+const CENTRE = new Float32Array(3);
+const NO_WAVES = new Float32Array(16);
+/** Radii of the two blur rounds of the bloom, in its own pixels. */
+const BLOOM_ROUNDS = [1, 2.4] as const;
 
 type Surface = (OffscreenCanvas | HTMLCanvasElement) & {
   addEventListener: (type: string, listener: (e: Event) => void) => void;
@@ -67,6 +93,10 @@ type Schedule = (callback: (now: number) => void) => number;
 interface Programs {
   star: Program;
   fx: Program;
+  galaxies: Program;
+  satellite: Program;
+  jet: Program;
+  gas: Program;
   down: Program;
   blur: Program;
   composite: Program;
@@ -82,6 +112,19 @@ interface Targets {
   cache: Target;
   /** Event particles over a still sky. */
   fx: Target;
+  gas: Target;
+}
+
+/** What is around the galaxy, on the GPU. */
+interface Around {
+  galaxies: { vao: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number };
+  web: PointBuffer;
+  webCount: number;
+  webGlow: PointBuffer;
+  webGlowCount: number;
+  satellites: { points: PointBuffer; orbit: Satellite }[];
+  jet: PointBuffer;
+  bodies: PointBuffer;
 }
 
 export class Engine {
@@ -103,6 +146,8 @@ export class Engine {
   private sky: PointBuffer | null = null;
   private fxPoints: PointBuffer | null = null;
   private galaxy: Galaxy | null = null;
+  private around: Around | null = null;
+  private surroundings = true;
   private hdr = false;
   private maxPointSize = 64;
   private gpuTier: 0 | 1 | 2 | 3 = 1;
@@ -111,6 +156,15 @@ export class Engine {
   private readonly particles = new Particles();
   private readonly player = new EffectPlayer();
   private readonly stage: Stage;
+  private readonly waves = new Waves();
+  private readonly devices = new Devices();
+  /** Of this frame's particles, how many are the sky's own (device stars, the neighbour's core). */
+  private standing = 0;
+  /** Centre and device stars on screen: as they are, and as the interface last heard. */
+  private readonly place = new Float32Array(2 + MAX_DEVICES * 2);
+  private readonly told = new Float32Array(2 + MAX_DEVICES * 2).fill(NaN);
+  private readonly spot = new Float32Array(3);
+  private readonly placeMessage: FromEngine = { type: "place", at: this.place };
   private plan = new QualityPlan("balanced");
   private probe = new FrameProbe(Infinity);
   private setting: QualitySetting = "auto";
@@ -123,7 +177,9 @@ export class Engine {
   private height = 1;
   private scale = 1;
 
-  private page: PageView = { mode: "live", framing: "page", shiftX: 0, shiftY: 0 };
+  private page!: PageView;
+  /** The page's scroll, in clip space. */
+  private scrolled = 0;
   private visible = true;
   private focusTarget = 0;
   private focusLevel = 0;
@@ -181,8 +237,13 @@ export class Engine {
       targetCount: 0,
       camera: this.camera,
       particles: this.particles,
+      waves: this.waves,
+      devices: this.devices,
+      neighbour: null,
+      now: 0,
+      boost: 0,
       core: 0,
-      push: 0,
+      pulse: -1,
     };
     this.canvas.addEventListener("webglcontextlost", this.onLost);
     this.canvas.addEventListener("webglcontextrestored", this.onRestored);
@@ -203,6 +264,8 @@ export class Engine {
         this.lastLive = false;
         this.setting = message.setting;
         this.page = message.page;
+        this.surroundings = message.surroundings;
+        this.setDevices(message.devices);
         this.focusTarget = this.focusLevel = message.focusing ? 1 : 0;
         this.readGpu();
         const choice = chooseQuality(message.setting, {
@@ -213,7 +276,7 @@ export class Engine {
         this.still = choice.still;
         this.player.still = choice.still;
         this.build();
-        this.camera.snap(FRAMINGS[this.page.framing], this.page.shiftX, this.page.shiftY);
+        this.standAt(this.page);
         this.startProbe();
         this.invalidate();
         return;
@@ -234,6 +297,25 @@ export class Engine {
       }
       case "page":
         this.setPage(message.page);
+        return;
+      case "scroll":
+        this.scrolled = message.by * 2 * SCROLL_SHARE;
+        // While the camera is on its way, it arrives at the place for no scroll at all.
+        if (this.camera.busy || !scrolls(this.page)) return;
+        this.camera.shiftY = this.page.shiftY + this.scrolled;
+        // A still sky does not follow: it would have to be drawn again on every step.
+        if (!this.still) this.wake();
+        return;
+      case "devices":
+        this.setDevices(message.devices);
+        if (this.still) this.invalidate();
+        return;
+      case "surroundings":
+        if (message.on === this.surroundings) return;
+        this.beginFade();
+        this.surroundings = message.on;
+        this.buildAround();
+        this.invalidate();
         return;
       case "quality": {
         this.setting = message.setting;
@@ -268,14 +350,14 @@ export class Engine {
         return;
       }
       case "input": {
-        if (this.page.mode !== "interactive" || this.still) return;
+        if (!this.page.interactive || this.still) return;
         const now = performance.now();
         const input = message.input;
         if (input.type === "grab") this.camera.grab(now);
         else if (input.type === "drag") this.camera.drag(input.dx, input.dy, now);
         else if (input.type === "release") this.camera.release(now);
         else if (input.type === "zoom") this.camera.zoomBy(input.factor, now);
-        else this.camera.reset(now);
+        else this.camera.reset(now, this.page, this.page.yaw ?? undefined);
         this.wake();
         return;
       }
@@ -296,31 +378,42 @@ export class Engine {
     }
   }
 
+  /** The camera at a place, with no way there. */
+  private standAt(page: PageView): void {
+    this.scrolled = 0;
+    this.camera.snap(page, page.shiftX, page.shiftY);
+    if (page.yaw !== null) this.camera.yaw = page.yaw;
+  }
+
+  private setDevices(list: Parameters<Devices["set"]>[0]): void {
+    this.devices.set(list, this.stage.now);
+    this.post({ type: "stars", ids: this.devices.stars.map((s) => s.id) });
+    this.told.fill(NaN);
+  }
+
   private setPage(next: PageView): void {
     const from = this.page;
     this.page = next;
-    const framing = FRAMINGS[next.framing];
-    const tierWaiting = this.plan.waiting !== null;
-    const sameView = from.framing === next.framing && from.mode === next.mode;
-    if (sameView && !tierWaiting) {
-      // Only the layout moved (a resize, a different stage): slide the centre across.
-      if (from.shiftX !== next.shiftX || from.shiftY !== next.shiftY) {
-        // Not a move to animate, and on Home it must not undo the owner's own view.
-        if (this.still) this.beginFade();
-        this.camera.shiftX = next.shiftX;
-        this.camera.shiftY = next.shiftY;
-        this.invalidate();
-      }
+    this.scrolled = 0;
+    if (next.ms <= 0 && next.framing === from.framing && this.plan.waiting === null) {
+      // Only the layout moved (a resize): the galaxy follows, and what the owner did with
+      // their own hand stays.
+      if (this.still) this.beginFade();
+      this.camera.fill = next.fill;
+      this.camera.shiftX = next.shiftX;
+      this.camera.shiftY = next.shiftY;
+      this.invalidate();
       return;
     }
-    if (this.still || tierWaiting) {
+    if (this.still || this.plan.waiting !== null) {
       // A still sky does not travel, and a new tier cannot appear mid-flight: the new view
       // fades in over the old one.
       this.beginFade();
       this.atBoundary();
-      this.camera.snap(framing, next.shiftX, next.shiftY);
+      this.standAt(next);
     } else {
-      this.camera.moveTo(framing, MOVE_MS, next.shiftX, next.shiftY);
+      const yaw = next.yaw === null ? this.camera.yaw : nearestTurn(next.yaw, this.camera.yaw);
+      this.camera.moveTo(next, next.ms, next.shiftX, next.shiftY, yaw);
     }
     this.invalidate();
   }
@@ -338,8 +431,10 @@ export class Engine {
   private settle(): void {
     if (!this.still) return;
     this.focusLevel = this.focusTarget;
-    this.camera.snap(FRAMINGS[this.page.framing], this.page.shiftX, this.page.shiftY);
+    this.standAt(this.page);
     this.player.clear();
+    this.waves.clear();
+    this.stage.boost = 0;
   }
 
   /** The probe has its verdict on Auto's choice. */
@@ -387,6 +482,10 @@ export class Engine {
     this.programs = {
       star: createProgram(gl, STAR_VS, STAR_FS),
       fx: createProgram(gl, FX_VS, FX_FS),
+      galaxies: createProgram(gl, GAL_VS, GAL_FS),
+      satellite: createProgram(gl, SAT_VS, FX_FS),
+      jet: createProgram(gl, JET_VS, FX_FS),
+      gas: createProgram(gl, QUAD_VS, GAS_FS),
       down: createProgram(gl, QUAD_VS, DOWN_FS),
       blur: createProgram(gl, QUAD_VS, BLUR_FS),
       composite: createProgram(gl, QUAD_VS, COMPOSITE_FS),
@@ -458,7 +557,67 @@ export class Engine {
     this.galaxy = g;
     this.stage.targets = g.targets;
     this.stage.targetCount = g.targetCount;
+    this.buildAround();
+  }
+
+  /** What is around the galaxy, or nothing when the owner turned it off. */
+  private buildAround(): void {
+    const gl = this.gl;
+    const old = this.around;
+    if (old) {
+      for (const p of [
+        old.web,
+        old.webGlow,
+        old.jet,
+        old.bodies,
+        ...old.satellites.map((s) => s.points),
+      ])
+        deletePoints(gl, p);
+      for (const b of old.galaxies.buffers) gl.deleteBuffer(b);
+      gl.deleteVertexArray(old.galaxies.vao);
+    }
+    this.around = null;
+    this.stage.neighbour = null;
     this.captured = false;
+    if (!this.surroundings) return;
+    const tier = TIERS[this.plan.current];
+    // One generator for both, so the same universe comes out on every device.
+    const rand = rng(77123);
+    const galaxies = makeGalaxies(rand);
+    const { points, glow } = makeWeb(rand, tier.web);
+    const layer = (l: { orbit: Float32Array; props: Float32Array }) =>
+      createPoints(gl, [
+        [l.orbit, 4],
+        [l.props, 4],
+      ]);
+    const neighbour = new Neighbour(tier.bodies);
+    neighbour.step(0);
+    this.stage.neighbour = neighbour;
+    this.around = {
+      galaxies: createInstances(gl, galaxies, GALAXY_STRIDE, [3, 3, 3, 4, 3]),
+      web: layer(points),
+      webCount: points.count,
+      webGlow: layer(glow),
+      webGlowCount: glow.count,
+      satellites: makeSatellites().map((orbit) => ({
+        orbit,
+        points: createPoints(gl, [
+          [orbit.a, 4],
+          [orbit.b, 4],
+        ]),
+      })),
+      jet: createPoints(gl, [[makeJet(), 4]]),
+      bodies: createPoints(
+        gl,
+        [
+          [neighbour.position, 3],
+          [neighbour.color, 4],
+          [neighbour.size, 1],
+        ],
+        gl.DYNAMIC_DRAW,
+      ),
+    };
+    neighbour.moved = false;
   }
 
   private resize(): void {
@@ -499,6 +658,7 @@ export class Engine {
       q2: make(quarter(w), quarter(h), this.hdr),
       cache: make(quarter(w), quarter(h), this.hdr),
       fx: make(w, h, this.hdr),
+      gas: make(quarter(w), quarter(h), this.hdr),
     };
     this.captured = false;
   }
@@ -510,6 +670,7 @@ export class Engine {
     this.previous = null;
     this.fadeStart = -1;
     this.stars = this.haze = this.knots = this.dust = this.sky = this.fxPoints = null;
+    this.around = null;
     try {
       this.build();
     } catch {
@@ -560,45 +721,66 @@ export class Engine {
     const dt = this.lastLive && live ? clamp(gap / 1000, 0, 0.25) : 0;
     this.lastTick = now;
 
-    // Events first: they add to the core, push the camera and fill the particles.
     const stage = this.stage;
-    stage.time = this.time;
-    stage.core = 0;
-    stage.push = 0;
-    this.particles.count = 0;
-    const playing = this.player.draw(stage, performance.now()) > 0;
-    const hasFx = this.particles.count > 0;
-
+    const neighbour = stage.neighbour;
     if (live) {
       if (this.focusLevel !== this.focusTarget) {
         const next = lerp(this.focusLevel, this.focusTarget, 1 - Math.exp(-FOCUS_RATE * dt));
         this.focusLevel = Math.abs(next - this.focusTarget) < 0.002 ? this.focusTarget : next;
       }
-      // A focus phase turns the galaxy at half speed.
-      this.time += dt * lerp(1, 0.5, this.focusLevel);
+      // A focus phase turns the galaxy at half speed. A neighbour on its way past turns
+      // time itself faster, or nobody could wait for gravity.
+      const passing = neighbour?.passing ? 1 + 9 * bell(neighbour.progress) : 1;
+      this.time += dt * lerp(1, 0.5, this.focusLevel) * passing;
+      stage.now += dt;
+      stage.boost *= Math.exp(-BOOST_RATE * dt);
+      if (stage.pulse >= 0) {
+        stage.pulse += dt;
+        if (stage.pulse > 9) stage.pulse = -1;
+      }
+      neighbour?.step(dt);
+      this.devices.step(dt);
     }
-    this.camera.push = stage.push;
+    this.camera.push = stage.boost * 0.12;
     this.camera.update(
       dt,
       now,
       this.width,
       this.height,
       this.focusLevel,
-      live && this.page.mode === "interactive",
+      live && this.page.interactive,
     );
-    this.coreBoost = Math.max(0.2, 1 + 0.3 * this.focusLevel + stage.core);
+
+    // First what always stands in the sky, then what is happening.
+    stage.time = this.time;
+    stage.core = 0;
+    this.particles.count = 0;
+    if (neighbour) {
+      const x = neighbour.core[0]!;
+      const y = neighbour.core[1]!;
+      const z = neighbour.core[2]!;
+      this.particles.add(x, y, z, PALETTE.bulge, 0.75, 0.16);
+      this.particles.add(x, y, z, PALETTE.cream, 1.2, 0.05);
+    }
+    drawDevices(stage);
+    this.standing = this.particles.count;
+    const playing = this.player.draw(stage, performance.now()) > 0;
+    const hasFx = this.particles.count > this.standing;
+    if (live) this.waves.step(dt);
+    this.coreBoost = Math.max(0.2, 1 + 0.3 * this.focusLevel + stage.boost + stage.core);
+    this.tell();
 
     let drew = true;
     if (live) {
       this.captured = false;
-      this.renderGalaxy(true);
+      this.renderScene(this.particles.count);
       this.bloom(this.targets.scene, this.targets.q1);
       this.lastHadFx = false;
       this.composite(null, false);
     } else {
       const needsCapture = !this.captured;
       if (needsCapture) {
-        this.renderGalaxy(false);
+        this.renderScene(this.standing);
         this.bloom(this.targets.scene, this.targets.cache);
         this.captured = true;
       }
@@ -646,6 +828,23 @@ export class Engine {
     if (live || playing || fading || !this.player.idle) this.wake();
   }
 
+  /** Tells the interface where the galaxy's centre and the device stars are, when that changed. */
+  private tell(): void {
+    const { place, told, devices } = this;
+    this.camera.project(CENTRE, place, 0);
+    const n = devices.stars.length;
+    for (let i = 0; i < n; i++) {
+      starPosition(devices.stars[i]!, this.time, this.stage.now, this.spot);
+      this.camera.project(this.spot, place, 2 + i * 2);
+    }
+    let moved = !(Math.abs(place[0]! - told[0]!) + Math.abs(place[1]! - told[1]!) <= PLACE_STEP);
+    for (let i = 2; i < 2 + n * 2 && !moved; i++)
+      moved = !(Math.abs(place[i]! - told[i]!) <= PLACE_STEP * 4);
+    if (!moved) return;
+    told.set(place);
+    this.post(this.placeMessage);
+  }
+
   // ── drawing ───────────────────────────────────────────────────────────────
 
   private drawLayer(
@@ -653,8 +852,12 @@ export class Engine {
     count: number,
     light: number,
     time: number,
-    tint: Rgb | null,
-    dust: boolean,
+    tint: Rgb | null = null,
+    /** How far the outer stars lean towards lilac. */
+    lilac = 0,
+    /** Nearer than this, points fade: the web has no galaxy of ours in it. */
+    near = 0,
+    dust = false,
   ): void {
     const gl = this.gl;
     const u = this.programs.star.uniforms;
@@ -662,9 +865,15 @@ export class Engine {
     gl.uniform1f(u.uBright ?? null, light);
     gl.uniform1f(u.uKind ?? null, tint ? 1 : 0);
     gl.uniform1f(u.uDust ?? null, dust ? 1 : 0);
+    gl.uniform1f(u.uLilac ?? null, lilac);
+    gl.uniform1f(u.uNear ?? null, near);
     if (tint) gl.uniform3f(u.uTint ?? null, tint[0], tint[1], tint[2]);
     gl.bindVertexArray(points.vao);
     gl.drawArrays(gl.POINTS, 0, count);
+  }
+
+  private colour(at: WebGLUniformLocation | null | undefined, c: Rgb): void {
+    this.gl.uniform3f(at ?? null, c[0], c[1], c[2]);
   }
 
   private setView(program: Program): void {
@@ -680,65 +889,160 @@ export class Engine {
     gl.uniform1f(u.uMaxPx ?? null, this.maxPointSize);
   }
 
-  /** The galaxy into the scene target: additive light, then dust that takes light away. */
-  private renderGalaxy(withParticles: boolean): void {
+  /**
+   * The sky into the scene target, back to front: gas, other galaxies, the galaxy itself
+   * (additive light, then dust that takes light away), its neighbour and satellites, the
+   * beacon, and the first `particles` of this frame's particles.
+   */
+  private renderScene(particles: number): void {
     const gl = this.gl;
     const g = this.galaxy;
     const t = this.targets;
     if (!g || !t || !this.stars || !this.haze || !this.knots || !this.dust || !this.sky) return;
     const tier = TIERS[this.plan.current];
+    const around = this.around;
+    const neighbour = this.stage.neighbour;
+    gl.disable(gl.BLEND);
+    this.renderGas(t.gas);
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.scene.framebuffer);
     gl.viewport(0, 0, this.width, this.height);
     gl.clearColor(0, 0, 0, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
+    if (around) this.drawGalaxies(around);
+
     const star = this.programs.star;
+    const u = star.uniforms;
     this.setView(star);
-    gl.uniform3f(
-      star.uniforms.uYoung ?? null,
-      PALETTE.young[0],
-      PALETTE.young[1],
-      PALETTE.young[2],
-    );
-    gl.uniform3f(star.uniforms.uDisk ?? null, PALETTE.disk[0], PALETTE.disk[1], PALETTE.disk[2]);
-    gl.uniform3f(
-      star.uniforms.uBulge ?? null,
-      PALETTE.bulge[0],
-      PALETTE.bulge[1],
-      PALETTE.bulge[2],
-    );
-    this.drawLayer(this.sky, g.sky.count, 0.5, 0, null, false);
-    this.drawLayer(
-      this.haze,
-      g.haze.count,
-      0.03 * Math.sqrt(22_000 / g.haze.count),
-      this.time,
-      null,
-      false,
-    );
-    this.drawLayer(this.stars, g.stars.count, tier.starLight, this.time, null, false);
+    this.colour(u.uYoung, PALETTE.young);
+    this.colour(u.uDisk, PALETTE.disk);
+    this.colour(u.uBulge, PALETTE.bulge);
+    this.colour(u.uLil, PALETTE.lilac);
+    // From far out the stars of our own sky give way to the web.
+    const out = clamp01((this.camera.distance - 3.4) / 5);
+    gl.uniform4fv(u.uW ?? null, NO_WAVES);
+    gl.uniform4fv(u.uWc ?? null, this.waves.look);
+    this.drawLayer(this.sky, g.sky.count, 0.5 * (1 - out), 0);
+    if (around && out > 0.01) {
+      this.drawLayer(around.web, around.webCount, 0.55 * out, 0, null, 0.62, 11);
+      this.drawLayer(around.webGlow, around.webGlowCount, 0.017 * out, 0, PALETTE.lilac, 0, 15);
+    }
+    gl.uniform4fv(u.uW ?? null, this.waves.shape);
+    const haze = 0.03 * Math.sqrt(22_000 / g.haze.count);
+    this.drawLayer(this.haze, g.haze.count, haze, this.time, null, 0.62);
+    this.drawLayer(this.stars, g.stars.count, tier.starLight, this.time, null, 0.12);
     gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
-    this.drawLayer(this.dust, g.dust.count, PALETTE.dust * 0.5, this.time, BLACK, true);
+    this.drawLayer(this.dust, g.dust.count, PALETTE.dust * 0.5, this.time, BLACK, 0, 0, true);
     gl.blendFunc(gl.ONE, gl.ONE);
-    this.drawLayer(this.knots, g.knots.count, 0.13, this.time, PALETTE.hii, false);
-    if (withParticles) this.drawParticles();
+    this.drawLayer(this.knots, g.knots.count, 0.13, this.time, PALETTE.hii);
+
+    if (around && neighbour) {
+      const fx = this.programs.fx;
+      this.setView(fx);
+      gl.uniform1f(
+        fx.uniforms.uGain ?? null,
+        neighbour.passing ? 1 + 1.3 * bell(neighbour.progress) : 1,
+      );
+      gl.bindVertexArray(around.bodies.vao);
+      if (neighbour.moved) {
+        neighbour.moved = false;
+        gl.bindBuffer(gl.ARRAY_BUFFER, around.bodies.buffers[0] ?? null);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, neighbour.position);
+      }
+      gl.drawArrays(gl.POINTS, 0, neighbour.count);
+      this.drawSatellites(around);
+      const beacon = clamp01(this.focusLevel * 0.95 + this.stage.boost * 0.5);
+      if (beacon > 0.01) this.drawJet(around, beacon);
+    }
+    this.drawParticles(0, particles);
     gl.disable(gl.BLEND);
   }
 
-  private drawParticles(): void {
+  private renderGas(into: Target): void {
     const gl = this.gl;
-    const n = this.particles.count;
+    const program = this.programs.gas;
+    const u = program.uniforms;
+    const a = this.camera.axes;
+    const tan = Math.tan(FOV / 2);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, into.framebuffer);
+    gl.viewport(0, 0, into.width, into.height);
+    gl.useProgram(program.program);
+    gl.uniform3f(u.uRight ?? null, a[0]!, a[1]!, a[2]!);
+    gl.uniform3f(u.uUp ?? null, a[3]!, a[4]!, a[5]!);
+    gl.uniform3f(u.uBack ?? null, a[6]!, a[7]!, a[8]!);
+    gl.uniform2f(u.uTan ?? null, tan * this.camera.aspect, tan);
+    gl.uniform2f(u.uShift ?? null, this.camera.shiftX, this.camera.shiftY);
+    gl.uniform1f(u.uAmt ?? null, this.around ? GAS_LIGHT * (1 - 0.35 * this.focusLevel) : 0);
+    this.drawQuad();
+  }
+
+  private drawGalaxies(around: Around): void {
+    const gl = this.gl;
+    const program = this.programs.galaxies;
+    const u = program.uniforms;
+    const t = this.stage.pulse;
+    this.setView(program);
+    // The front of a flash on its way out, and how strong it still is.
+    if (t < 0) gl.uniform4f(u.uPulse ?? null, -99, 0.9, 0, 0);
+    else {
+      const front = 0.6 + t * 2.1 + t * t * 0.12;
+      gl.uniform4f(u.uPulse ?? null, front, 0.9, 1.3 * (1 - clamp01((t - 6.5) / 2.5)), 0);
+    }
+    gl.uniform1f(u.uT ?? null, this.time);
+    gl.uniform1f(u.uGain ?? null, 1.1);
+    gl.bindVertexArray(around.galaxies.vao);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, around.galaxies.count);
+  }
+
+  private drawSatellites(around: Around): void {
+    const gl = this.gl;
+    const program = this.programs.satellite;
+    const u = program.uniforms;
+    this.setView(program);
+    gl.uniform1f(u.uGain ?? null, 1);
+    for (let i = 0; i < around.satellites.length; i++) {
+      const { orbit, points } = around.satellites[i]!;
+      gl.uniform1f(u.uTh ?? null, orbit.start + orbit.speed * this.time);
+      gl.uniform1f(u.uR ?? null, orbit.radius);
+      gl.uniform3f(u.uU ?? null, orbit.u[0], orbit.u[1], orbit.u[2]);
+      gl.uniform3f(u.uVv ?? null, orbit.v[0], orbit.v[1], orbit.v[2]);
+      this.colour(u.uC1, orbit.from);
+      this.colour(u.uC2, orbit.to);
+      gl.bindVertexArray(points.vao);
+      gl.drawArrays(gl.POINTS, 0, orbit.count);
+    }
+  }
+
+  private drawJet(around: Around, light: number): void {
+    const gl = this.gl;
+    const program = this.programs.jet;
+    const u = program.uniforms;
+    this.setView(program);
+    gl.uniform1f(u.uT ?? null, this.stage.now);
+    gl.uniform1f(u.uOn ?? null, light);
+    gl.uniform1f(u.uLen ?? null, 0.3 + 0.62 * light);
+    this.colour(u.uC1, PALETTE.cream);
+    this.colour(u.uC2, PALETTE.lilac);
+    gl.bindVertexArray(around.jet.vao);
+    gl.drawArrays(gl.POINTS, 0, JET_POINTS);
+  }
+
+  /** Particles `from` … `to` of this frame. */
+  private drawParticles(from: number, to: number): void {
+    const gl = this.gl;
+    const n = to - from;
     const points = this.fxPoints;
-    if (n === 0 || !points) return;
+    if (n <= 0 || !points) return;
     this.setView(this.programs.fx);
+    gl.uniform1f(this.programs.fx.uniforms.uGain ?? null, 1);
     gl.bindVertexArray(points.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, points.buffers[0] ?? null);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.particles.position, 0, n * 3);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.particles.position, from * 3, n * 3);
     gl.bindBuffer(gl.ARRAY_BUFFER, points.buffers[1] ?? null);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.particles.color, 0, n * 4);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.particles.color, from * 4, n * 4);
     gl.bindBuffer(gl.ARRAY_BUFFER, points.buffers[2] ?? null);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.particles.size, 0, n);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.particles.size, from, n);
     gl.drawArrays(gl.POINTS, 0, n);
   }
 
@@ -753,7 +1057,7 @@ export class Engine {
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
-    this.drawParticles();
+    this.drawParticles(this.standing, this.particles.count);
     gl.disable(gl.BLEND);
     this.bloom(t.fx, t.q1);
   }
@@ -774,7 +1078,7 @@ export class Engine {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  /** Half → quarter downsample, then a separable blur, ending in `into`. */
+  /** Half → quarter downsample, then two rounds of a separable blur, ending in `into`. */
   private bloom(source: Target, into: Target): void {
     const t = this.targets;
     if (!t || !TIERS[this.plan.current].bloom) return;
@@ -788,12 +1092,16 @@ export class Engine {
     gl.uniform2f(down.uniforms.uTx ?? null, 1 / t.half.width, 1 / t.half.height);
     gl.uniform1f(down.uniforms.uThr ?? null, 0);
     this.drawQuad();
-    this.pass(blur, t.q2, t.q1.texture);
-    gl.uniform2f(blur.uniforms.uDir ?? null, 1 / t.q1.width, 0);
-    this.drawQuad();
-    this.pass(blur, into, t.q2.texture);
-    gl.uniform2f(blur.uniforms.uDir ?? null, 0, 1 / t.q1.height);
-    this.drawQuad();
+    for (let i = 0; i < BLOOM_ROUNDS.length; i++) {
+      const w = BLOOM_ROUNDS[i]!;
+      this.pass(blur, t.q2, t.q1.texture);
+      gl.uniform2f(blur.uniforms.uDir ?? null, w / t.q1.width, 0);
+      this.drawQuad();
+      const last = i === BLOOM_ROUNDS.length - 1;
+      this.pass(blur, last ? into : t.q1, t.q2.texture);
+      gl.uniform2f(blur.uniforms.uDir ?? null, 0, w / t.q1.height);
+      this.drawQuad();
+    }
   }
 
   /**
@@ -819,6 +1127,9 @@ export class Engine {
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, fx && bloom ? t.q1.texture : this.black);
     gl.uniform1i(u.uFxBloom ?? null, 3);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, t.gas.texture);
+    gl.uniform1i(u.uGas ?? null, 4);
 
     // Where the galaxy's centre is on screen, for the analytic core glow.
     const view = this.camera.view;
@@ -907,6 +1218,9 @@ export class Engine {
       still: this.still,
       effects: this.player.effects().length,
       taken: this.player.taken,
+      devices: this.devices.stars.length,
+      passing: this.stage.neighbour?.passing ?? false,
+      core: [this.place[0]!, this.place[1]!],
       lit,
       frameMs: this.frameMs,
       workMs: this.workMs,

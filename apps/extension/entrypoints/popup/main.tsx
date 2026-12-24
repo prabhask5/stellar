@@ -1,11 +1,19 @@
 import { normalizeAppUrl } from "@stellar/shared/normalize";
 import { isBlockingActive, phaseLabel } from "@stellar/shared/timer";
-import { type FormEvent, useEffect, useState } from "react";
+import { play, SPRING } from "@stellar/ui-tokens/motion";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
 import { ApiError, findInstance, type InstanceInfo, pinLogin } from "../../lib/api.ts";
-import { clock } from "../../lib/blocking.ts";
 import { clientFor } from "../../lib/client.ts";
+import { Face } from "../../lib/face.tsx";
 import { setConnection, setStatus } from "../../lib/storage.ts";
 import type { Connection, LinkStatus, Snapshot } from "../../lib/types.ts";
 import { send, useLink, useNow } from "../../lib/use-link.ts";
@@ -30,14 +38,29 @@ function Icon({ d, fill, size = 20 }: { d: string; fill?: boolean; size?: number
     </svg>
   );
 }
+function Gear() {
+  return (
+    <svg
+      width="19"
+      height="19"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" />
+    </svg>
+  );
+}
 const ICON = {
-  gear: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-1.5a1.6 1.6 0 0 0 .3 1.8 2 2 0 1 1-2.8 2.8 1.6 1.6 0 0 0-2.8 1.1 2 2 0 1 1-4 0 1.6 1.6 0 0 0-2.8-1.1 2 2 0 1 1-2.8-2.8 1.6 1.6 0 0 0-1.1-2.8 2 2 0 1 1 0-4 1.6 1.6 0 0 0 1.1-2.8 2 2 0 1 1 2.8-2.8 1.6 1.6 0 0 0 2.8-1.1 2 2 0 1 1 4 0 1.6 1.6 0 0 0 2.8 1.1 2 2 0 1 1 2.8 2.8 1.6 1.6 0 0 0 1.1 2.8 2 2 0 1 1 0 4 1.6 1.6 0 0 0-1.4 1Z",
   back: "m14.5 5.5-6.5 6.5 6.5 6.5",
   play: "M8 5.5v13l10.5-6.5L8 5.5Z",
   pause: "M7 5.5h3.4v13H7zM13.6 5.5H17v13h-3.4z",
   stop: "M7 7h10v10H7z",
   skip: "M6.5 6v12l8.5-6-8.5-6ZM16.4 6h1.9v12h-1.9z",
-  check: "m5 12.5 4.5 4.5L19 7",
 };
 
 // ── connect ─────────────────────────────────────────────────────────────────
@@ -121,15 +144,12 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
       void find(url);
     };
     return (
-      <form className="stack grow" onSubmit={submit}>
-        <div>
-          <h1 className="title">Connect your planner</h1>
-          <p className="muted small" style={{ marginTop: 6 }}>
-            Enter the address where you open Stellar Planner.
-          </p>
-        </div>
-        <label className="sr-only" htmlFor="app-url">
-          Stellar Planner address
+      <form className="find" onSubmit={submit}>
+        <Beacon />
+        <h1 className="title">Find your planner</h1>
+        <p className="line">Its address, then your PIN. Once.</p>
+        <label className="label" htmlFor="app-url">
+          Address
         </label>
         <input
           id="app-url"
@@ -143,17 +163,16 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
           spellCheck={false}
           inputMode="url"
         />
+        <button
+          type="submit"
+          className="btn btn--primary btn--block find__go"
+          disabled={busy || !url.trim()}
+        >
+          {busy ? "Looking for it" : "Connect"}
+        </button>
         <p className="error" role="alert">
           {error}
         </p>
-        <div className="grow" />
-        <button
-          type="submit"
-          className="btn btn--primary btn--block"
-          disabled={busy || !url.trim()}
-        >
-          {busy ? "Looking…" : "Continue"}
-        </button>
         {reconnect && <DisconnectButton disabled={busy} />}
       </form>
     );
@@ -167,43 +186,70 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
     setPin(pin + key);
   };
   return (
-    <div className="stack grow">
-      <div className="found" role="status">
-        <Icon d={ICON.check} size={16} />
-        Found Stellar Planner at {new URL(found.appUrl).host}
+    <div className="pin">
+      <h1 className="title">Enter your PIN</h1>
+      <p className="line" role="status">
+        Found your planner at {new URL(found.appUrl).host}
+      </p>
+      <div className="pin__dots" role="status" aria-label={`${pin.length} digits entered`}>
+        {Array.from({ length: Math.max(6, pin.length) }, (_, i) => (
+          <i
+            key={i}
+            className="sp-pin-dot"
+            data-hop={busy || undefined}
+            data-on={i < pin.length || undefined}
+            style={{ animationDelay: `${i * 45}ms` }}
+          />
+        ))}
       </div>
-      <div style={{ textAlign: "center" }}>
-        <h1 className="title">Enter your PIN</h1>
-        <div className="pin-dots" role="status" aria-label={`${pin.length} digits entered`}>
-          {Array.from({ length: Math.max(6, pin.length) }, (_, i) => (
-            <span key={i} className={i < pin.length ? "on" : ""} />
-          ))}
-        </div>
-        <PinKeys onPress={press} onSubmit={() => void connect(pin)} disabled={busy} />
-        <p className="error" role="alert">
-          {error}
-        </p>
-      </div>
+      <PinKeys onPress={press} onSubmit={() => void connect(pin)} disabled={busy} />
+      <p className="error" role="alert">
+        {error}
+      </p>
+      <div className="grow" />
       <button
         type="button"
         className="btn btn--primary btn--block"
         disabled={busy || pin.length < 6}
         onClick={() => void connect(pin)}
       >
-        {busy ? "Connecting…" : "Connect"}
+        {busy ? "Connecting" : "Connect"}
       </button>
-      {!reconnect && (
+      {reconnect ? (
+        <DisconnectButton disabled={busy} />
+      ) : (
         <button
           type="button"
-          className="btn btn--secondary btn--block"
+          className="quiet"
           disabled={busy}
           onClick={() => (setFound(null), setPin(""), setError(null))}
         >
           Use a different address
         </button>
       )}
-      {reconnect && <DisconnectButton disabled={busy} />}
     </div>
+  );
+}
+
+/** A planet looking for its sun. */
+function Beacon() {
+  return (
+    <svg className="beacon" width="150" height="150" viewBox="-75 -75 150 150" aria-hidden="true">
+      <ellipse
+        rx="66"
+        ry="26"
+        fill="none"
+        stroke="var(--sp-lilac)"
+        strokeOpacity=".45"
+        strokeWidth="1.5"
+        strokeDasharray="1 7"
+        strokeLinecap="round"
+        transform="rotate(-20)"
+      />
+      <circle r="22" fill="var(--sp-accent)" />
+      <circle className="beacon__light" r="38" fill="var(--sp-accent)" opacity=".12" />
+      <circle cx="62" cy="-22" r="6" fill="var(--sp-rose)" />
+    </svg>
   );
 }
 
@@ -212,7 +258,7 @@ function DisconnectButton({ disabled }: { disabled?: boolean }) {
   return (
     <button
       type="button"
-      className="btn btn--secondary btn--block"
+      className="quiet"
       disabled={disabled}
       onClick={() => void send({ type: "disconnect" }).catch(() => undefined)}
     >
@@ -245,7 +291,7 @@ function PinKeys({
         <button
           key={k}
           type="button"
-          className="key"
+          className="key sp-key"
           disabled={disabled}
           onClick={() => onPress(k)}
         >
@@ -253,7 +299,7 @@ function PinKeys({
         </button>
       ))}
       <span />
-      <button type="button" className="key" disabled={disabled} onClick={() => onPress("0")}>
+      <button type="button" className="key sp-key" disabled={disabled} onClick={() => onPress("0")}>
         0
       </button>
       <button
@@ -321,72 +367,51 @@ function Timer({
           : "Start focus";
   const idle = state.status === "idle";
   const active = isBlockingActive(state);
+  const onBreak = state.phase !== "focus";
   const caption =
     state.status === "paused"
       ? "Paused"
-      : state.status === "awaiting"
+      : state.status !== "running"
         ? "Ready when you are"
-        : `Round ${state.round} of ${settings.rounds_before_long}`;
+        : onBreak
+          ? "Everything is open"
+          : `Round ${state.round} of ${settings.rounds_before_long}`;
 
   return (
-    <>
-      <div className="timer">
-        <p className="eyebrow timer__phase">{phaseLabel(state.phase)}</p>
-        <p
-          className="timer__clock"
-          role="timer"
-          aria-label={`${clock(snapshot, now)} remaining`}
-          data-testid="clock"
-        >
-          {clock(snapshot, now)}
-        </p>
-        <p className="muted small">{caption}</p>
-      </div>
+    <div className="timer sp-focus" data-break={onBreak || undefined}>
+      <Face
+        snapshot={snapshot}
+        now={now}
+        size={250}
+        eyebrow={phaseLabel(state.phase)}
+        caption={caption}
+      />
       <div className="controls">
-        <button
-          type="button"
-          className="round glass"
-          aria-label="End session"
-          title="End session"
-          disabled={busy || idle}
-          onClick={() => void act("end")}
-        >
-          <Icon d={ICON.stop} fill />
-        </button>
-        <button
-          type="button"
-          className="round round--main"
-          aria-label={mainLabel}
-          title={mainLabel}
-          disabled={busy}
-          onClick={() => void act(main)}
-        >
-          <Icon d={main === "pause" ? ICON.pause : ICON.play} fill size={28} />
-        </button>
-        <button
-          type="button"
-          className="round glass"
-          aria-label="Skip phase"
-          title="Skip phase"
-          disabled={busy || idle}
-          onClick={() => void act("skip")}
-        >
-          <Icon d={ICON.skip} fill />
-        </button>
+        <Control label="End session" disabled={busy || idle} onClick={() => void act("end")}>
+          <Icon d={ICON.stop} fill size={21} />
+        </Control>
+        <Control label={mainLabel} main disabled={busy} onClick={() => void act(main)}>
+          <Icon d={main === "pause" ? ICON.pause : ICON.play} fill size={30} />
+        </Control>
+        <Control label="Skip phase" disabled={busy || idle} onClick={() => void act("skip")}>
+          <Icon d={ICON.skip} fill size={21} />
+        </Control>
       </div>
-      <p className="error" role="alert" style={{ textAlign: "center", marginTop: -8 }}>
-        {error}
-      </p>
-      <section className="card glass" aria-label="Blocking">
-        <p className="card__title">
-          {active
-            ? blocking.lists.length
-              ? "Blocking now"
-              : "Nothing is blocked"
-            : state.phase !== "focus" && !idle
-              ? "Sites open during break"
-              : "Blocks during focus"}
+      {error && (
+        <p className="error error--center" role="alert">
+          {error}
         </p>
+      )}
+      <section className="card glass" aria-label="Blocking">
+        <h2>
+          {onBreak && !idle
+            ? "Open for now"
+            : active
+              ? blocking.lists.length
+                ? "Blocking now"
+                : "Nothing is blocked"
+              : "Will block"}
+        </h2>
         {blocking.lists.length > 0 ? (
           <div className="chips">
             {blocking.lists.map((l) => (
@@ -397,19 +422,11 @@ function Timer({
             ))}
           </div>
         ) : (
-          <p className="muted small" style={{ marginTop: 4 }}>
-            Choose block lists on the Focus page of your planner.
-          </p>
-        )}
-        {blocking.lists.length > 0 && (
-          <p className="muted small" style={{ marginTop: 8 }}>
-            {blocking.patterns.length} {blocking.patterns.length === 1 ? "site" : "sites"}
-          </p>
+          <p className="small">Choose what to block on the Focus page of your planner.</p>
         )}
       </section>
-      <div className="grow" />
       <div className="foot">
-        <span className="status" role="status">
+        <span className="foot__status" role="status">
           <span
             className={
               status === "connected"
@@ -426,7 +443,46 @@ function Timer({
           Open Stellar Planner
         </a>
       </div>
-    </>
+    </div>
+  );
+}
+
+/** Start, pause and resume are one button; it gives as it changes. */
+function Control({
+  label,
+  main,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  main?: boolean;
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const last = useRef(label);
+  useLayoutEffect(() => {
+    if (last.current === label) return;
+    last.current = label;
+    play(ref.current, [{ transform: "scale(0.86)" }, { transform: "none" }], {
+      duration: 520,
+      easing: SPRING,
+    });
+  }, [label]);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={main ? "sp-ctl sp-ctl--play" : "sp-ctl"}
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -435,53 +491,57 @@ function Settings({
   status,
   onBack,
 }: {
-  connection: Connection;
+  connection: Connection | null;
   status: LinkStatus;
   onBack: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const rows: [string, string][] = connection
+    ? [
+        ["Planner", connection.appUrl],
+        ["Status", STATUS_TEXT[status]],
+        [
+          "Connected",
+          new Date(connection.connectedAt).toLocaleDateString(undefined, {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          }),
+        ],
+      ]
+    : [["Status", STATUS_TEXT[status]]];
+  rows.push(["Version", browser.runtime.getManifest().version]);
   return (
-    <div className="stack grow">
+    <div className="settings">
       <h1 className="title">Settings</h1>
-      <div className="card glass">
-        <div className="row">
-          <span className="muted small">Instance</span>
-          <span className="small break-all" style={{ textAlign: "right" }}>
-            {connection.appUrl}
-          </span>
-        </div>
-        <div className="row">
-          <span className="muted small">Status</span>
-          <span className="small">{STATUS_TEXT[status]}</span>
-        </div>
-        <div className="row">
-          <span className="muted small">Connected</span>
-          <span className="small">
-            {new Date(connection.connectedAt).toLocaleDateString(undefined, {
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-            })}
-          </span>
-        </div>
-      </div>
-      <p className="muted small">
-        Disconnecting removes the session and block rules from this browser. Your data stays in your
-        planner.
+      <dl className="card glass rows">
+        {rows.map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="small">
+        {connection
+          ? "Disconnecting removes the session and the block from this browser. Everything you made stays in your planner."
+          : "Once connected, the timer here is the one in your planner, and sites on your block lists stay closed while you focus."}
       </p>
       <div className="grow" />
-      <button
-        type="button"
-        className="btn btn--danger btn--block"
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          await send({ type: "disconnect" }).catch(() => undefined);
-          onBack();
-        }}
-      >
-        Disconnect
-      </button>
+      {connection && (
+        <button
+          type="button"
+          className="btn btn--danger btn--block"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            await send({ type: "disconnect" }).catch(() => undefined);
+            onBack();
+          }}
+        >
+          Disconnect
+        </button>
+      )}
     </div>
   );
 }
@@ -499,40 +559,46 @@ function Popup() {
 
   return (
     <main className="popup">
-      <header className="popup__head">
+      <div className="sp-nebula" aria-hidden="true">
+        <i />
+      </div>
+      <header className="head">
         {view === "settings" ? (
           <button
             type="button"
-            className="icon-btn"
-            style={{ margin: "-4px 0 -4px -8px" }}
+            className="gear gear--back"
             aria-label="Back"
             onClick={() => setView("main")}
           >
             <Icon d={ICON.back} />
           </button>
         ) : (
-          <span className="popup__brand">Stellar Focus</span>
-        )}
-        {linked && view === "main" && (
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Settings"
-            onClick={() => setView("settings")}
-          >
-            <Icon d={ICON.gear} />
-          </button>
+          <>
+            <span className="head__name">Stellar Focus</span>
+            <button
+              type="button"
+              className="gear"
+              aria-label="Settings"
+              onClick={() => setView("settings")}
+            >
+              <Gear />
+            </button>
+          </>
         )}
       </header>
-      {!linked || !connection ? (
+      {view === "settings" ? (
+        <Settings
+          connection={linked ? connection : null}
+          status={status}
+          onBack={() => setView("main")}
+        />
+      ) : !linked || !connection ? (
         <Connect reconnect={status === "needs_pin" ? connection : null} key={status} />
-      ) : view === "settings" ? (
-        <Settings connection={connection} status={status} onBack={() => setView("main")} />
       ) : snapshot ? (
         <Timer snapshot={snapshot} connection={connection} status={status} />
       ) : (
-        <p className="muted" role="status">
-          Fetching your timer…
+        <p className="line waiting" role="status">
+          Fetching your timer
         </p>
       )}
     </main>

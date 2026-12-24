@@ -1,6 +1,10 @@
 "use client";
 
+import type { CountdownEvent } from "@stellar/db";
 import {
+  type DateStr,
+  diffDays,
+  eventInstant,
   formatDuration,
   formatLongDate,
   greetingFor,
@@ -8,48 +12,124 @@ import {
   nextDue,
   todayIn,
   todayStats,
+  toPercent,
   zonedParts,
 } from "@stellar/shared";
-import { sendStageInput } from "@stellar/universe/state";
+import type { Reach } from "@stellar/universe/modes";
+import {
+  getUniverseState,
+  onUniverseState,
+  sendStageInput,
+  setUniverseState,
+} from "@stellar/universe/state";
 import Link from "next/link";
-import { type ComponentType, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ComponentType,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { Slide } from "@/components/light/slide";
 import { TaskRow } from "@/components/tasks/task-row";
+import { Arc, Limb, Orbit } from "@/components/ui/celestial";
 import { cx } from "@/components/ui/cx";
 import { GlassCard } from "@/components/ui/glass-card";
 import { GearIcon } from "@/components/ui/icons";
+import { EmptyState, Page, PageHeader } from "@/components/ui/page";
+import { Roll } from "@/components/ui/roll";
+import { SegmentedControl } from "@/components/ui/segmented";
 import { useMounted } from "@/components/ui/use-media";
 import { withLingering } from "@/lib/client/complete";
 import { useCollection, useFocus, useMinute, useTimeZone, useToday } from "@/lib/client/data/hooks";
 import { dayFraction } from "@/lib/client/data/routines";
+import { sampleEvents, sampleTasks } from "@/lib/client/data/sample";
 import { serverNow } from "@/lib/client/session";
 import { useUi } from "@/lib/client/ui-store";
 
+/** One of the three numbers of the day, with the drawing that stands for it. */
 function StatTile({
   label,
   compact,
+  picture,
   children,
 }: {
   label: string;
   /** Long values (three-digit counts) step down a size so they fit on a 320px phone. */
   compact?: boolean;
-  children: React.ReactNode;
+  picture: ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <div className="min-w-0 flex-1 rounded-[14px] bg-fill-subtle px-2.5 py-2.5 min-[360px]:px-3">
-      <p className="text-caption text-fg-2">{label}</p>
+    <div className="sp-stat min-w-0 px-3 pb-[11px] pt-3">
+      <p className="text-[13px] text-fg-2">{label}</p>
       <p
         className={cx(
-          "mt-0.5 truncate font-semibold leading-6 tracking-[-0.01em] text-fg tnum",
-          compact ? "text-[16px] min-[360px]:text-[20px]" : "text-[20px]",
+          "mt-0.5 truncate font-semibold leading-8 tracking-[-0.02em] text-fg tnum",
+          compact ? "text-[19px] min-[375px]:text-[22px]" : "text-[26px]",
         )}
       >
         {children}
       </p>
+      <span className="absolute bottom-3 right-2 max-[359px]:hidden md:bottom-auto md:right-2.5 md:top-3 max-md:[&_svg]:size-[26px]">
+        {picture}
+      </span>
     </div>
   );
 }
 
-const small = "text-[13px] font-medium text-fg-2";
+const small = "text-[15px] font-normal tracking-normal text-fg-2";
+
+/** The next date you are counting down to, over the edge of the planet it is on. */
+function NextUp({ event, today }: { event: CountdownEvent; today: DateStr }) {
+  const days = diffDays(today, event.date);
+  return (
+    <Link
+      href="/goals"
+      className="glass wash-blue block min-h-32 overflow-hidden rounded-[24px] px-5 py-[18px]"
+      data-testid="next-up"
+    >
+      <Limb size={230} right={-74} top={58} />
+      <span className="sp-ink block">
+        <span className="block text-[13px] leading-[18px] text-fg-2">Next up</span>
+        <span className="block truncate text-[15px] font-semibold leading-5">{event.name}</span>
+        <span className="mt-3 block text-[34px] font-semibold leading-[38px] tracking-[-0.025em] tnum">
+          {days > 0 ? days : "Today"}
+          {days > 0 && (
+            <span className="ml-[5px] text-[17px] font-medium tracking-normal">
+              {days === 1 ? "day" : "days"}
+            </span>
+          )}
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+const REACHES = [
+  { value: "home", label: "Galaxy" },
+  { value: "group", label: "Neighbours" },
+  { value: "web", label: "Everything" },
+] as const satisfies readonly { value: Reach; label: string }[];
+
+/** How far out the sky looks. It is remembered by the sky, not by the page. */
+function ReachControl() {
+  const reach = useSyncExternalStore(
+    onUniverseState,
+    () => getUniverseState().reach,
+    () => "home" as Reach,
+  );
+  return (
+    <SegmentedControl
+      label="How far to look"
+      value={reach}
+      onChange={(next) => setUniverseState({ reach: next })}
+      options={REACHES}
+    />
+  );
+}
 
 /** Universe home: greeting and the glass Today card over the interactive galaxy. */
 export function Home() {
@@ -66,8 +146,11 @@ export function Home() {
   const tz = useTimeZone();
   const today = useToday();
   const minute = useMinute();
-  const { rows: tasks, loading: tasksLoading } = useCollection("sp_tasks");
+  const { rows, loading: tasksLoading } = useCollection("sp_tasks");
+  const { rows: events } = useCollection("sp_events");
   const { rows: routines, loading: routinesLoading } = useCollection("sp_routines");
+  const waiting = !mounted || tasksLoading || routinesLoading;
+  const tasks = useMemo(() => (waiting ? sampleTasks(today) : rows), [waiting, rows, today]);
   const { rows: logs } = useCollection("sp_routine_logs");
   const { rows: sessions } = useCollection("sp_focus_sessions");
   const focus = useFocus();
@@ -81,6 +164,7 @@ export function Home() {
     [tasks, lingering, today],
   );
   const stats = useMemo(() => {
+    if (waiting) return { done: 1, total: 5 };
     const doneToday = new Set(
       tasks
         .filter(
@@ -89,12 +173,16 @@ export function Home() {
         .map((t) => t.id),
     );
     return todayStats(tasks, today, doneToday);
-  }, [tasks, today, tz]);
+  }, [tasks, today, tz, waiting]);
 
   // Recomputed whenever routines or logs change.
-  const routinesFraction = useMemo(() => dayFraction(today), [today, routines, logs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const routinesFraction = useMemo(
+    () => (waiting ? 0.47 : dayFraction(today)),
+    [waiting, today, routines, logs], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   const focusMinutes = useMemo(() => {
+    if (waiting) return 50;
     let seconds = 0;
     for (const s of sessions) {
       if (s.phase === "focus" && todayIn(tz, Date.parse(s.ended_at)) === today)
@@ -109,96 +197,119 @@ export function Home() {
       seconds += Math.max(0, state.phase_total_ms - remaining) / 1000;
     }
     return seconds / 60;
-  }, [sessions, focus, tz, today, now]);
+  }, [sessions, focus, tz, today, now, waiting]);
+
+  const [next] = useMemo(
+    () =>
+      (waiting ? sampleEvents(today) : [...events])
+        .filter((e) => e.date >= today)
+        .sort((x, y) => (eventInstant(x, tz) < eventInstant(y, tz) ? -1 : 1)),
+    [events, waiting, today, tz],
+  );
+  const share = routinesFraction ?? 0;
 
   return (
-    <main
-      className="relative flex min-h-dvh flex-col px-safe"
-      style={{
-        paddingTop: "calc(max(16px, var(--sat)) + 20px)",
-        paddingBottom: "var(--bottom-clearance)",
-      }}
-    >
+    <Page waiting={waiting} className="relative flex min-h-dvh flex-col md:!pb-9">
       {/* The sky is behind everything on this page, and interactive here only. */}
       <UniverseStage />
-      <header className="pointer-events-none relative flex items-start justify-between gap-4 [&_a]:pointer-events-auto">
-        <div className="min-w-0">
-          <p className="eyebrow text-fg-2">{mounted ? formatLongDate(today) : " "}</p>
-          <h1 className="mt-1 text-large-title">{mounted ? greetingFor(hour) : " "}</h1>
-        </div>
-        <Link
-          href="/settings"
-          aria-label="Settings"
-          className="glass flex size-11 shrink-0 items-center justify-center rounded-full text-fg transition-transform duration-100 active:scale-95 md:hidden"
-        >
-          <GearIcon size={20} />
-        </Link>
-      </header>
+      <PageHeader
+        className="pointer-events-none relative [&_a]:pointer-events-auto"
+        title={mounted ? greetingFor(hour) : "Good evening"}
+        eyebrow={mounted ? formatLongDate(today) : "\u00a0"}
+        actions={
+          <Link
+            href="/settings"
+            aria-label="Settings"
+            data-arrive
+            className="bubble grid size-11 place-items-center rounded-full text-fg transition-transform duration-100 active:scale-95 md:hidden"
+          >
+            <GearIcon size={20} />
+          </Link>
+        }
+      />
 
       {/* The galaxy shows through this gap. */}
-      <div className="pointer-events-none min-h-[120px] flex-1" data-universe-gap />
+      <div
+        className="pointer-events-none min-h-[170px] flex-1 md:min-h-[130px]"
+        data-universe-gap
+      />
 
       {Hint && <Hint />}
-      <GlassCard
-        radius="hero"
-        as="section"
-        aria-labelledby="today-title"
-        className="relative w-full max-w-[460px] p-5 md:mb-2"
-        data-testid="today-card"
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <h2 id="today-title" className="text-title3">
-            Today
-          </h2>
-          <Link
-            href="/tasks"
-            className="-mr-2 flex h-9 items-center rounded-chip px-2 text-[15px] font-medium text-accent hover:bg-fill-hover"
-          >
-            See all
-          </Link>
-        </div>
-        <div className="flex gap-2">
-          <StatTile label="Tasks" compact={`${stats.done}${stats.total}`.length > 4}>
-            {stats.done}
-            <span className={small}>
-              {`${stats.done}${stats.total}`.length > 4 ? "/" : " / "}
-              {stats.total}
-            </span>
-          </StatTile>
-          <StatTile label="Routines">
-            {routinesLoading ? (
-              <span className={small} aria-label="Loading">
-                –
+      <div className="pointer-events-none flex items-end justify-between gap-7 [&>*]:pointer-events-auto">
+        <GlassCard
+          radius="hero"
+          as="section"
+          aria-labelledby="today-title"
+          className="wash-gold min-w-0 flex-1 p-5 md:max-w-[460px]"
+          data-testid="today-card"
+        >
+          <div className="flex min-h-9 items-center justify-between gap-4">
+            <h2 id="today-title" className="text-title3">
+              Today
+            </h2>
+            <Link
+              href="/tasks"
+              className="-mr-2.5 flex h-9 items-center rounded-chip px-2.5 font-medium text-accent hover:bg-fill-selected"
+            >
+              See all
+            </Link>
+          </div>
+          <div className="sp-ink mt-3 grid grid-cols-3 gap-2">
+            <StatTile
+              label="Tasks"
+              compact={`${stats.done}${stats.total}`.length > 3}
+              picture={<Orbit total={stats.total} done={stats.done} />}
+            >
+              <Roll value={stats.done} />
+              <span className={small}>
+                {`${stats.done}${stats.total}`.length > 4 ? "/" : " / "}
+                {stats.total}
               </span>
-            ) : routinesFraction === null ? (
-              <span className={small}>None today</span>
+            </StatTile>
+            <StatTile label="Routines" picture={<Arc value={share} color="var(--sp-mint)" />}>
+              {routinesFraction === null ? (
+                <span className={small}>None</span>
+              ) : (
+                <>
+                  <Roll value={toPercent(share)} />
+                  <span className={small}>%</span>
+                </>
+              )}
+            </StatTile>
+            <StatTile
+              label="Focus"
+              compact={focusMinutes >= 60}
+              picture={<Arc value={focusMinutes / 60} color="var(--sp-lilac)" moon />}
+            >
+              {formatFocus(focusMinutes)}
+            </StatTile>
+          </div>
+          <Slide order={upcoming.map((t) => t.id).join()}>
+            {upcoming.length === 0 ? (
+              <div className="sp-ink">
+                <EmptyState title="Clear skies" body="Nothing left in orbit today." />
+              </div>
             ) : (
-              <>
-                {Math.round(routinesFraction * 100)}
-                <span className={small}>%</span>
-              </>
+              <div
+                role="list"
+                aria-label="Next tasks"
+                className="sp-ink sp-lines sp-lines--top -mx-3 -mb-1.5 mt-3.5"
+              >
+                {upcoming.map((t) => (
+                  <div key={t.id} role="listitem" data-flip={`task:${t.id}`}>
+                    <TaskRow task={t} today={today} context="home" compact />
+                  </div>
+                ))}
+              </div>
             )}
-          </StatTile>
-          <StatTile label="Focus">{formatFocus(focusMinutes)}</StatTile>
+          </Slide>
+        </GlassCard>
+        <div className="hidden w-[300px] shrink-0 flex-col gap-3 lg:flex">
+          {next && <NextUp event={next} today={today} />}
+          <ReachControl />
         </div>
-        <div className="-mx-2 mt-3 border-t border-separator [&>*+*]:border-t [&>*+*]:border-separator">
-          {upcoming.length === 0 && tasksLoading ? (
-            <div role="status" aria-label="Loading tasks" className="space-y-3 px-2 pb-2 pt-4">
-              <span className="block h-3 w-3/5 rounded-full bg-fill-selected" />
-              <span className="block h-3 w-2/5 rounded-full bg-fill-selected" />
-            </div>
-          ) : upcoming.length === 0 ? (
-            <p className="px-2 pb-1 pt-4 text-subhead text-fg-2">
-              Clear skies. Nothing left in orbit today.
-            </p>
-          ) : (
-            upcoming.map((t) => (
-              <TaskRow key={t.id} task={t} today={today} context="home" compact />
-            ))
-          )}
-        </div>
-      </GlassCard>
-    </main>
+      </div>
+    </Page>
   );
 }
 
@@ -271,7 +382,7 @@ function UniverseStage() {
   );
 }
 
-function formatFocus(minutes: number): React.ReactNode {
+function formatFocus(minutes: number): ReactNode {
   const text = formatDuration(minutes);
   // "1h 15m" → large digits, small unit letters.
   return text.split(/(\d+)/).map((part, i) =>

@@ -67,7 +67,7 @@ test.describe("focus", () => {
       /Focus\s*25.*Short break\s*5.*Long break\s*15/s,
     );
     await expect(page.getByTestId("timer-clock")).toHaveText("25:00");
-    await expect(page.getByTestId("blocking-card")).toContainText("Block during focus");
+    await expect(page.getByTestId("blocking-card")).toContainText("Will block");
     expect((await blocking()).active).toBe(false);
 
     // Start: optimistic within a frame, then confirmed by the server.
@@ -177,7 +177,7 @@ test.describe("focus", () => {
     // before a change is timed.
     const listening = [realtimeReady(page), realtimeReady(page2)];
     await Promise.all([page.goto("/focus"), page2.goto("/focus")]);
-    await expect(page.getByRole("status").filter({ hasText: "2 devices in sync" })).toBeVisible({
+    await expect(page.getByLabel("In sync, 2 devices")).toBeVisible({
       timeout: 10_000,
     });
     await Promise.all(listening);

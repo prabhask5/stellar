@@ -2,14 +2,21 @@
 
 import { useUi } from "@/lib/client/ui-store";
 import { isBlockingActive } from "@stellar/shared";
+import { viewAt } from "@stellar/universe/modes";
+import { setUniverseState } from "@stellar/universe/state";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePush } from "@/components/settings/notifications";
 import { Button, IconButton } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { BellIcon, ExitFullscreenIcon, FullscreenIcon, SlidersIcon } from "@/components/ui/icons";
-import { Page } from "@/components/ui/page";
-import { SyncIndicator } from "@/components/ui/sync-indicator";
+import { Page, PageHeader } from "@/components/ui/page";
+import { SegmentedControl } from "@/components/ui/segmented";
 import { useMounted } from "@/components/ui/use-media";
 import { timerAction } from "@/lib/client/data/focus";
+import { focusStats } from "@/lib/client/data/focus-stats";
+import { SAMPLE_BLOCKING, SAMPLE_FOCUS } from "@/lib/client/data/sample";
 import { useCollection, useFocus } from "@/lib/client/data/hooks";
 import { BlockingCard } from "./blocking";
 import { FocusSettingsSheet } from "./settings-sheet";
@@ -19,17 +26,37 @@ import { PhaseStrip, TimerControls, TimerFace } from "./timer";
 const IOS_HINT =
   "On iPhone, add Stellar Planner to your Home Screen first; notifications work from the installed app.";
 
+const RANGES = [
+  { value: "7", label: "7 days" },
+  { value: "30", label: "30 days" },
+] as const;
+
 export function FocusPage() {
   const mounted = useMounted();
-  const focus = useFocus();
-  const { rows: lists } = useCollection("sp_block_lists");
-  const { rows: sites } = useCollection("sp_block_list_sites");
-  const { rows: sessions } = useCollection("sp_focus_sessions");
+  const loaded = useFocus();
+  const focus = loaded ?? SAMPLE_FOCUS;
+  const blockLists = useCollection("sp_block_lists");
+  const blockSites = useCollection("sp_block_list_sites");
+  const log = useCollection("sp_focus_sessions");
+  const stats = useQuery({ ...focusStats, enabled: loaded !== undefined });
+  // Until all of it is known the page has its shape already, but nothing in it can be pressed.
+  // The timer does not wait for its chart when counting it fails.
+  const waiting =
+    !mounted ||
+    !loaded ||
+    blockLists.loading ||
+    blockSites.loading ||
+    log.loading ||
+    (stats.isLoading && stats.failureCount === 0);
+  const { lists, sites } = waiting
+    ? SAMPLE_BLOCKING
+    : { lists: blockLists.rows, sites: blockSites.rows };
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [range, setRange] = useState<"7" | "30">("7");
   const push = usePush();
   const overlay = useRef<HTMLDivElement>(null);
-  const state = focus?.state;
+  const state = focus.state;
 
   // Space starts or pauses, unless a control or a dialog has the keyboard.
   useEffect(() => {
@@ -44,29 +71,29 @@ export function FocusPage() {
       // A sheet has the keyboard; the fullscreen timer (also a dialog) is ours.
       if (document.querySelector('[role="dialog"]:not([data-focus-fullscreen])')) return;
       if (useUi.getState().locked) return;
-      const s = focus?.state;
-      if (!s) return;
+      if (!loaded) return;
+      const s = loaded.state;
       e.preventDefault();
       timerAction(s.status === "running" ? "pause" : s.status === "paused" ? "resume" : "start");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [focus?.state]);
+  }, [loaded]);
 
   // Home-screen shortcut "Start focus" opens here with ?start=1.
   const shortcutDone = useRef(false);
   useEffect(() => {
     if (
       shortcutDone.current ||
-      !focus ||
+      !loaded ||
       new URLSearchParams(window.location.search).get("start") !== "1"
     )
       return;
     shortcutDone.current = true;
     window.history.replaceState(null, "", "/focus");
-    if (focus.state.status === "idle" || focus.state.status === "awaiting") timerAction("start");
-    else if (focus.state.status === "paused") timerAction("resume");
-  }, [focus]);
+    if (loaded.state.status === "idle" || loaded.state.status === "awaiting") timerAction("start");
+    else if (loaded.state.status === "paused") timerAction("resume");
+  }, [loaded]);
 
   const exitFullscreen = useCallback(() => {
     setFullscreen(false);
@@ -78,6 +105,19 @@ export function FocusPage() {
     // The Fullscreen API is a bonus (not on iPhone); the overlay alone already hides everything else.
     requestAnimationFrame(() => void overlay.current?.requestFullscreen?.().catch(() => {}));
   }, []);
+
+  // The page, the navigation and the glass go; the galaxy moves behind the ring.
+  useEffect(() => {
+    if (!fullscreen) return;
+    document.documentElement.dataset.fullscreen = "";
+    setUniverseState({
+      view: viewAt("focus", 0.5, 0.44, { ms: 1500, fill: 1.25, exposure: 0.85, pitch: 0.34 }),
+    });
+    return () => {
+      delete document.documentElement.dataset.fullscreen;
+      setUniverseState({ view: null });
+    };
+  }, [fullscreen]);
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -93,105 +133,124 @@ export function FocusPage() {
     };
   }, [fullscreen, exitFullscreen]);
 
-  const ready = mounted && focus && state;
   const showBell =
     push.status?.support === "supported" &&
     !push.status.subscribed &&
     push.status.permission !== "denied";
 
   return (
-    <Page wide>
-      <header className="mb-5 flex items-center justify-between gap-3">
-        <h1 className="text-large-title">Focus</h1>
-        <SyncIndicator />
-      </header>
+    <Page className="sp-focus-page" waiting={waiting}>
+      <PageHeader
+        title="Focus"
+        actions={
+          <div className="sp-fade max-md:hidden">
+            <SegmentedControl
+              label="Chart range"
+              fit="content"
+              value={range}
+              onChange={setRange}
+              options={RANGES}
+            />
+          </div>
+        }
+      />
 
-      {ready && (
-        <div
-          className="grid gap-8 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] lg:items-start lg:gap-12"
-          data-status={state.status}
-          data-phase={state.phase}
-          data-blocking={isBlockingActive(state)}
-          data-testid="focus"
-        >
-          <div className="flex flex-col items-center gap-6">
+      <div
+        inert={waiting}
+        className="sp-focus grid grid-cols-1 gap-4 lg:grid-cols-[420px_minmax(0,1fr)] lg:items-start lg:gap-11"
+        data-status={state.status}
+        data-phase={state.phase}
+        data-break={state.phase !== "focus" || undefined}
+        data-blocking={isBlockingActive(state)}
+        data-testid="focus"
+      >
+        <div className="min-w-0">
+          <div className="sp-fade">
             <PhaseStrip state={state} settings={focus.settings} />
+          </div>
+          <div className="sp-stage flex flex-col items-center" data-arrive>
+            <TimerFace
+              state={state}
+              settings={focus.settings}
+              main
+              className="mx-auto mb-6 mt-[26px]"
+            />
+            <TimerControls state={state} />
+          </div>
+          <div className="sp-fade mt-[30px]">
+            <BlockingCard state={state} settings={focus.settings} lists={lists} sites={sites} />
+            <div className="mt-3 flex justify-center gap-2">
+              <Chip icon={<SlidersIcon size={16} />} onClick={() => setSettingsOpen(true)}>
+                Timer settings
+              </Chip>
+              <Chip icon={<FullscreenIcon size={16} />} onClick={enterFullscreen}>
+                Fullscreen
+              </Chip>
+            </div>
+            {showBell && (
+              <Button
+                variant="tinted"
+                block
+                className="mt-3"
+                icon={<BellIcon size={18} />}
+                loading={push.busy}
+                onClick={() => void push.toggle(true)}
+              >
+                Notify me when a phase ends
+              </Button>
+            )}
+            {(showBell || push.status?.support === "needs-install") && (
+              <p className="mt-3 text-center text-footnote text-fg-2">{IOS_HINT}</p>
+            )}
+          </div>
+        </div>
+        <div className="sp-fade min-w-0 max-lg:mt-1.5">
+          <FocusStats
+            state={state}
+            sessions={log.rows}
+            days={range === "7" ? 7 : 30}
+            waiting={waiting}
+          />
+        </div>
+      </div>
+
+      <FocusSettingsSheet
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        settings={focus.settings}
+      />
+
+      {fullscreen &&
+        createPortal(
+          <div
+            ref={overlay}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Fullscreen timer"
+            data-focus-fullscreen=""
+            data-break={state.phase !== "focus" || undefined}
+            // Just the ring over the sky: the page steps out of the way (see `data-fullscreen`).
+            className="sp-focus fixed inset-0 z-[55] flex flex-col items-center justify-center gap-10 animate-fade"
+            style={{
+              paddingTop: "var(--sat)",
+              paddingBottom: "var(--sab)",
+              paddingLeft: "var(--sal)",
+              paddingRight: "var(--sar)",
+            }}
+            data-testid="focus-fullscreen"
+          >
+            <IconButton
+              label="Exit fullscreen"
+              onClick={exitFullscreen}
+              className="!absolute right-[max(20px,var(--sar))] top-[max(20px,var(--sat))]"
+            >
+              <ExitFullscreenIcon size={20} />
+            </IconButton>
             <TimerFace state={state} settings={focus.settings} />
             <TimerControls state={state} />
-            <div className="w-full">
-              <BlockingCard state={state} settings={focus.settings} lists={lists} sites={sites} />
-            </div>
-            <div className="flex w-full flex-wrap items-center justify-center gap-2">
-              <Button
-                variant="secondary"
-                icon={<SlidersIcon size={18} />}
-                onClick={() => setSettingsOpen(true)}
-              >
-                Timer settings
-              </Button>
-              <Button
-                variant="secondary"
-                icon={<FullscreenIcon size={18} />}
-                onClick={enterFullscreen}
-              >
-                Fullscreen
-              </Button>
-              {showBell && (
-                <Button
-                  variant="tinted"
-                  icon={<BellIcon size={18} />}
-                  loading={push.busy}
-                  onClick={() => void push.toggle(true)}
-                >
-                  Notify me when a phase ends
-                </Button>
-              )}
-            </div>
-            {push.status?.support === "needs-install" && (
-              <p className="text-center text-footnote text-fg-2">{IOS_HINT}</p>
-            )}
-            {showBell && <p className="-mt-3 text-center text-footnote text-fg-2">{IOS_HINT}</p>}
-          </div>
-          <FocusStats state={state} sessions={sessions} />
-        </div>
-      )}
-
-      {ready && (
-        <FocusSettingsSheet
-          open={settingsOpen}
-          onOpenChange={setSettingsOpen}
-          settings={focus.settings}
-        />
-      )}
-
-      {ready && fullscreen && (
-        <div
-          ref={overlay}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Fullscreen timer"
-          data-focus-fullscreen=""
-          // Just the ring over the sky: the page beneath is covered, not merely dimmed.
-          className="fixed inset-0 z-[55] flex flex-col items-center justify-center gap-10 bg-void/95 animate-fade"
-          style={{
-            paddingTop: "var(--sat)",
-            paddingBottom: "var(--sab)",
-            paddingLeft: "var(--sal)",
-            paddingRight: "var(--sar)",
-          }}
-          data-testid="focus-fullscreen"
-        >
-          <IconButton
-            label="Exit fullscreen"
-            onClick={exitFullscreen}
-            className="absolute right-[max(20px,var(--sar))] top-[max(20px,var(--sat))]"
-          >
-            <ExitFullscreenIcon size={20} />
-          </IconButton>
-          <TimerFace state={state} settings={focus.settings} size={320} />
-          <TimerControls state={state} />
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </Page>
   );
 }
