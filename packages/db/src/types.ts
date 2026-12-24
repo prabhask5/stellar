@@ -10,6 +10,51 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      sp_apple_tokens: {
+        Row: {
+          created_at: string
+          device_id: string | null
+          environment: string
+          id: string
+          kind: string
+          token: string
+          topic: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          device_id?: string | null
+          environment?: string
+          id?: string
+          kind?: string
+          token: string
+          topic: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          device_id?: string | null
+          environment?: string
+          id?: string
+          kind?: string
+          token?: string
+          topic?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sp_apple_tokens_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "sp_devices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sp_applied_ops: {
         Row: {
           applied_at: string
@@ -135,6 +180,7 @@ export type Database = {
           last_seen_at: string
           name: string
           revoked_at: string | null
+          star: number | null
           updated_at: string
           user_id: string
         }
@@ -147,6 +193,7 @@ export type Database = {
           last_seen_at?: string
           name: string
           revoked_at?: string | null
+          star?: number | null
           updated_at?: string
           user_id?: string
         }
@@ -158,6 +205,7 @@ export type Database = {
           last_seen_at?: string
           name?: string
           revoked_at?: string | null
+          star?: number | null
           updated_at?: string
           user_id?: string
         }
@@ -165,6 +213,7 @@ export type Database = {
       }
       sp_events: {
         Row: {
+          changed_by: string | null
           created_at: string
           date: string
           emoji: string
@@ -176,6 +225,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          changed_by?: string | null
           created_at?: string
           date: string
           emoji?: string
@@ -186,6 +236,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          changed_by?: string | null
           created_at?: string
           date?: string
           emoji?: string
@@ -285,6 +336,7 @@ export type Database = {
       }
       sp_focus_state: {
         Row: {
+          changed_by: string | null
           created_at: string
           last_completed_at: string | null
           last_completed_phase: string | null
@@ -303,6 +355,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          changed_by?: string | null
           created_at?: string
           last_completed_at?: string | null
           last_completed_phase?: string | null
@@ -320,6 +373,7 @@ export type Database = {
           version?: number
         }
         Update: {
+          changed_by?: string | null
           created_at?: string
           last_completed_at?: string | null
           last_completed_phase?: string | null
@@ -340,6 +394,7 @@ export type Database = {
       }
       sp_goal_lists: {
         Row: {
+          changed_by: string | null
           created_at: string
           deleted_at: string | null
           emoji: string
@@ -351,6 +406,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          changed_by?: string | null
           created_at?: string
           deleted_at?: string | null
           emoji?: string
@@ -361,6 +417,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          changed_by?: string | null
           created_at?: string
           deleted_at?: string | null
           emoji?: string
@@ -374,6 +431,7 @@ export type Database = {
       }
       sp_goals: {
         Row: {
+          changed_by: string | null
           completed: boolean
           completed_at: string | null
           created_at: string
@@ -393,6 +451,7 @@ export type Database = {
         }
         ComputedFields: "sp_goal_progress"
         Insert: {
+          changed_by?: string | null
           completed?: boolean
           completed_at?: string | null
           created_at?: string
@@ -410,6 +469,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          changed_by?: string | null
           completed?: boolean
           completed_at?: string | null
           created_at?: string
@@ -510,6 +570,7 @@ export type Database = {
       sp_routine_logs: {
         Row: {
           amount: number
+          changed_by: string | null
           completed: boolean
           created_at: string
           date: string
@@ -520,6 +581,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           amount?: number
+          changed_by?: string | null
           completed?: boolean
           created_at?: string
           date: string
@@ -529,6 +591,7 @@ export type Database = {
         }
         Update: {
           amount?: number
+          changed_by?: string | null
           completed?: boolean
           created_at?: string
           date?: string
@@ -547,6 +610,7 @@ export type Database = {
       }
       sp_routines: {
         Row: {
+          changed_by: string | null
           created_at: string
           deleted_at: string | null
           description: string | null
@@ -567,6 +631,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          changed_by?: string | null
           created_at?: string
           deleted_at?: string | null
           description?: string | null
@@ -586,6 +651,7 @@ export type Database = {
           weekdays?: number[] | null
         }
         Update: {
+          changed_by?: string | null
           created_at?: string
           deleted_at?: string | null
           description?: string | null
@@ -630,6 +696,9 @@ export type Database = {
           lock_after_minutes: number | null
           quality_tier: string
           show_completed: boolean
+          sky_aside: boolean
+          sky_neighbours: boolean
+          sky_remote: boolean
           timezone: string
           updated_at: string
           user_id: string
@@ -643,6 +712,9 @@ export type Database = {
           lock_after_minutes?: number | null
           quality_tier?: string
           show_completed?: boolean
+          sky_aside?: boolean
+          sky_neighbours?: boolean
+          sky_remote?: boolean
           timezone?: string
           updated_at?: string
           user_id?: string
@@ -655,6 +727,9 @@ export type Database = {
           lock_after_minutes?: number | null
           quality_tier?: string
           show_completed?: boolean
+          sky_aside?: boolean
+          sky_neighbours?: boolean
+          sky_remote?: boolean
           timezone?: string
           updated_at?: string
           user_id?: string
@@ -664,6 +739,7 @@ export type Database = {
       }
       sp_task_lists: {
         Row: {
+          changed_by: string | null
           created_at: string
           deleted_at: string | null
           emoji: string
@@ -675,6 +751,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          changed_by?: string | null
           created_at?: string
           deleted_at?: string | null
           emoji?: string
@@ -685,6 +762,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          changed_by?: string | null
           created_at?: string
           deleted_at?: string | null
           emoji?: string
@@ -698,6 +776,7 @@ export type Database = {
       }
       sp_tasks: {
         Row: {
+          changed_by: string | null
           completed: boolean
           completed_at: string | null
           created_at: string
@@ -714,6 +793,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          changed_by?: string | null
           completed?: boolean
           completed_at?: string | null
           created_at?: string
@@ -729,6 +809,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          changed_by?: string | null
           completed?: boolean
           completed_at?: string | null
           created_at?: string
@@ -847,6 +928,7 @@ export type Database = {
         | {
             Args: { p_delta: number; p_goal_id: string }
             Returns: {
+              changed_by: string | null
               completed: boolean
               completed_at: string | null
               created_at: string
@@ -873,6 +955,7 @@ export type Database = {
         | {
             Args: { p_delta: number; p_goal_id: string; p_op_id: string }
             Returns: {
+              changed_by: string | null
               completed: boolean
               completed_at: string | null
               created_at: string
@@ -955,6 +1038,7 @@ export type Database = {
         }
         Returns: {
           amount: number
+          changed_by: string | null
           completed: boolean
           created_at: string
           date: string
@@ -1000,6 +1084,7 @@ export type Database = {
           p_view: string
         }
         Returns: {
+          changed_by: string | null
           completed: boolean
           completed_at: string | null
           created_at: string
@@ -1025,6 +1110,7 @@ export type Database = {
         Args: { p_action: string; p_expected_version: number }
         Returns: Json
       }
+      sp_sync: { Args: { p_since?: string }; Returns: Json }
       sp_today: { Args: Record<PropertyKey, never>; Returns: string }
     }
     Enums: {

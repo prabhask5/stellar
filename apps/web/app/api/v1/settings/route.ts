@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const OPTIONS = preflight;
 
 const COLUMNS =
-  "timezone, week_start, birthdate, lifespan_years, quality_tier, show_completed, lock_after_minutes, updated_at";
+  "timezone, week_start, birthdate, lifespan_years, quality_tier, show_completed, lock_after_minutes, sky_neighbours, sky_remote, sky_aside, updated_at";
 
 export const GET = api(async (req) => {
   const auth = await authenticate(req);

@@ -88,22 +88,23 @@ The database decides; the TypeScript mirrors it for instant UI. Every object is 
 
 All tables have `user_id` (default `auth.uid()`, cascading from `auth.users`), `created_at` and `updated_at` (set by a trigger). Ordered tables use `sort_order double precision`: a reorder writes one row with the midpoint of its neighbours, and `sp_rebalance` respaces a list when a gap runs out.
 
-| Table                                   | Holds                                                                                  |
-| --------------------------------------- | -------------------------------------------------------------------------------------- |
-| `sp_tasks`, `sp_task_lists`             | Tasks (name, description, due date/time, list, completed) and their lists; soft delete |
-| `sp_goals`, `sp_goal_lists`             | Todo and progress goals (current/total amount, unit) in lists; soft delete             |
-| `sp_events`                             | Upcoming events: name, emoji, date, optional time; hard delete                         |
-| `sp_routines`, `sp_routine_logs`        | Routine templates and per-day results (`routine_id`, `date`); hard delete              |
-| `sp_focus_state`, `sp_focus_settings`   | One row each per owner: the timer and its settings (incl. `active_block_list_ids`)     |
-| `sp_focus_sessions`                     | One row per finished or abandoned phase                                                |
-| `sp_block_lists`, `sp_block_list_sites` | Block lists (soft delete) and their normalised domain patterns (hard delete)           |
-| `sp_settings`                           | Time zone, week start, birthdate, lifespan, quality tier, lock timeout                 |
-| `sp_quotes`                             | Built-in and the owner's quotes                                                        |
-| `sp_devices`, `sp_auth_events`          | Signed-in devices and the sign-in log                                                  |
-| `sp_push_subscriptions`                 | Web push endpoints                                                                     |
-| `sp_tombstones`                         | Ids of hard-deleted rows, so delta sync can report them                                |
-| `sp_applied_ops`                        | Operation ids of goal increments already applied (idempotency)                         |
-| `sp_schema_version`                     | Applied migration versions                                                             |
+| Table                                   | Holds                                                                                      |
+| --------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `sp_tasks`, `sp_task_lists`             | Tasks (name, description, due date/time, list, completed) and their lists; soft delete     |
+| `sp_goals`, `sp_goal_lists`             | Todo and progress goals (current/total amount, unit) in lists; soft delete                 |
+| `sp_events`                             | Upcoming events: name, emoji, date, optional time; hard delete                             |
+| `sp_routines`, `sp_routine_logs`        | Routine templates and per-day results (`routine_id`, `date`); hard delete                  |
+| `sp_focus_state`, `sp_focus_settings`   | One row each per owner: the timer and its settings (incl. `active_block_list_ids`)         |
+| `sp_focus_sessions`                     | One row per finished or abandoned phase                                                    |
+| `sp_block_lists`, `sp_block_list_sites` | Block lists (soft delete) and their normalised domain patterns (hard delete)               |
+| `sp_settings`                           | Time zone, week start, birthdate, lifespan, quality tier, lock timeout, the sky's switches |
+| `sp_quotes`                             | Built-in and the owner's quotes                                                            |
+| `sp_devices`, `sp_auth_events`          | Signed-in devices, each with its `star`, and the sign-in log                               |
+| `sp_push_subscriptions`                 | Web push endpoints                                                                         |
+| `sp_apple_tokens`                       | An iPhone app's tokens for Apple's push service: notifications and Live Activities         |
+| `sp_tombstones`                         | Ids of hard-deleted rows, so delta sync can report them                                    |
+| `sp_applied_ops`                        | Operation ids of goal increments already applied (idempotency)                             |
+| `sp_schema_version`                     | Applied migration versions                                                                 |
 
 ### Semantics that bite
 
@@ -112,7 +113,8 @@ All tables have `user_id` (default `auth.uid()`, cascading from `auth.users`), `
 - **Routines.** Day instances are **computed, not stored** (`isScheduled` in `recurrence.ts`, `sp__scheduled` in SQL); only results are stored. **Editing rewrites history:** logs on days no longer scheduled are deleted, and a change of type or total resets the remaining logs. Deleting is a hard delete that cascades to the logs and writes tombstones. A day's completion is the mean progress of its instances; a streak counts consecutive completed scheduled days back from today, and an unfinished today doesn't break it.
 - **Events.** The countdown (`countdown.ts`) counts calendar years and months, then weeks and days, then the clock; on the last day it counts real time so it reaches zero exactly.
 - **Soft vs hard delete.** Tasks, goals and the three kinds of list soft-delete (`deleted_at`, purged after 30 days by the scheduler). Routines, routine logs, block sites, quotes and events hard-delete and leave tombstones.
-- **The database knows nothing about the universe.** Migration 0011 dropped the old progression (a stardust ledger, eras, scoring triggers) and 0013 the last function that served the old scene. Earlier migrations still create them; they run in order and end with nothing.
+- **Who changed it.** Tasks, goals, routines, their lists and results, events and the timer carry `changed_by`: the device behind the row's last change. A trigger reads it from the caller's token (`sp__device()`: the token's session, looked up in `sp_devices`), so no client has to say it and none can say it wrongly. It is null for the server's own work.
+- **The database knows nothing about the universe.** Migration 0011 dropped the old progression (a stardust ledger, eras, scoring triggers) and 0013 the last function that served the old scene. Earlier migrations still create them; they run in order and end with nothing. A device's `star` is only a small number, the lowest no other signed-in device holds; what it looks like is the clients' business.
 
 ### TypeScript ↔ SQL parity
 
@@ -158,7 +160,7 @@ A refused operation is dropped rather than retried, so one bad operation can nev
 
 ## Realtime
 
-`apps/web/lib/client/realtime.ts` opens **one** authenticated channel, `sp:<userId>`, subscribed to Postgres changes on the tables in `REALTIME_TABLES` (the timer, its settings, block lists and sites, tasks, goals, routines, logs, events) filtered to the owner, plus Presence, which drives the "N devices in sync" indicator.
+`apps/web/lib/client/realtime.ts` opens **one** authenticated channel, `sp:<userId>`, subscribed to Postgres changes on the tables in `REALTIME_TABLES` (the timer, its settings, block lists and sites, tasks, goals, routines, logs, events, settings, quotes) filtered to the owner, plus Presence, which drives the "N devices in sync" indicator.
 
 - **Echo suppression.** A change to a row with a pending outbox operation (`hasPending("<table>:<id>")`) is ignored: the cache already shows our intent, and the server's echo of an older state would flicker.
 - Hard-delete tables have an unfiltered `DELETE` listener, because a deleted row's filter column isn't in the payload.
@@ -204,7 +206,9 @@ There are no accounts: one owner, one PIN.
 
 `apps/web/app/api/v1` is a thin REST facade over the same tables and RPCs, for integrations and the extension. It forwards the caller's bearer token, so RLS applies exactly as in the browser.
 
-- `lib/server/resource.ts`: delta sync (`updated_since` plus `deleted_ids` from tombstones), idempotent create (client ids), update, delete and reorder for each resource.
+- `lib/server/resource.ts`: delta sync (`updated_since` plus `deleted_ids` from tombstones), idempotent create (client ids), update, delete and reorder for each resource. Lists are read to their end in pages, because PostgREST cuts an answer at 1,000 rows without saying so. Deleted rows are purged after 30 days, so a cursor older than 29 days gets every live row again, marked `reset: true`.
+- `GET /api/v1/sync` (`sp_sync` in SQL) is the same for everything at once: settings, timer, devices and every table, in one consistent answer. It is what an app with its own store should call.
+- `POST /goals/{id}/increment` takes an `op_id`, so a step that is sent twice counts once.
 - `lib/server/http.ts`: the error envelope `{ error: { code, message } }`, CORS, rate limits. Postgres errors map to 400/403/404/409.
 - `GET /api/v1/openapi.json` is built by `packages/shared/src/openapi.ts` from the zod schemas; a unit test fails on a route missing from it.
 - `GET /api/v1/instance` lets the extension discover an instance; `/api/health` answers 200 whenever the server can answer, even before setup, with `configured` and whether the scheduler runs.
@@ -222,6 +226,8 @@ There are no accounts: one owner, one PIN.
 **Web push**: the device subscribes (`sp_push_subscriptions`), and the server sends with VAPID from the scheduler. On iPhone, push works only from the Home Screen app, permission is asked only from a button tap, and every push must show a notification.
 
 **iPhone rules**: safe areas only through `env(safe-area-inset-*)` (`--sat/--sar/--sab/--sal`), `dvh`/`svh` instead of `100vh`, inputs at least 16 px (or Safari zooms), the install hint only in iOS Safari outside the installed app, haptics through the native switch trick on iOS and `navigator.vibrate` elsewhere (`lib/client/haptics.ts`).
+
+**Apple push**, for an iPhone app (`lib/server/apple-push.ts`): HTTP/2 to Apple, signed with the owner's own key, which comes from `PUT /api/v1/push/apple/key` (stored in the encrypted config) or from `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID` and `APPLE_TEAM_ID`. The app registers its tokens with `POST /api/v1/push/apple`. `notify()` sends the same message to browsers and iPhones. A Live Activity follows the timer whichever device moves it: while an activity token is registered, each scheduler tick compares the timer's version and sends what changed. Tokens Apple no longer knows are removed, and one registered for the wrong environment is moved to the other. What an iPhone app needs from the API is written down in [docs/iphone-app.md](docs/iphone-app.md).
 
 ## Stellar Focus, the extension
 
@@ -297,13 +303,13 @@ The app calls `emitCosmic()` (`bus.ts`); events emitted before the host loads ar
 
 `pnpm budgets` (`scripts/check-budgets.mjs`, after a build) holds initial JavaScript to ≤ 200 KB gzip on `/`, `/lock` and `/setup`, ≤ 230 KB on the other pages, with none of the universe in it; the universe itself (layer, engine chunk and worker) to ≤ 45 KB gzip; and three.js not installed. `tests/e2e/universe.spec.ts` holds the runtime budgets: a still sky draws no frames while idle, and an event burst while a list scrolls causes no main-thread task over 50 ms (120 ms in CI's WebKit, which paints the scroll in software on the main thread).
 
-Keeping them means: zod stays out of the browser, `@supabase/supabase-js` and Motion's engine load lazily, and sheets, popovers and the command bar fetch their code on idle or first open (`lib/client/preloadable.tsx`). Emoji data is self-hosted, fonts come through `next/font`, and the GPU tier is classified locally: no third-party requests at runtime.
+Keeping them means: zod stays out of the browser, `@supabase/supabase-js` and Motion's engine load lazily, and sheets, popovers and the command bar fetch their code on idle or first open (`lib/client/preloadable.tsx`). Emoji data is self-hosted, fonts come through `next/font` from a file in the repository, and the GPU tier is classified locally: no third-party requests at runtime.
 
 ## Infrastructure and deployment
 
 **Image** (`Dockerfile`, three stages on `node:24-bookworm-slim`): install with the lockfile; build the extension zips and then the web app (`next build` standalone, the service worker, the universe worker); a runtime stage with only Next's standalone output, static assets and `public/` (including both extension zips). It runs as the `node` user, exposes 3000, declares `VOLUME /data`, and has a `HEALTHCHECK` on `/api/health`.
 
-**Running it.** Any host that runs the image with a volume at `/data` and HTTPS in front of port 3000 works. Serverless platforms don't, because of the on-disk config and the scheduler loop. Without `/data` mounted, every redeploy returns to the setup wizard. No environment variables are required; `APP_SECRET`, `PUBLIC_APP_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `DATABASE_URL` override the wizard.
+**Running it.** Any host that runs the image with a volume at `/data` and HTTPS in front of port 3000 works. Serverless platforms don't, because of the on-disk config and the scheduler loop. Without `/data` mounted, every redeploy returns to the setup wizard. No environment variables are required; `APP_SECRET`, `PUBLIC_APP_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `DATABASE_URL` override the wizard. `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID` and `APPLE_TEAM_ID` let the server notify an iPhone app.
 
 **Connecting to Supabase.** The Supabase URL must be the public HTTPS one, because browsers and the extension call it directly. The Postgres connection string is used only by the server (migrations, per-device revoke), so it must be reachable **from the container**: for a Supabase on the same host, usually its pooler or database service on a shared Docker network, not `localhost`.
 

@@ -1,6 +1,7 @@
 import { phaseEndMessage, type TimerPhase, type TimerSettings } from "@stellar/shared";
 import { getConfig, type ReadyConfig } from "./config";
-import { sendPush } from "./push";
+import { syncActivities } from "./apple-push";
+import { notify } from "./push";
 import { adminClient } from "./supabase";
 
 declare global {
@@ -43,8 +44,9 @@ async function tick(): Promise<void> {
     for (const end of (data ?? []) as unknown as PhaseEnd[]) {
       if (end.user_id !== ready.ownerUserId || end.stale) continue;
       const message = phaseEndMessage(end.completed_phase, end.next_phase, end.settings);
-      await sendPush({ ...message, tag: "focus-phase", url: "/focus" }, ready);
+      await notify({ ...message, tag: "focus-phase", url: "/focus" }, ready);
     }
+    await syncActivities(ready);
     if (Date.now() - lastPurge > PURGE_EVERY_MS) {
       lastPurge = Date.now();
       await admin.rpc("sp_purge_deleted");

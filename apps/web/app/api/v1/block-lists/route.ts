@@ -1,6 +1,6 @@
 import { zBlockListCreate } from "@stellar/shared";
 import { api, json, preflight } from "@/lib/server/http";
-import { create, db, guard, list, unwrap } from "@/lib/server/resource";
+import { create, db, guard, list, readAll } from "@/lib/server/resource";
 
 export const dynamic = "force-dynamic";
 export const OPTIONS = preflight;
@@ -20,10 +20,11 @@ export const GET = api(async (req) => {
     data: { id: string; sites?: unknown[] }[];
     deleted_ids: string[];
     server_time: string;
+    reset?: boolean;
   };
   if (body.data.length > 0) {
-    const sites = unwrap(
-      await db(auth)
+    const sites = await readAll(() =>
+      db(auth)
         .from("sp_block_list_sites")
         .select("id,block_list_id,pattern")
         .in(
@@ -31,7 +32,7 @@ export const GET = api(async (req) => {
           body.data.map((l) => l.id),
         )
         .order("pattern", { ascending: true })
-        .limit(20000),
+        .order("id", { ascending: true }),
     );
     for (const l of body.data)
       l.sites = sites

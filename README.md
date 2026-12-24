@@ -96,6 +96,7 @@ All optional. A value set here wins over what the wizard saved. See [`.env.examp
 | `PUBLIC_APP_URL`                                                 | The app's public address, if it is not detected correctly behind your proxy.                              |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | The Supabase connection, instead of entering it in the wizard.                                            |
 | `DATABASE_URL`                                                   | The Postgres connection string.                                                                           |
+| `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID`, `APPLE_TEAM_ID`           | Only for an iPhone app: the key that signs its notifications.                                             |
 
 ### Updating, PIN recovery, backups
 

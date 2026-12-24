@@ -1,6 +1,6 @@
 import { api, clientIp, json, preflight, ApiError } from "@/lib/server/http";
 import { requireConfig } from "@/lib/server/config";
-import { sendPush } from "@/lib/server/push";
+import { notify } from "@/lib/server/push";
 import { rateLimit } from "@/lib/server/rate-limit";
 import { authenticate } from "@/lib/server/supabase";
 
@@ -19,11 +19,14 @@ export const POST = api(async (req) => {
       "Too many test notifications. Wait a moment.",
       limited.retryAfterSeconds,
     );
-  const result = await sendPush({
+  const result = await notify({
     title: "Stellar Planner",
     body: "Notifications are on. You'll hear from us when a phase ends.",
     tag: "test",
     url: "/focus",
   });
-  return json({ ...result, configured: Boolean(requireConfig().vapid) });
+  return json({
+    ...result,
+    configured: Boolean(requireConfig().vapid || requireConfig().applePush),
+  });
 });

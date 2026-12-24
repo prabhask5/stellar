@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import { ServiceWorker } from "@/components/shell/service-worker";
 import { TouchFeelLoader } from "@/components/shell/touch-feel-loader";
@@ -9,14 +9,16 @@ import { UniverseHost } from "@/components/universe/universe-host";
 import splash from "@/lib/splash.generated.json";
 import "./globals.css";
 
-const inter = Inter({
-  subsets: ["latin"],
+const inter = localFont({
+  // Inter, variable in weight and optical size (SIL Open Font License, see fonts/OFL.txt). In the
+  // repository, so a build needs no network and every build has the same glyphs.
+  src: "./fonts/inter-latin.woff2",
   display: "swap",
   // The fallback for platforms without a system font this good. Apple devices (the main
   // target) never use it, so it is not preloaded for everyone.
   preload: false,
   variable: "--font-inter",
-  weight: ["200", "400", "500", "600", "700"],
+  weight: "100 900",
 });
 
 export const metadata: Metadata = {

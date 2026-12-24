@@ -3,6 +3,14 @@ import { decryptJson, encryptJson, type Envelope } from "./crypto";
 import { dataPath } from "./paths";
 import { appSecret } from "./secret";
 
+/** A key from an Apple developer account (Certificates, Identifiers & Profiles, Keys). */
+export interface ApplePushKey {
+  keyId: string;
+  teamId: string;
+  /** The contents of the .p8 file. */
+  key: string;
+}
+
 /** Everything the server needs to run, stored encrypted at /data/config.json. */
 export interface StoredConfig {
   version: 1;
@@ -18,6 +26,8 @@ export interface StoredConfig {
   /** argon2id hash of the PIN. Null until the PIN step, or after RESET_PIN. */
   pinHash: string | null;
   vapid: { publicKey: string; privateKey: string } | null;
+  /** Signs notifications to an iPhone app. Null until the owner adds their Apple key. */
+  applePush: ApplePushKey | null;
   setupCompletedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -34,6 +44,7 @@ export interface EffectiveConfig extends StoredConfig {
     anonKey: boolean;
     serviceRoleKey: boolean;
     databaseUrl: boolean;
+    applePush: boolean;
   };
   stage: SetupStage;
   configured: boolean;
@@ -54,6 +65,7 @@ export function emptyConfig(): StoredConfig {
     ownerPassword: null,
     pinHash: null,
     vapid: null,
+    applePush: null,
     setupCompletedAt: null,
     createdAt: now,
     updatedAt: now,
@@ -119,6 +131,14 @@ export function stageOf(
   return "complete";
 }
 
+/** The Apple key from the environment: all three values, or none. */
+function appleKeyFromEnv(): ApplePushKey | null {
+  const keyId = env("APPLE_PUSH_KEY_ID");
+  const teamId = env("APPLE_TEAM_ID");
+  const key = env("APPLE_PUSH_KEY");
+  return keyId && teamId && key ? { keyId, teamId, key } : null;
+}
+
 /** Stored config merged with env overrides (env wins). */
 export function getConfig(): EffectiveConfig {
   const stored = readStoredConfig() ?? emptyConfig();
@@ -128,6 +148,7 @@ export function getConfig(): EffectiveConfig {
     supabaseAnonKey: env("SUPABASE_ANON_KEY") ?? stored.supabaseAnonKey,
     supabaseServiceRoleKey: env("SUPABASE_SERVICE_ROLE_KEY") ?? stored.supabaseServiceRoleKey,
     databaseUrl: env("DATABASE_URL") ?? stored.databaseUrl,
+    applePush: appleKeyFromEnv() ?? stored.applePush,
   };
   const stage = stageOf(merged);
   return {
@@ -138,6 +159,7 @@ export function getConfig(): EffectiveConfig {
       anonKey: env("SUPABASE_ANON_KEY") !== null,
       serviceRoleKey: env("SUPABASE_SERVICE_ROLE_KEY") !== null,
       databaseUrl: env("DATABASE_URL") !== null,
+      applePush: appleKeyFromEnv() !== null,
     },
     stage,
     configured: stage === "complete",
