@@ -30,6 +30,7 @@ interface Probe {
   tier: "high" | "balanced" | "low";
   still: boolean;
   effects: number;
+  taken: number;
   lit: number;
   path: "worker" | "inline";
 }
@@ -461,12 +462,14 @@ test.describe("universe", () => {
     );
     await page.goto("/tasks");
     await galaxyReady(page);
-    expect((await probe(page)).effects).toBe(0);
+    const before = await probe(page);
+    expect(before.effects).toBe(0);
     await page
       .getByTestId("today-tab")
       .getByRole("checkbox", { name: "Complete “Light the sky”" })
       .click();
-    await expect.poll(async () => (await probe(page)).effects, { intervals: [30] }).toBe(1);
+    // Counted, not caught in the act: drawn in software, a frame can take as long as the star.
+    await expect.poll(async () => (await probe(page)).taken - before.taken).toBe(1);
     expect(await state(page)).toBe("live");
     // A shooting star lasts 2.6 s; then its slot is free again.
     await expect.poll(async () => (await probe(page)).effects, { timeout: 45_000 }).toBe(0);

@@ -8,7 +8,7 @@ interface UiState {
   focusQuickAdd: () => void;
   /** Ids of tasks that were just completed and should linger briefly before leaving the list. */
   lingering: ReadonlySet<string>;
-  linger: (id: string, ms?: number) => void;
+  linger: (id: string) => void;
   unlinger: (id: string) => void;
   /** The task row whose swipe actions are showing; only one is open at a time. */
   openRow: string | null;
@@ -28,14 +28,17 @@ export const useUi = create<UiState>((set, get) => ({
   quickAddNonce: 0,
   focusQuickAdd: () => set((s) => ({ quickAddNonce: s.quickAddNonce + 1 })),
   lingering: new Set<string>(),
-  linger: (id, ms = LINGER_MS) => {
-    const pending = lingerTimers.get(id);
-    if (pending) clearTimeout(pending);
+  // Ticking off several in a row, nothing leaves until a moment after the last one: a list that
+  // closes up under the finger puts another task where the next tap lands.
+  linger: (id) => {
     set((s) => ({ lingering: new Set(s.lingering).add(id) }));
-    lingerTimers.set(
-      id,
-      setTimeout(() => get().unlinger(id), ms),
-    );
+    for (const each of [...lingerTimers.keys(), id]) {
+      clearTimeout(lingerTimers.get(each));
+      lingerTimers.set(
+        each,
+        setTimeout(() => get().unlinger(each), LINGER_MS),
+      );
+    }
   },
   unlinger: (id) => {
     const pending = lingerTimers.get(id);

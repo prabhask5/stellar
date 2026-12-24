@@ -70,6 +70,8 @@ export interface ProbeResult {
   software: boolean;
   /** Effects playing or waiting. */
   effects: number;
+  /** Events the galaxy has taken up since it started. */
+  taken: number;
   /** Of 1024 pixels sampled around the galaxy's centre, how many are not black. */
   lit: number;
   /** Average frame time of the last live stretch, ms (0 when unknown). */

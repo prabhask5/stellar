@@ -69,6 +69,30 @@ test.describe("regressions", () => {
     );
   });
 
+  test("ticking off several tasks in a row, the list holds still until a moment after the last", async ({
+    page,
+  }) => {
+    await sql(`insert into sp_tasks (user_id, name, due_date)
+      select ${OWNER}, 'Row ' || g, ${today} from generate_series(1, 5) g`);
+    await page.goto("/tasks");
+    await expect(page.getByTestId("today-tab")).toContainText("Row 5");
+    // 400 ms apart, timed inside the page: the first would be gone before the third.
+    const seen = await page.evaluate(async () => {
+      const row = (n: number) => document.querySelector<HTMLElement>(`[data-task="Row ${n}"]`);
+      const top = row(5)!.getBoundingClientRect().top;
+      const moved: number[] = [];
+      for (const n of [1, 2, 3, 4]) {
+        row(n)!.querySelector<HTMLElement>('[role="checkbox"]')!.click();
+        await new Promise((r) => setTimeout(r, 400));
+        moved.push(row(5)!.getBoundingClientRect().top - top);
+      }
+      return moved;
+    });
+    expect(seen).toEqual([0, 0, 0, 0]);
+    await expect(page.getByText("4 tasks completed")).toBeVisible();
+    await expect(page.getByTestId("today-tab").getByTestId("task-row")).toHaveCount(1);
+  });
+
   test("ten rapid + taps on a progress goal add exactly ten and never step back", async ({
     page,
   }) => {
@@ -187,11 +211,10 @@ test.describe("regressions", () => {
       await name.fill(`Offline ${i}`);
       await name.press("Enter");
     }
-    for (const n of [1, 2, 3]) {
-      await page.getByRole("checkbox", { name: `Complete “Seed ${n}”` }).click();
-    }
-    for (const n of [1, 2, 3]) {
-      await page.getByRole("checkbox", { name: `Complete “Offline ${n}”` }).click();
+    for (const task of ["Seed 1", "Seed 2", "Seed 3", "Offline 1", "Offline 2", "Offline 3"]) {
+      const box = page.getByRole("checkbox", { name: `Complete “${task}”` });
+      await box.click();
+      await expect(box, `${task} is ticked off`).toHaveCount(0);
     }
     for (const n of [4, 5]) {
       await page.getByRole("button", { name: `Edit Seed ${n}` }).click();

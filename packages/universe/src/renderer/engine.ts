@@ -906,6 +906,7 @@ export class Engine {
       tier: this.plan.current,
       still: this.still,
       effects: this.player.effects().length,
+      taken: this.player.taken,
       lit,
       frameMs: this.frameMs,
       workMs: this.workMs,

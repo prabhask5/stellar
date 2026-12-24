@@ -1,5 +1,5 @@
 import { isDemo } from "./demo";
-import { createStore, del, entries, set, setMany } from "idb-keyval";
+import { createStore, del, entries, promisifyRequest, set, setMany } from "idb-keyval";
 import type { CollectionTable } from "./cache";
 import { recordSync } from "./diagnostics";
 import { getSession, serverNow } from "./session";
@@ -126,9 +126,18 @@ function persistItem(item: QueuedOp): void {
   });
 }
 
-function forgetItem(id: string): void {
+/**
+ * Takes a finished operation out of the store and keeps what it changed about the ones behind
+ * it, in one transaction: an app that is closed between the two would come back with an edit
+ * that no longer knows the row was ours, and lose it to its own earlier write.
+ */
+function forgetItem(id: string, changed: readonly QueuedOp[]): void {
   if (!idb) return;
-  del(KEY_PREFIX + id, idb).catch(() => {});
+  idb("readwrite", (store) => {
+    store.delete(KEY_PREFIX + id);
+    for (const item of changed) store.put(item, KEY_PREFIX + item.id);
+    return promisifyRequest(store.transaction);
+  }).catch(() => {});
 }
 
 function publish(): void {
@@ -272,6 +281,7 @@ interface Untyped {
     upsert(row: unknown, opts: unknown): { select(): { maybeSingle(): PromiseLike<PgResult> } };
     update(patch: unknown): UntypedFilter;
     delete(): UntypedFilter;
+    select(): UntypedFilter;
   };
   rpc(fn: string, args?: unknown): PromiseLike<PgResult>;
 }
@@ -279,6 +289,19 @@ interface UntypedFilter extends PromiseLike<PgResult> {
   eq(column: string, value: unknown): UntypedFilter;
   lte(column: string, value: unknown): UntypedFilter;
   select(): { maybeSingle(): PromiseLike<PgResult> };
+  maybeSingle(): PromiseLike<PgResult>;
+}
+
+/** Whether a row already says what an edit wanted. A time may be written in two ways. */
+function holds(row: unknown, patch: Record<string, unknown>): boolean {
+  const now = row as Record<string, unknown>;
+  return Object.entries(patch).every(
+    ([column, value]) =>
+      now[column] === value ||
+      (typeof value === "string" &&
+        typeof now[column] === "string" &&
+        Date.parse(value) === Date.parse(now[column])),
+  );
 }
 
 async function execute(item: QueuedOp): Promise<unknown> {
@@ -300,8 +323,11 @@ async function execute(item: QueuedOp): Promise<unknown> {
       // Our own earlier operation on the row has already passed that test (`chained`).
       if (waited && !item.chained) q = q.lte("updated_at", new Date(item.at).toISOString());
       const row = unwrap(await q.select().maybeSingle());
-      // No row: it changed elsewhere after this edit was made, or it no longer exists.
-      return row ?? CONFLICT;
+      if (row) return row;
+      // No row: it changed elsewhere after this edit was made, or it no longer exists. Or it was
+      // this very edit that changed it, sent by an app that was closed before it heard back.
+      const now = unwrap(await db.from(op.table).select().eq("id", op.id).maybeSingle());
+      return now && holds(now, op.patch) ? now : CONFLICT;
     }
     case "update_singleton": {
       const { userId } = await getSession();
@@ -419,17 +445,18 @@ function settle(
 ): void {
   queue = queue.filter((q) => q.id !== item.id);
   settledIds.add(item.id);
-  forgetItem(item.id);
+  const chained: QueuedOp[] = [];
   if (outcome === "ok" && (item.op.kind === "insert" || item.op.kind === "update")) {
     // Our write moved the row's updated_at; what we queued behind it is still our newest intent.
     const keys = opRowKeys(item.op);
     for (const later of queue) {
       if (!later.chained && opRowKeys(later.op).some((k) => keys.includes(k))) {
         later.chained = true;
-        persistItem(later);
+        chained.push(later);
       }
     }
   }
+  forgetItem(item.id, chained);
   const e = error as { message?: string; code?: string | null; status?: number | null } | null;
   channel?.postMessage({
     t: "done",

@@ -7,11 +7,12 @@ import { LINGER_MS, useUi } from "./ui-store";
 
 let batch: string[] = [];
 let batchTimer: ReturnType<typeof setTimeout> | null = null;
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * Completing a task: the checkbox fills at once, the row lingers ~600ms, then
- * leaves the list and an Undo toast appears. Several completions in a row
- * share one toast ("3 tasks completed") whose Undo re-opens all of them.
+ * leaves the list and an Undo toast appears. Several completions in a row leave
+ * together, and share one toast ("3 tasks completed") whose Undo re-opens all of them.
  */
 export function toggleTask(task: Pick<Task, "id" | "completed">, element?: Element | null): void {
   const ui = useUi.getState();
@@ -31,10 +32,11 @@ export function toggleTask(task: Pick<Task, "id" | "completed">, element?: Eleme
     batch = [];
     batchTimer = null;
   }, UNDO_MS + LINGER_MS);
-  setTimeout(() => {
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
     // Only what is still completed counts: some may have been taken back while lingering.
     const ids = batch.filter((id) => findRow("sp_tasks", id)?.completed);
-    if (ids.length === 0 || !ids.includes(task.id)) return;
+    if (ids.length === 0) return;
     toast(ids.length === 1 ? "Task completed" : `${ids.length} tasks completed`, {
       id: "task-completed",
       undo: () => {
