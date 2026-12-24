@@ -134,6 +134,15 @@ void main(){
   c = pow(c, vec3(1.0/2.2)); c += (fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.0;
   o = vec4(c,1.0); }`;
 
+/** A pane of frosted glass: the blurred sky inside a rounded box. uHow: radius, level, saturation. */
+export const FROST_FS = `
+in vec2 vUv; uniform sampler2D uSrc; uniform vec4 uBox; uniform vec3 uHow; out vec4 o;
+void main(){ vec2 p = abs(gl_FragCoord.xy-uBox.xy)-uBox.zw+uHow.x;
+  float d = length(max(p,0.0))+min(max(p.x,p.y),0.0)-uHow.x;
+  vec3 c = texture(uSrc,vUv).rgb; c = mix(vec3(dot(c,vec3(.213,.715,.072))),c,uHow.z);
+  c += (fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.0;
+  o = vec4(c,uHow.y*clamp(.5-d,0.0,1.0)); }`;
+
 /** A finished frame drawn as it is, with an opacity: the outgoing side of a cross-fade. */
 export const COPY_FS = `
 in vec2 vUv; uniform sampler2D uSrc; uniform float uAlpha; out vec4 o;

@@ -28,6 +28,7 @@ import {
   type Program,
   type Target,
 } from "./gl.ts";
+import { Frost, STAYS } from "./frost.ts";
 import { bell, clamp, clamp01, easeInOut, lerp, rng } from "./math.ts";
 import { PALETTE, type Rgb } from "./palette.ts";
 import {
@@ -48,6 +49,7 @@ import {
   COPY_FS,
   DOWN_FS,
   FX_FS,
+  FROST_FS,
   FX_VS,
   GAL_FS,
   GAL_VS,
@@ -78,11 +80,20 @@ const BOOST_RATE = 1.6;
 const GAS_LIGHT = 0.075;
 /** How far the galaxy's centre moves on screen before the interface is told, in parts of it. */
 const PLACE_STEP = 0.0015;
+/** A little less than a 60th and a 30th of a second, as frames do not come exactly in time. */
+const FASTEST_MS = 1000 / 60 - 4;
+const RESTING_MS = 1000 / 30 - 4;
+/** How long after the last sign of life the sky slows down. */
+const BUSY_MS = 900;
 const BLACK: Rgb = [0, 0, 0];
 const CENTRE = new Float32Array(3);
 const NO_WAVES = new Float32Array(16);
 /** Radii of the two blur rounds of the bloom, in its own pixels. */
 const BLOOM_ROUNDS = [1, 2.4] as const;
+/** CSS pixels of the glass's blur; what two rounds of ours make of one texel; and the rounds. */
+const FROST_BLUR = 26;
+const FROST_SIGMA = 4.42;
+const FROST_ROUNDS = [1.4, 2.3] as const;
 
 type Surface = (OffscreenCanvas | HTMLCanvasElement) & {
   addEventListener: (type: string, listener: (e: Event) => void) => void;
@@ -102,6 +113,7 @@ interface Programs {
   blur: Program;
   composite: Program;
   copy: Program;
+  frost: Program;
 }
 
 interface Targets {
@@ -114,6 +126,11 @@ interface Targets {
   /** Event particles over a still sky. */
   fx: Target;
   gas: Target;
+  /** The finished sky again, ever smaller, and blurred: what is behind the glass. */
+  small: Target;
+  smaller: Target;
+  frost: Target;
+  frost2: Target;
 }
 
 /** What is around the galaxy, on the GPU. */
@@ -215,6 +232,12 @@ export class Engine {
   };
   private readonly onRestored = () => this.restore();
   private readonly tickBound = (now: number) => this.tick(now);
+  private readonly frost = new Frost();
+  /** The interface has been told that the glass is frosted here. */
+  private frosting = false;
+  /** Until then something is going on that wants every frame the screen can show. */
+  private busyUntil = 0;
+
   private readonly askBound = () => void this.requestFrame(this.tickBound);
 
   constructor(canvas: OffscreenCanvas | HTMLCanvasElement, post: (message: FromEngine) => void) {
@@ -257,6 +280,7 @@ export class Engine {
 
   handle(message: ToEngine): void {
     if (this.disposed) return;
+    if (message.type !== "probe") this.busyUntil = performance.now() + BUSY_MS;
     switch (message.type) {
       case "init": {
         this.startedAt = performance.now();
@@ -302,7 +326,11 @@ export class Engine {
       case "page":
         this.setPage(message.page);
         return;
+      case "panes":
+        this.frost.set(message.panes, message.y, !this.frosting);
+        return;
       case "scroll":
+        this.frost.scrollTo(message.y);
         this.scrolled = message.by * 2 * SCROLL_SHARE;
         // While the camera is on its way, it arrives at the place for no scroll at all.
         if (this.camera.busy || !scrolls(this.page)) return;
@@ -494,6 +522,7 @@ export class Engine {
       blur: createProgram(gl, QUAD_VS, BLUR_FS),
       composite: createProgram(gl, QUAD_VS, COMPOSITE_FS),
       copy: createProgram(gl, QUAD_VS, COPY_FS),
+      frost: createProgram(gl, QUAD_VS, FROST_FS),
     };
     this.quad = gl.createVertexArray();
     gl.bindVertexArray(this.quad);
@@ -663,6 +692,10 @@ export class Engine {
       cache: make(quarter(w), quarter(h), this.hdr),
       fx: make(w, h, this.hdr),
       gas: make(quarter(w), quarter(h), this.hdr),
+      small: make(half(w), half(h), this.hdr),
+      smaller: make(quarter(w), quarter(h), this.hdr),
+      frost: make(half(quarter(w)), half(quarter(h)), this.hdr),
+      frost2: make(half(quarter(w)), half(quarter(h)), this.hdr),
     };
     this.captured = false;
   }
@@ -700,6 +733,24 @@ export class Engine {
     else this.requestFrame(this.tickBound);
   }
 
+  /**
+   * The shortest time between two frames. Never more than 60 a second, on a screen of 120
+   * either. A galaxy that only turns, too slowly to tell, is drawn every other time: the
+   * rest of the graphics card is the interface's.
+   */
+  private pace(now: number): number {
+    const resting =
+      now > this.busyUntil &&
+      this.probe.verdict !== "pending" &&
+      !this.camera.busy &&
+      this.fadeStart < 0 &&
+      this.player.idle &&
+      this.stage.pulse < 0 &&
+      !this.stage.neighbour?.passing &&
+      this.focusLevel === this.focusTarget;
+    return resting ? RESTING_MS : FASTEST_MS;
+  }
+
   private get live(): boolean {
     return !this.still;
   }
@@ -721,6 +772,7 @@ export class Engine {
     const began = performance.now();
     const live = this.live;
     const gap = now - this.lastTick;
+    if (live && this.lastLive && gap < this.pace(began)) return this.wake();
     // The first frame after a pause is not a long frame. A slow device still gets real
     // time (up to half a second a frame), so a camera move takes as long there as anywhere.
     const dt = this.lastLive && live ? clamp(gap / 1000, 0, 0.5) : 0;
@@ -785,6 +837,8 @@ export class Engine {
       this.bloom(this.targets.scene, this.targets.q1);
       this.lastHadFx = false;
       this.composite(null, false);
+      this.frost.step(dt * 1000);
+      this.frostPanes();
     } else {
       const needsCapture = !this.captured;
       if (needsCapture) {
@@ -810,6 +864,7 @@ export class Engine {
         fading = true;
       }
     }
+    if (!this.frosts) this.sayFrost(false);
     this.dirty = false;
     this.lastLive = live;
 
@@ -1155,6 +1210,65 @@ export class Engine {
     gl.uniform1f(u.uExp ?? null, this.camera.exposure * (bloom ? 1 : 1.15));
     gl.uniform1f(u.uBl ?? null, bloom ? 0.85 : 0);
     this.drawQuad();
+  }
+
+  /** Only a sky that moves: over a still one the browser blurs once, and keeps it. */
+  private get frosts(): boolean {
+    return this.live && TIERS[this.plan.current].bloom;
+  }
+
+  /** Blurs a small copy of the finished sky and lays it where the glass is. */
+  private frostPanes(): void {
+    const t = this.targets;
+    const panes = this.frost.panes;
+    if (!t || !this.frosts || panes.length === 0) return;
+    const gl = this.gl;
+    const { down, blur, frost } = this.programs;
+    this.composite(t.small, false);
+    for (const [from, to] of [
+      [t.small, t.smaller],
+      [t.smaller, t.frost],
+    ] as const) {
+      this.pass(down, to, from.texture);
+      gl.uniform2f(down.uniforms.uTx ?? null, 1 / from.width, 1 / from.height);
+      gl.uniform1f(down.uniforms.uThr ?? null, 0);
+      this.drawQuad();
+    }
+    // Two rounds of the blur add up to the glass's own (`glass.blur` in the tokens).
+    const spread = (FROST_BLUR * this.scale) / 8 / FROST_SIGMA;
+    for (const round of FROST_ROUNDS) {
+      this.pass(blur, t.frost2, t.frost.texture);
+      gl.uniform2f(blur.uniforms.uDir ?? null, (round * spread) / t.frost.width, 0);
+      this.drawQuad();
+      this.pass(blur, t.frost, t.frost2.texture);
+      gl.uniform2f(blur.uniforms.uDir ?? null, 0, (round * spread) / t.frost.height);
+      this.drawQuad();
+    }
+    this.pass(frost, null, t.frost.texture);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.SCISSOR_TEST);
+    const s = this.scale;
+    for (const p of panes) {
+      if (p.level <= 0 || p.y > this.cssHeight || p.y + p.height < 0) continue;
+      const x = p.x * s;
+      const y = this.height - (p.y + p.height) * s;
+      const w = p.width * s;
+      const h = p.height * s;
+      gl.scissor(Math.floor(x) - 1, Math.floor(y) - 1, Math.ceil(w) + 2, Math.ceil(h) + 2);
+      gl.uniform4f(frost.uniforms.uBox ?? null, x + w / 2, y + h / 2, w / 2, h / 2);
+      gl.uniform3f(frost.uniforms.uHow ?? null, p.radius * s, p.level, p.kind === STAYS ? 1 : 1.35);
+      this.drawQuad();
+    }
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.BLEND);
+    this.sayFrost(true);
+  }
+
+  private sayFrost(on: boolean): void {
+    if (on === this.frosting) return;
+    this.frosting = on;
+    this.post({ type: "frost", on });
   }
 
   /** Keeps what is on screen now as the outgoing side of a cross-fade. */

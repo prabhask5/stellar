@@ -155,8 +155,12 @@ export function FocusStats({ state, sessions: known, days, waiting }: FocusStats
           No sessions yet. Your first focus phase will appear here.
         </p>
       ) : (
-        <div className="glass overflow-clip rounded-list">
-          <ul className="sp-ink sp-lines" aria-label="Recent sessions" data-testid="session-log">
+        <div className="glass rounded-list">
+          <ul
+            className="sp-ink sp-lines overflow-clip rounded-[inherit]"
+            aria-label="Recent sessions"
+            data-testid="session-log"
+          >
             {recent.map((s) => {
               const day = todayIn(tz, Date.parse(s.ended_at));
               return (

@@ -26,8 +26,12 @@ export function TaskGroup({
   className,
 }: TaskGroupProps) {
   return (
-    <div className={cx("glass overflow-clip rounded-list", className)} data-flip={`group:${label}`}>
-      <div role="list" aria-label={label} className="sp-ink sp-lines">
+    <div className={cx("glass rounded-list", className)} data-flip={`group:${label}`}>
+      <div
+        role="list"
+        aria-label={label}
+        className="sp-ink sp-lines overflow-clip rounded-[inherit]"
+      >
         {tasks.map((task) => (
           <div key={task.id} role="listitem" data-flip={`task:${task.id}`}>
             <TaskRow

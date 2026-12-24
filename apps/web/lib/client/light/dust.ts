@@ -8,7 +8,7 @@
  * shape of the real thing and nothing moves when the real thing arrives.
  */
 import { calm, OUT, play } from "../motion";
-import { clamp, light, reach } from "./glass";
+import { clamp, flare, light, reach } from "./glass";
 import { grow } from "./stage";
 
 type Bone = [x: number, y: number, w: number, h: number, radius: number];
@@ -233,10 +233,12 @@ export function wake(now = false): void {
   for (const card of root.querySelectorAll<HTMLElement>(".glass")) {
     const r = card.getBoundingClientRect();
     if (r.top > window.innerHeight || r.bottom < 0) continue;
-    card.style.setProperty("--fc", "var(--sp-champagne)");
-    play(card, [{ "--fl": 0 }, { "--fl": 1, offset: 0.2 }, { "--fl": 0 }], {
+    flare(card, {
+      color: "var(--sp-champagne)",
+      power: 1,
       duration: 1100,
       delay: (reach(r, x, y) / far) * 800,
+      at: 0.05,
     });
     for (const el of card.querySelectorAll<HTMLElement>(".sp-ink, .sp-dust")) {
       if (el.parentElement?.closest(".sp-ink")) continue;

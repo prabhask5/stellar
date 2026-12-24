@@ -14,8 +14,10 @@ import { createUniverseHost, type EnginePath, type UniverseHost } from "./host.t
 import { type PageView, REACH_MS, type Screen, viewFor } from "./modes.ts";
 import {
   getUniverseState,
+  onSkyPanes,
   onUniverseState,
   setSkyDrawn,
+  setSkyHeading,
   setSkyPlace,
   type UniverseAppState,
 } from "./state.ts";
@@ -103,6 +105,9 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
       onQuality: (tier) => {
         document.documentElement.dataset.tier = tier;
       },
+      onFrost: (on) => {
+        document.documentElement.toggleAttribute("data-frost", on);
+      },
       onFailed: () => {
         setReady(null);
         setSkyDrawn(false);
@@ -110,12 +115,15 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
       },
     });
     host.current = created;
+    onSkyPanes(created.setPanes);
     hook.emit = emitCosmic;
     hook.probe = () => created.probe();
     return () => {
       if (settle) clearTimeout(settle);
+      onSkyPanes(null);
       created.destroy();
       host.current = null;
+      document.documentElement.removeAttribute("data-frost");
       delete hook.probe;
       setReady(null);
       setSkyDrawn(false);
@@ -131,8 +139,11 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
     const far = lastReach.current !== reach;
     lastReach.current = reach;
     let frame = requestAnimationFrame(() => {
-      const next = viewNow(getUniverseState());
-      host.current?.setPage(far ? { ...next, ms: REACH_MS } : next);
+      const view = viewNow(getUniverseState());
+      const next = far ? { ...view, ms: REACH_MS } : view;
+      if (!host.current) return;
+      host.current.setPage(next);
+      setSkyHeading((next.shiftX + 1) / 2, (1 - next.shiftY) / 2, next.ms);
     });
     const onResize = () => {
       cancelAnimationFrame(frame);

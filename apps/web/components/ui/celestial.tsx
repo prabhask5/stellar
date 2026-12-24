@@ -85,58 +85,61 @@ export function Planet({
   const ringed = hue % HUES.length === 1;
   const lit = `url(#${id})`;
   return (
-    <svg
+    <span
       className="sp-planet"
       data-bone="0.55"
-      width={size}
-      height={size}
-      viewBox="0 0 64 64"
+      style={{ width: size, height: size, "--u": `${size / 64}px` } as CSSProperties}
       aria-hidden="true"
     >
-      <defs>
-        <radialGradient id={id} cx=".34" cy=".26" r=".9">
-          <stop offset="0" stopColor={light} />
-          <stop offset=".45" stopColor={body} />
-          <stop offset=".86" stopColor={dark} />
-          <stop offset="1" stopColor="#1d1846" />
-        </radialGradient>
-        <clipPath id={`${id}c`}>
-          <circle cx="32" cy="32" r={r} />
-        </clipPath>
-      </defs>
-      {ringed && (
-        <ellipse
-          cx="32"
-          cy="32"
-          rx={r * 1.75}
-          ry={r * 0.46}
-          fill="none"
-          stroke={body}
-          strokeOpacity=".5"
-          strokeWidth="2.6"
-          transform="rotate(-18 32 32)"
-        />
-      )}
-      <circle cx="32" cy="32" r={r} fill={lit} />
-      <g clipPath={`url(#${id}c)`} fill="none" stroke="#fff" strokeOpacity=".16">
-        <path d={`M8 ${30 - r * 0.3}q24 5 48 -4`} strokeWidth={r * 0.2} />
-        <path d={`M8 ${34 + r * 0.32}q24 6 48 -3`} strokeWidth={r * 0.13} />
-      </g>
-      {ringed && (
-        <path
-          d={`M${32 - r * 1.75} 32a${r * 1.75} ${r * 0.46} 0 0 0 ${r * 3.5} 0`}
-          fill="none"
-          stroke={light}
-          strokeOpacity=".85"
-          strokeWidth="2.6"
-          transform="rotate(-18 32 32)"
-        />
-      )}
-      {Array.from({ length: Math.min(moons, 6) }, (_, i) => (
-        <g key={i} className="sp-moon" style={{ "--sp": `${9 + i * 5}s` } as CSSProperties}>
-          <circle cx={32 + r + 6 + i * 3} cy="32" r="1.9" fill={light} />
+      <svg width={size} height={size} viewBox="0 0 64 64">
+        <defs>
+          <radialGradient id={id} cx=".34" cy=".26" r=".9">
+            <stop offset="0" stopColor={light} />
+            <stop offset=".45" stopColor={body} />
+            <stop offset=".86" stopColor={dark} />
+            <stop offset="1" stopColor="#1d1846" />
+          </radialGradient>
+          <clipPath id={`${id}c`}>
+            <circle cx="32" cy="32" r={r} />
+          </clipPath>
+        </defs>
+        {ringed && (
+          <ellipse
+            cx="32"
+            cy="32"
+            rx={r * 1.75}
+            ry={r * 0.46}
+            fill="none"
+            stroke={body}
+            strokeOpacity=".5"
+            strokeWidth="2.6"
+            transform="rotate(-18 32 32)"
+          />
+        )}
+        <circle cx="32" cy="32" r={r} fill={lit} />
+        <g clipPath={`url(#${id}c)`} fill="none" stroke="#fff" strokeOpacity=".16">
+          <path d={`M8 ${30 - r * 0.3}q24 5 48 -4`} strokeWidth={r * 0.2} />
+          <path d={`M8 ${34 + r * 0.32}q24 6 48 -3`} strokeWidth={r * 0.13} />
         </g>
+        {ringed && (
+          <path
+            d={`M${32 - r * 1.75} 32a${r * 1.75} ${r * 0.46} 0 0 0 ${r * 3.5} 0`}
+            fill="none"
+            stroke={light}
+            strokeOpacity=".85"
+            strokeWidth="2.6"
+            transform="rotate(-18 32 32)"
+          />
+        )}
+      </svg>
+      {/* Elements, not shapes in the picture: those are drawn again in every frame they turn. */}
+      {Array.from({ length: Math.min(moons, 6) }, (_, i) => (
+        <i
+          key={i}
+          className="sp-moon"
+          style={{ "--sp": `${9 + i * 5}s`, "--far": r + 6 + i * 3, color: light } as CSSProperties}
+        />
       ))}
-    </svg>
+    </span>
   );
 }

@@ -29,7 +29,6 @@
     1
   );
   --out: cubic-bezier(0.2, 0.85, 0.25, 1);
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
 }
 
 @keyframes sp-spin {
@@ -43,7 +42,7 @@
   inset: 0;
   overflow: hidden;
   border-radius: inherit;
-  z-index: -1;
+  z-index: -2;
   transition: opacity 0.9s;
 }
 .sp-nebula > i {
@@ -93,6 +92,15 @@
   inset: -34%;
   opacity: 0.42;
   transition: opacity 1.4s;
+  animation: sp-spin 140s linear infinite;
+  will-change: transform;
+}
+/* Painted once, blur and all; what turns is the picture. */
+.sp-ring .corona::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
   background: repeating-conic-gradient(
     from 0deg,
     rgba(255, 226, 176, 0) 0 4deg,
@@ -116,7 +124,6 @@
     transparent 98%
   );
   filter: blur(5px);
-  animation: sp-spin 140s linear infinite;
 }
 .sp-ring .corona + .corona {
   animation: sp-spin 90s linear infinite reverse;
@@ -234,7 +241,7 @@
     transparent calc(var(--p) * 360deg + 0.1deg)
   );
 }
-.sp-ring[data-break] .corona {
+.sp-ring[data-break] .corona::before {
   filter: blur(5px) hue-rotate(195deg);
 }
 .sp-ring[data-break] .halo {

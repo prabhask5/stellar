@@ -25,7 +25,7 @@ export function QuoteCard() {
   return (
     <section
       aria-label="Quote"
-      className="glass flex min-h-[92px] overflow-hidden rounded-card px-[26px] pb-[22px] pt-[26px]"
+      className="glass flex min-h-[92px] rounded-card px-[26px] pb-[22px] pt-[26px]"
       data-testid="quote-card"
     >
       <span className="sp-nebula" aria-hidden="true">

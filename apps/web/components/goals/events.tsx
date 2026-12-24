@@ -85,7 +85,7 @@ function brief(c: Countdown): string {
 function Tiles({ c }: { c: Countdown }) {
   return (
     <div
-      className="flex w-full gap-1.5 md:w-auto md:gap-2"
+      className="sp-counts flex w-full gap-1.5 md:w-auto md:gap-2"
       aria-hidden="true"
       data-testid="event-tiles"
     >
@@ -137,7 +137,7 @@ function Featured({
   onEdit: () => void;
 }) {
   return (
-    <div className="glass wash-gold mt-3 min-h-[138px] overflow-hidden rounded-card-large">
+    <div className="glass wash-gold mt-3 min-h-[138px] rounded-card-large">
       <Limb size={wide ? 520 : 340} right={wide ? -70 : -130} top={wide ? 40 : 96} />
       <button
         type="button"
