@@ -3,6 +3,8 @@ import {
   ensureConfigured,
   expect,
   isPhone,
+  realtimeDelivering,
+  realtimeReady,
   signIn,
   sql,
   test,
@@ -163,6 +165,7 @@ test.describe("focus", () => {
   });
 
   test("two devices share one timer", async ({ page, browser, baseURL }, info) => {
+    test.setTimeout(240_000); // see `realtimeDelivering`
     const other = await browser.newContext({
       ...info.project.use,
       baseURL,
@@ -170,10 +173,15 @@ test.describe("focus", () => {
     });
     await signIn(other);
     const page2 = await other.newPage();
+    // Being seen by each other is one channel and the timer's changes are another: both must be there
+    // before a change is timed.
+    const listening = [realtimeReady(page), realtimeReady(page2)];
     await Promise.all([page.goto("/focus"), page2.goto("/focus")]);
     await expect(page.getByRole("status").filter({ hasText: "2 devices in sync" })).toBeVisible({
       timeout: 10_000,
     });
+    await Promise.all(listening);
+    await realtimeDelivering(page, page2);
 
     await page.getByRole("button", { name: "Start focus" }).click();
     await expect(focus(page2)).toHaveAttribute("data-status", "running", { timeout: 4000 });

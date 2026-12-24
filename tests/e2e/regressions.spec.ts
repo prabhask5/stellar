@@ -211,7 +211,13 @@ test.describe("regressions", () => {
     await expect
       .poll(() => count(`sp_tasks where name like 'Offline %'`), { timeout: 30_000 })
       .toBe(10);
-    await page.waitForTimeout(4000);
+    // They are sent in order, so the last of them, a deletion, is there when all are.
+    await expect
+      .poll(() => count(`sp_tasks where name = 'Offline 10' and deleted_at is not null`), {
+        timeout: 45_000,
+      })
+      .toBe(1);
+    await page.waitForTimeout(2000); // long enough for one of them to arrive a second time
     const rows = await sql<{ name: string; completed: boolean; gone: boolean }>(
       `select name, completed, deleted_at is not null as gone from sp_tasks order by name`,
     );
@@ -489,8 +495,25 @@ test.describe("regressions", () => {
       `insert into sp_tasks (user_id, name, due_date) values (${OWNER}, 'Due today', ${today})`,
     );
     await page.clock.install();
+    // The day passes on the server too. The app corrects its clock by every answer that says the server's
+    // time, and a day later its session is renewed: a server still in yesterday would take it back there.
+    const DAY = 24 * 60 * 60_000;
+    let passed = 0;
+    await page.route(/\/(api\/v1|rest\/v1\/rpc)\//, async (route) => {
+      const answer = await route.fetch().catch(() => null);
+      if (!answer) return route.abort().catch(() => {}); // the page has gone on
+      const body = (await answer.json().catch(() => null)) as {
+        server_time?: string;
+        expires_at?: number;
+      } | null;
+      if (!body?.server_time) return route.fulfill({ response: answer });
+      body.server_time = new Date(Date.parse(body.server_time) + passed).toISOString();
+      if (body.expires_at) body.expires_at += passed / 1000;
+      await route.fulfill({ response: answer, json: body });
+    });
     await page.goto("/tasks");
     await expect(page.getByText("Today · 1")).toBeVisible();
+    passed = DAY;
     await page.clock.fastForward("24:00:30");
     await expect(page.getByText("Overdue · 1")).toBeVisible({ timeout: 5000 });
   });

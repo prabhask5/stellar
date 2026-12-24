@@ -126,9 +126,12 @@ test.describe("goals", () => {
     await books.getByLabel("Read books amount").press("Enter");
     await expect(detail.getByTestId("list-progress")).toContainText("2 of 2 complete");
     await expect(detail.getByTestId("list-progress")).toContainText("100%");
-    expect(
-      (await sql(`select completed from sp_goals where name = 'Read books'`))[0]?.completed,
-    ).toBe(true);
+    await expect
+      .poll(
+        async () =>
+          (await sql(`select completed from sp_goals where name = 'Read books'`))[0]?.completed,
+      )
+      .toBe(true);
 
     // Un-completing reverses honestly.
     await detail.getByRole("checkbox", { name: /Join a book club/ }).click();

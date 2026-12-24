@@ -90,6 +90,8 @@ export function timerAction(action: TimerAction): boolean {
     serverNow(),
   );
   if (!result.ok) return false;
+  // The watch comes with code that loads when the browser is idle; a tap can be faster.
+  watchFocusEvents();
   queryClient.setQueryData<FocusCache>(keys.focus, {
     ...cache,
     state: toRow(cache.state, result.state),
