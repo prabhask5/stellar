@@ -173,7 +173,9 @@ function LiveProviders({ children }: { children: ReactNode }) {
         maxAge: 14 * DAY,
         buster: CACHE_VERSION,
         dehydrateOptions: {
-          shouldDehydrateQuery: (q) => q.state.status === "success" && q.queryKey[0] !== "devices",
+          // By its data, not by how its last refresh went: a server that stays away takes
+          // nothing from the device (see `known` in persist.ts).
+          shouldDehydrateQuery: (q) => q.state.data !== undefined && q.queryKey[0] !== "devices",
         },
       }}
       // The restored cache paints the first frame; it is then checked against the server

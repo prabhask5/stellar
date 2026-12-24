@@ -130,7 +130,7 @@ Recurrence, streaks, the timer and site normalisation exist in both languages. T
 `apps/web/lib/client/data/*` is the only code that reads or writes data in the browser.
 
 - **One query per table.** Each table is one TanStack Query entry holding an array of rows. Every view (Today, a list, a routine's week) is a pure function from `packages/shared` over those arrays, so switching views never fetches.
-- **Persisted cache.** The query cache is persisted to IndexedDB, so a cold start renders the last known data at once, then refreshes.
+- **Persisted cache.** The query cache is persisted to IndexedDB, so a cold start renders the last known data at once, then refreshes. A refresh that fails takes nothing away: what is known is saved again, however long the server stays away.
 - **Mutations are optimistic.** A mutation updates the cache, emits its cosmic event, and enqueues an operation in the outbox. It returns at once; the outbox handles success, failure and rollback.
 
 ## The outbox
