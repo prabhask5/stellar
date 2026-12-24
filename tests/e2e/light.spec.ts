@@ -1,0 +1,283 @@
+// The moments between things: the first evening on a device, waiting for data, no answer,
+// another device, and the page that steps aside. What they look like is compared with the
+// approved design in approved.spec.ts; here is when they come, that they go, and that nothing
+// of them is ever in the way.
+import type { Page } from "@playwright/test";
+import {
+  arrived,
+  ensureConfigured,
+  expect,
+  goOffline,
+  goOnline,
+  realtimeDelivering,
+  realtimeReady,
+  signIn,
+  sql,
+  test,
+  uniqueIp,
+  wipeData,
+} from "./support/helpers";
+
+const OWNER = "(select id from auth.users where email = 'owner@stellar.local')";
+const today = `sp__today(${OWNER})`;
+const html = (page: Page) => page.locator("html");
+/** What happens in the sky needs one: an explicit tier, or software WebGL gets a still one. */
+const skyReady = async (page: Page) => {
+  await expect(page.locator('.sp-universe[data-ready="true"]')).toBeAttached({ timeout: 30_000 });
+  await expect(html(page)).toHaveAttribute("data-sky", "3d", { timeout: 15_000 });
+};
+
+/** Holds every answer of the database back until the returned function is called. */
+async function hold(page: Page): Promise<() => void> {
+  let open!: () => void;
+  const gate = new Promise<void>((r) => (open = r));
+  await page.route("**/rest/v1/**", async (route) => {
+    await gate;
+    await route.continue().catch(() => {});
+  });
+  return open;
+}
+
+test.describe("the light", () => {
+  test.beforeAll(async ({ request }) => {
+    await ensureConfigured(request);
+  });
+  test.beforeEach(async ({ context }) => {
+    await wipeData();
+    await sql(`update sp_settings set quality_tier = 'minimal'`);
+    await signIn(context);
+  });
+
+  test("the first time on a device you fly home, once; a tap lands at once", async ({ page }) => {
+    // `signIn` says that this device has been home before. Here it has not.
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem("flown")) localStorage.removeItem("sp-been-home");
+      sessionStorage.setItem("flown", "1");
+    });
+    await sql(
+      `insert into sp_tasks (user_id, name, due_date) select ${OWNER}, 'Row ' || g, ${today} from generate_series(1, 30) g`,
+    );
+    await page.goto("/");
+    const flight = page.getByTestId("homecoming");
+    await expect(flight).toContainText("Bringing your universe home");
+    await expect(flight).toContainText(/\d+ of \d+/, { timeout: 15_000 });
+    await page.mouse.click(200, 200);
+    await expect(flight).toHaveCount(0);
+    await expect(html(page)).not.toHaveAttribute("data-away");
+    await expect(page.getByTestId("today-card")).toContainText("Row 1");
+    // Everything it said it brought is here: the other pages have nothing to load.
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .filter({ visible: true })
+      .getByRole("link", { name: "Tasks" })
+      .click();
+    await expect(page.getByTestId("today-tab")).toContainText("Row 30");
+    await page.goto("/");
+    await expect(page.getByTestId("today-card")).toContainText("Row 1");
+    await expect(flight).toHaveCount(0);
+  });
+
+  test("while a page waits it is dust in its own shape, and nobody hears invented rows", async ({
+    page,
+  }) => {
+    await sql(`insert into sp_tasks (user_id, name, due_date) values (${OWNER}, 'Real', ${today})`);
+    const answer = await hold(page);
+    await page.goto("/tasks");
+    const main = page.locator("main");
+    await expect(main).toHaveAttribute("aria-busy", "true");
+    await expect(page.locator(".sp-dust").first()).toBeAttached();
+    await expect(page.locator(".sp-comet")).toHaveCount(1);
+    await expect(page.getByRole("status").filter({ hasText: "Loading" })).toBeAttached();
+    // The sample it is laid out with is seen by nobody.
+    await expect(page.getByText("Call the dentist")).toBeHidden();
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+
+    answer();
+    await expect(page.getByRole("checkbox", { name: "Complete “Real”" })).toBeVisible();
+    await expect(main).not.toHaveAttribute("aria-busy");
+    // Nothing of it stays behind.
+    await expect(page.locator(".sp-dust, .sp-comet, [data-opening], [data-dusty]")).toHaveCount(0);
+    await expect(page.getByText("Call the dentist")).toHaveCount(0);
+  });
+
+  test("without an answer one card says so, and it heals by itself", async ({ page }) => {
+    let broken = true;
+    await page.route("**/rest/v1/**", (route) =>
+      broken ? route.fulfill({ status: 503, json: { message: "down" } }) : route.continue(),
+    );
+    await page.goto("/tasks");
+    const card = page.getByTestId("data-failed");
+    await expect(card).toContainText("Your server isn’t answering", { timeout: 30_000 });
+    await expect(page.locator(".sp-comet")).toHaveCount(0);
+    broken = false;
+    await card.getByRole("button", { name: "Try now" }).click();
+    await expect(card).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByText("Nothing left in orbit today.")).toBeVisible();
+  });
+
+  test("a new page takes input at once, and the old one is only a picture", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByTestId("today-card")).toBeVisible();
+    await arrived(page);
+    const seen = await page.evaluate(async () => {
+      const link = [...document.querySelectorAll<HTMLElement>('nav a[href="/tasks"]')].find(
+        (a) => a.getClientRects().length > 0,
+      )!;
+      link.click();
+      while (!document.querySelector(".sp-app main h1")?.textContent?.includes("Tasks"))
+        await new Promise((r) => requestAnimationFrame(r));
+      const ghost = document.querySelector<HTMLElement>(".sp-ghost");
+      const field = document.querySelector<HTMLInputElement>(".sp-app main form input")!;
+      field.focus();
+      return {
+        ghost: ghost && { hidden: ghost.getAttribute("aria-hidden"), inert: ghost.inert },
+        focused: document.activeElement === field,
+      };
+    });
+    expect(seen).toEqual({ ghost: { hidden: "true", inert: true }, focused: true });
+    await expect(page.locator(".sp-ghost")).toHaveCount(0);
+  });
+
+  test("what another device does falls out of its star, once", async ({
+    page,
+    browser,
+    baseURL,
+  }, info) => {
+    test.setTimeout(240_000);
+    await sql(
+      `insert into sp_tasks (user_id, name, due_date) values (${OWNER}, 'Theirs', ${today}), (${OWNER}, 'Mine', ${today})`,
+    );
+    const second = await browser.newContext({
+      ...info.project.use,
+      baseURL,
+      extraHTTPHeaders: { "x-forwarded-for": uniqueIp() },
+    });
+    try {
+      await signIn(second);
+      const other = await second.newPage();
+      const ready = [realtimeReady(page), realtimeReady(other)];
+      await Promise.all([page.goto("/tasks"), other.goto("/tasks")]);
+      await Promise.all(ready);
+      await realtimeDelivering(page, other);
+      const events = () =>
+        page.evaluate(() =>
+          (
+            window as unknown as { __stellarUniverse: { events: () => string[] } }
+          ).__stellarUniverse.events(),
+        );
+      const before = (await events()).filter((e) => e === "task_completed").length;
+      await other.getByRole("checkbox", { name: "Complete “Theirs”" }).click();
+      await expect(page.getByRole("list", { name: "Completed today" })).toContainText("Theirs", {
+        timeout: 8000,
+      });
+      await expect
+        .poll(async () => (await events()).filter((e) => e === "task_completed").length)
+        .toBe(before + 1);
+      // Every device is a star, and the ones that are here are lit.
+      await expect(page.locator("[data-sync-status]")).toHaveAttribute(
+        "aria-label",
+        "In sync, 2 devices",
+      );
+    } finally {
+      await second.close();
+    }
+  });
+
+  test("offline, what waits is marked, and goes up when the way is open", async ({
+    page,
+    context,
+  }) => {
+    await sql(
+      `insert into sp_tasks (user_id, name, due_date) values (${OWNER}, 'Later', ${today})`,
+    );
+    await page.goto("/tasks");
+    await expect(page.getByTestId("today-tab")).toContainText("Later");
+    await goOffline(context, page);
+    await expect(page.getByText("You're offline. Keep going.")).toBeVisible();
+    await page.getByRole("checkbox", { name: "Complete “Later”" }).click();
+    await expect(page.locator(".sp-wait")).toHaveCount(1);
+    await goOnline(context, page);
+    await expect(page.getByText("Back online. 1 sent.")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(".sp-wait")).toHaveCount(0);
+    await expect
+      .poll(async () => (await sql(`select completed from sp_tasks where name = 'Later'`))[0])
+      .toEqual({ completed: true });
+  });
+
+  test("the page steps aside for a reached goal, and any touch brings it back", async ({
+    page,
+  }) => {
+    await sql(
+      `with l as (insert into sp_goal_lists (user_id, name, emoji) values (${OWNER}, 'Learn', '🧠') returning id)
+       insert into sp_goals (user_id, list_id, name, type) select ${OWNER}, l.id, 'One thing', 'todo' from l`,
+    );
+    await page.goto("/goals");
+    await skyReady(page);
+    await page.getByRole("button", { name: /^Open Learn/ }).click();
+    await page.getByRole("checkbox", { name: "Complete “One thing”" }).click();
+    await expect(html(page)).toHaveAttribute("data-aside", "");
+    await expect(page.locator(".sp-app")).toHaveCSS("opacity", "0");
+    // The hand that has just reached the goal is not a wish to go back yet.
+    await page.waitForTimeout(1000);
+    await page.mouse.click(5, 300);
+    await expect(html(page)).not.toHaveAttribute("data-aside");
+    await expect(page.locator(".sp-app")).toHaveCSS("opacity", "1");
+  });
+
+  test("a running timer left alone has the screen to itself, until you stir", async ({ page }) => {
+    await page.goto("/focus");
+    await arrived(page);
+    await page.getByRole("button", { name: "Start focus" }).click();
+    await expect(html(page)).toHaveAttribute("data-cinema", "", { timeout: 15_000 });
+    await expect(page.locator(".sp-fade").first()).toHaveCSS("opacity", "0");
+    await expect(page.getByTestId("timer-clock")).toBeVisible();
+    await page.keyboard.press("Shift");
+    await expect(html(page)).not.toHaveAttribute("data-cinema");
+    await expect(page.locator(".sp-fade").first()).toHaveCSS("opacity", "1");
+    // The owner can say no to both.
+    await sql(`update sp_settings set sky_aside = false where user_id = ${OWNER}`);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+    await page.waitForTimeout(6500);
+    await expect(html(page)).not.toHaveAttribute("data-cinema");
+  });
+
+  test("less motion: none of it moves, and everything is there", async ({
+    browser,
+    baseURL,
+  }, info) => {
+    const context = await browser.newContext({
+      ...info.project.use,
+      baseURL,
+      reducedMotion: "reduce",
+    });
+    try {
+      await signIn(context);
+      const page = await context.newPage();
+      const answer = await hold(page);
+      await page.goto("/tasks");
+      await expect(page.locator(".sp-dust").first()).toBeAttached();
+      await expect(page.locator(".sp-comet")).toHaveCount(0);
+      answer();
+      await expect(page.getByText("Nothing left in orbit today.")).toBeVisible();
+      await page
+        .getByRole("navigation", { name: "Main" })
+        .filter({ visible: true })
+        .getByRole("link", { name: "Goals" })
+        .click();
+      await expect(page.getByRole("heading", { name: "Goals", level: 1 })).toBeVisible();
+      await expect(page.locator(".sp-ghost")).toHaveCount(0);
+      const moving = await page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter(
+              (a) => a.playState === "running" && a.effect?.getTiming().iterations === Infinity,
+            ).length,
+      );
+      expect(moving, "loops that run").toBe(0);
+    } finally {
+      await context.close();
+    }
+  });
+});

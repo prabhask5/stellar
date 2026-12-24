@@ -12,8 +12,8 @@ Five wrong PINs lock sign-in for everyone, 30 seconds and doubling: the answer i
 
 ## 2. Fill the local store, then keep up
 
-- **First time:** `GET /api/v1/sync`. The answer holds everything and says `reset: true`.
-- **After that:** `GET /api/v1/sync?updated_since=<server_time of the last answer>`. Apply `data` by id and remove `deleted_ids`. The last few seconds may come twice, which changes nothing.
+- **First time:** `GET /api/v1/sync`. The answer holds everything and says `reset: true`: each table under `tables`, and beside them `settings`, `focus` and `devices`.
+- **After that:** `GET /api/v1/sync?updated_since=<server_time of the last answer>`. In each table, apply `data` by id and remove `deleted_ids`. The last few seconds may come twice, which changes nothing.
 - **Whenever `reset` is true**, replace what is stored. That happens when the last sync is more than 29 days old, because deleted rows are only remembered for 30.
 - `server_time` is the database's clock. Use it, never the phone's.
 

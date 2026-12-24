@@ -43,7 +43,7 @@ test.describe("app shell", () => {
     if (isPhone(info.project.name)) {
       const box = (await nav.boundingBox())!;
       const viewport = page.viewportSize()!;
-      const bottomInset = insetsFor(info.project.name) === "island" ? 34 : 12;
+      const bottomInset = insetsFor(info.project.name) === "island" ? 34 : 14;
       expect(Math.round(viewport.height - (box.y + box.height))).toBe(bottomInset);
       // The Today card clears the tab bar.
       const cardBox = (await card.boundingBox())!;

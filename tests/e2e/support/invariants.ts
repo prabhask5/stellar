@@ -99,8 +99,21 @@ export function findProblems(): string[] {
   return [...new Set(out)];
 }
 
+/** Every sheet has grown to its place (or gone back to where it came from). */
+export async function atRest(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll("[role=dialog]")].every((el) =>
+        el.getAnimations().every((a) => a.playState !== "running"),
+      ),
+    undefined,
+    { timeout: 5000 },
+  );
+}
+
 /** Asserts the invariants on the current screen. */
 export async function expectInvariants(page: Page, where = "this screen"): Promise<void> {
+  await atRest(page);
   expect(await page.evaluate(findProblems), `UX invariants on ${where}`).toEqual([]);
 }
 
