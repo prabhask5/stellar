@@ -118,6 +118,11 @@ export const SCHEMAS: Record<string, z.ZodType> = {
     }),
   ),
   PushUnsubscribe: s.zPushUnsubscribe,
+  ApplePushRegister: s.zApplePushRegister,
+  ApplePushUnregister: s.zApplePushUnregister,
+  ApplePushKey: s.zApplePushKey,
+  ApplePushStatus: s.zApplePushStatus,
+  Sync: s.zSync,
   Export: s.zExport,
 };
 
@@ -125,7 +130,7 @@ const ID: Param[] = [{ name: "id", description: "Row id (UUID)", required: true 
 const SINCE: Param = {
   name: "updated_since",
   description:
-    "ISO 8601 instant. Returns only rows changed after it, plus `deleted_ids` removed after it. Pass the previous response's `server_time`.",
+    "ISO 8601 instant. Returns only rows changed after it, plus `deleted_ids` removed after it. Pass the previous response's `server_time`. Older than 29 days, the answer is every live row with `reset: true`.",
   example: "2026-11-21T09:00:00.000Z",
 };
 
@@ -307,7 +312,7 @@ export const OPERATIONS: Operation[] = [
     tag: "Goals",
     summary: "Add to a progress goal",
     description:
-      "`delta` may be negative. The amount never drops below zero; reaching the total completes the goal.",
+      "`delta` may be negative. The amount never drops below zero; reaching the total completes the goal. Send an `op_id` of your own with each step, so that a repeated request counts once.",
     path_params: ID,
     body: "GoalIncrement",
     response: "Goal",
@@ -493,6 +498,60 @@ export const OPERATIONS: Operation[] = [
     summary: "Remove a Web Push subscription",
     body: "PushUnsubscribe",
     response: "Ok",
+  },
+  {
+    method: "post",
+    path: "/push/apple",
+    tag: "Push",
+    summary: "Register an iPhone app for notifications",
+    description:
+      "Registers a device or Live Activity token with Apple's push service. Idempotent: call it on every launch. A token Apple no longer accepts is removed by the server.",
+    body: "ApplePushRegister",
+    response: "Ok",
+    status: 201,
+  },
+  {
+    method: "delete",
+    path: "/push/apple",
+    tag: "Push",
+    summary: "Remove an Apple token",
+    body: "ApplePushUnregister",
+    response: "Ok",
+  },
+  {
+    method: "get",
+    path: "/push/apple/key",
+    tag: "Push",
+    summary: "Whether the server can send Apple pushes",
+    response: "ApplePushStatus",
+  },
+  {
+    method: "put",
+    path: "/push/apple/key",
+    tag: "Push",
+    summary: "Set the Apple push key",
+    description: "The key is checked, stored encrypted on the server and never returned.",
+    body: "ApplePushKey",
+    response: "ApplePushStatus",
+    errors: [400, 409],
+  },
+  {
+    method: "delete",
+    path: "/push/apple/key",
+    tag: "Push",
+    summary: "Forget the Apple push key",
+    response: "ApplePushStatus",
+    errors: [409],
+  },
+  {
+    method: "get",
+    path: "/sync",
+    tag: "Data",
+    summary: "Everything since a moment, in one call",
+    description:
+      "For a client with a store of its own. Without `updated_since` it answers with everything; with it, with what changed and what is gone. Apply it by id: the last seconds may come twice.",
+    query: [SINCE],
+    response: "Sync",
   },
   {
     method: "get",

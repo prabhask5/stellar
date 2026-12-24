@@ -35,7 +35,7 @@ interface Query extends PromiseLike<PgResult<Record<string, unknown>[]>> {
   gte(column: string, value: unknown): Query;
   lte(column: string, value: unknown): Query;
   order(column: string, opts?: { ascending?: boolean; nullsFirst?: boolean }): Query;
-  limit(n: number): Query;
+  range(from: number, to: number): Query;
   maybeSingle(): PromiseLike<PgResult<Record<string, unknown>>>;
   single(): PromiseLike<PgResult<Record<string, unknown>>>;
 }
@@ -44,7 +44,7 @@ interface Untyped {
   rpc(
     fn: string,
     args?: Record<string, unknown>,
-  ): PromiseLike<PgResult> & { maybeSingle(): PromiseLike<PgResult> };
+  ): PromiseLike<PgResult> & Pick<Query, "range"> & { maybeSingle(): PromiseLike<PgResult> };
 }
 
 /** Authenticates the caller and applies the general per-owner request budget. */
@@ -104,13 +104,39 @@ export interface ListOptions {
   /** Extra filters for a full (non-delta) listing. */
   filter?: (q: Query, params: URLSearchParams) => Query;
   order?: [string, boolean][];
+  /** Newest rows only (sessions). Without it, every row is returned. */
   limit?: number;
+  /** What makes a row unique, so that pages never overlap. */
+  key?: string[];
+}
+
+/** Deleted rows are purged after 30 days, so a cursor older than this may miss a deletion. */
+const CURSOR_MAX_MS = 29 * 86_400_000;
+const PAGE = 1000;
+
+/**
+ * Reads a query to its end. PostgREST caps an answer (1,000 rows on a stock Supabase) and
+ * says nothing about it, so one request would silently cut a long history short.
+ */
+export async function readAll(
+  page: () => Pick<Query, "range">,
+  max = 200_000,
+): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = [];
+  for (let from = 0; from < max; from += PAGE) {
+    const want = Math.min(PAGE, max - from);
+    const rows = unwrap(await page().range(from, from + want - 1));
+    out.push(...rows);
+    if (rows.length < want) break;
+  }
+  return out;
 }
 
 /**
  * `GET` for a collection. Without `updated_since` it returns every live row.
  * With it, only rows changed since then, plus the ids removed since then
- * (soft-deleted rows and tombstones of hard deletes) for delta sync.
+ * (soft-deleted rows and tombstones of hard deletes) for delta sync. A cursor older than
+ * the purge of deleted rows gets everything again, marked `reset`.
  */
 export async function list(req: NextRequest, auth: AuthContext, opts: ListOptions) {
   const params = req.nextUrl.searchParams;
@@ -120,27 +146,41 @@ export async function list(req: NextRequest, auth: AuthContext, opts: ListOption
   const client = db(auth);
   // Read the cursor before the rows, so nothing written in between can be missed.
   const serverTime = await syncTime(auth);
-  let q = client.from(opts.table).select("*");
-  if (opts.filter) q = opts.filter(q, params);
-  for (const [column, ascending] of opts.order ?? [])
-    q = q.order(column, { ascending, nullsFirst: false });
-  q = q.limit(opts.limit ?? 5000);
+  if (updated_since && Number.isNaN(Date.parse(updated_since)))
+    throw new ApiError("bad_request", "updated_since must be an ISO 8601 timestamp.");
+  const reset =
+    updated_since !== undefined &&
+    Date.parse(updated_since) < Date.parse(serverTime) - CURSOR_MAX_MS;
+  const query = () => {
+    let q = client.from(opts.table).select("*");
+    if (opts.filter) q = opts.filter(q, params);
+    for (const [column, ascending] of opts.order ?? [])
+      q = q.order(column, { ascending, nullsFirst: false });
+    for (const column of opts.key ?? ["id"]) q = q.order(column, { ascending: true });
+    return q;
+  };
 
-  if (!updated_since) {
-    if (opts.softDelete) q = q.is("deleted_at", null);
-    return json({ data: unwrap(await q), deleted_ids: [], server_time: serverTime });
+  if (!updated_since || reset) {
+    const data = await readAll(
+      () => (opts.softDelete ? query().is("deleted_at", null) : query()),
+      opts.limit,
+    );
+    return json({
+      data,
+      deleted_ids: [],
+      ...(reset ? { reset: true } : {}),
+      server_time: serverTime,
+    });
   }
 
-  if (Number.isNaN(Date.parse(updated_since)))
-    throw new ApiError("bad_request", "updated_since must be an ISO 8601 timestamp.");
-  const rows = unwrap(await q.gt("updated_at", updated_since));
-  const stones = unwrap(
-    await client
+  const rows = await readAll(() => query().gt("updated_at", updated_since));
+  const stones = await readAll(() =>
+    client
       .from("sp_tombstones")
       .select("row_id,row_key")
       .eq("table_name", opts.table)
       .gt("deleted_at", updated_since)
-      .limit(5000),
+      .order("id", { ascending: true }),
   );
   const deleted = new Set<string>();
   const data: Record<string, unknown>[] = [];

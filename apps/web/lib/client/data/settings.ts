@@ -14,6 +14,9 @@ export type SettingsPatch = Partial<
     | "quality_tier"
     | "show_completed"
     | "lock_after_minutes"
+    | "sky_neighbours"
+    | "sky_remote"
+    | "sky_aside"
   >
 >;
 

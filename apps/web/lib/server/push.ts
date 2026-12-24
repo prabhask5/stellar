@@ -1,4 +1,5 @@
 import * as webpushModule from "web-push";
+import { sendApplePush } from "./apple-push";
 import { type ReadyConfig, requireConfig } from "./config";
 import { adminClient } from "./supabase";
 
@@ -46,8 +47,26 @@ export interface PushResult {
   errors: { service: string; status: number | null; message: string }[];
 }
 
+/** Sends a notification to every device of the owner: browsers, and iPhones with the app. */
+export async function notify(
+  message: PushMessage,
+  config: ReadyConfig = requireConfig(),
+): Promise<PushResult> {
+  const [web, apple] = await Promise.all([
+    sendPush(message, config),
+    sendApplePush(message, config),
+  ]);
+  return {
+    sent: web.sent + apple.sent,
+    removed: web.removed + apple.removed,
+    failed: web.failed + apple.failed,
+    subscriptions: web.subscriptions + apple.subscriptions,
+    errors: [...web.errors, ...apple.errors],
+  };
+}
+
 /**
- * Sends a notification to every subscribed device of the owner. Subscriptions
+ * Sends a notification to every subscribed browser of the owner. Subscriptions
  * the push service reports as gone (404/410) are deleted.
  */
 export async function sendPush(

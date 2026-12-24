@@ -117,15 +117,17 @@ describe.skipIf(!available)("migration runner", () => {
       "sp_focus_state",
       "sp_goal_lists",
       "sp_goals",
+      "sp_quotes",
       "sp_routine_logs",
       "sp_routines",
+      "sp_settings",
       "sp_task_lists",
       "sp_tasks",
     ]);
     const ri = await db.query(
       "select count(*)::int as n from pg_class where relname like 'sp\\_%' and relkind = 'r' and relreplident = 'f'",
     );
-    expect(ri.rows[0].n).toBe(11);
+    expect(ri.rows[0].n).toBe(13);
   });
 
   it("enables row level security on every sp_ table", async () => {

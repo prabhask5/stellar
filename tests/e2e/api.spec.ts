@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext } from "@playwright/test";
+import { zSync } from "@stellar/shared";
 import {
   clearLockout,
   ensureConfigured,
@@ -297,6 +298,18 @@ test.describe("REST API v1", () => {
       400,
     );
 
+    // A step that is sent twice (the answer was lost) counts once.
+    const op = randomUUID();
+    const step = { delta: 3, op_id: op };
+    await api.post(`/goals/${books.body.id}/increment`, step);
+    expect((await api.post(`/goals/${books.body.id}/increment`, step)).body.current_amount).toBe(
+      15,
+    );
+    expect(
+      (await api.post(`/goals/${books.body.id}/increment`, { delta: 1, op_id: randomUUID() })).body
+        .current_amount,
+    ).toBe(16);
+
     expect((await api.get(`/goals?list_id=${list.body.id}`)).body.data).toHaveLength(2);
     expect((await api.get(`/goals?list_id=${randomUUID()}`)).body.data).toHaveLength(0);
     expect((await api.patch(`/goals/${todo.body.id}`, { completed: true })).body.completed).toBe(
@@ -574,6 +587,57 @@ test.describe("REST API v1", () => {
     const exported = await api.get("/export");
     expect(exported.status).toBe(200);
     expect(exported.body).toMatchObject({ format: "stellar-planner-export", format_version: 1 });
+  });
+
+  test("sync: everything first, then what changed, and everything again after a month away", async ({
+    request,
+  }) => {
+    const api = client(request);
+    const task = await api.post("/tasks", { name: "Pack", due_date: "2026-12-24" });
+    const all = await api.get("/sync");
+    expect(all.status).toBe(200);
+    expect(all.body.reset).toBe(true);
+    expect(zSync.safeParse(all.body).error?.issues ?? []).toEqual([]);
+    expect(all.body.tables.tasks.data.some((t: Json) => t.id === task.body.id)).toBe(true);
+    // The device that asked is among the devices, and is the one that made the task.
+    const me = all.body.devices.find((d: Json) => d.id === all.body.device_id);
+    expect(me).toMatchObject({ kind: "ios" });
+    expect(me.star).toBeGreaterThanOrEqual(0);
+    expect(all.body.tables.tasks.data.find((t: Json) => t.id === task.body.id).changed_by).toBe(
+      me.id,
+    );
+
+    await api.del(`/tasks/${task.body.id}`);
+    const next = await api.get(
+      `/sync?updated_since=${encodeURIComponent(all.body.server_time as string)}`,
+    );
+    expect(next.body.reset).toBe(false);
+    expect(next.body.tables.tasks.deleted_ids).toContain(task.body.id);
+    expect(next.body.tables.quotes.data).toEqual([]);
+
+    const old = encodeURIComponent(new Date(Date.now() - 31 * 86_400_000).toISOString());
+    expect((await api.get(`/sync?updated_since=${old}`)).body.reset).toBe(true);
+    const tasks = await api.get(`/tasks?updated_since=${old}`);
+    expect(tasks.body).toMatchObject({ reset: true, deleted_ids: [] });
+    expect((await api.get("/sync?updated_since=soon")).status).toBe(400);
+  });
+
+  test("a list longer than one page of the database comes back whole", async ({ request }) => {
+    const api = client(request);
+    const list = await api.post("/task-lists", { name: "Long" });
+    await sql(
+      `insert into public.sp_tasks (user_id, name, list_id, sort_order)
+       select user_id, 'Item ' || n, id, n from public.sp_task_lists, generate_series(1, 2300) n where id = $1`,
+      [list.body.id],
+    );
+    const { data } = (await api.get(`/tasks?view=list&list_id=${list.body.id}`)).body;
+    expect(data).toHaveLength(2300);
+    expect(new Set(data.map((t: Json) => t.id)).size).toBe(2300);
+    expect(data[2299].name).toBe("Item 2300");
+    // And without a view, whatever its length.
+    const every = (await api.get("/tasks")).body.data as Json[];
+    expect(every.filter((t) => t.list_id === list.body.id)).toHaveLength(2300);
+    await api.del(`/task-lists/${list.body.id}`);
   });
 
   test("logout ends the session's refresh token", async ({ request }) => {

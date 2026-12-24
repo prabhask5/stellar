@@ -4,6 +4,7 @@ import {
   type FocusSettings,
   type FocusState,
   type RealtimeTable,
+  type Settings,
 } from "@stellar/db";
 import type { RealtimeChannel, RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import {
@@ -18,6 +19,7 @@ import {
   upsertRow,
 } from "./cache";
 import { recordRealtimeEvent, recordRealtimeStatus } from "./diagnostics";
+import { rememberTimeZone } from "./data/core";
 import { hasPending } from "./outbox";
 import { readMeta, type SessionMeta } from "./session";
 import { type Db, getSupabase } from "./supabase";
@@ -29,6 +31,8 @@ const HARD_DELETE_TABLES: readonly RealtimeTable[] = [
   "sp_routines",
   "sp_routine_logs",
   "sp_block_list_sites",
+  "sp_quotes",
+  "sp_events",
 ];
 
 function applyFocusState(row: Row): void {
@@ -60,6 +64,14 @@ function applyChange(table: RealtimeTable, payload: RealtimePostgresChangesPaylo
     queryClient.setQueryData<FocusCache>(keys.focus, (prev) =>
       prev ? { ...prev, settings: payload.new as unknown as FocusSettings } : prev,
     );
+    return;
+  }
+
+  if (table === "sp_settings") {
+    if (payload.eventType === "DELETE" || hasPending("sp_settings")) return;
+    const next = payload.new as unknown as Settings;
+    queryClient.setQueryData<Settings>(keys.settings, (prev) => (prev ? next : prev));
+    rememberTimeZone(next.timezone);
     return;
   }
 
@@ -101,7 +113,7 @@ let channel: RealtimeChannel | null = null;
 let hadConnection = false;
 
 /**
- * One channel for everything: row changes for the ten published tables,
+ * One channel for everything: row changes for every published table,
  * filtered to the owner, plus presence so the app can say how many devices
  * are in sync. After a reconnect every query is refreshed to catch up.
  */

@@ -111,6 +111,8 @@ export default defineConfig({
       STELLAR_DATA_DIR: DATA_DIR,
       PORT: String(PORT),
       HOSTNAME: "127.0.0.1",
+      // Apple's push service, played by tests/e2e/apple-push.spec.ts.
+      APPLE_PUSH_HOST: "http://127.0.0.1:3198",
     },
   },
 });

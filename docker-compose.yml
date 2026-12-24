@@ -18,6 +18,10 @@ services:
       SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
       SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
       DATABASE_URL: ${DATABASE_URL:-}
+      # Only for an iPhone app: the key that signs its notifications (docs/iphone-app.md).
+      APPLE_PUSH_KEY: ${APPLE_PUSH_KEY:-}
+      APPLE_PUSH_KEY_ID: ${APPLE_PUSH_KEY_ID:-}
+      APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
       RESET_PIN: ${RESET_PIN:-}
 
 volumes:

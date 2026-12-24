@@ -1,6 +1,6 @@
 import { zDate, zId, zTaskCreate, zTaskView } from "@stellar/shared";
 import { api, json, preflight } from "@/lib/server/http";
-import { create, guard, list, rpc, syncTime } from "@/lib/server/resource";
+import { create, db, guard, list, readAll, syncTime } from "@/lib/server/resource";
 
 export const dynamic = "force-dynamic";
 export const OPTIONS = preflight;
@@ -24,13 +24,14 @@ export const GET = api(async (req) => {
     });
   }
   const serverTime = await syncTime(auth);
-  const data = await rpc(auth, "sp_tasks_view", {
+  const args = {
     p_view: zTaskView.parse(view),
     p_list_id: p.get("list_id") ? zId.parse(p.get("list_id")) : null,
     p_from: p.get("from") ? zDate.parse(p.get("from")) : null,
     p_to: p.get("to") ? zDate.parse(p.get("to")) : null,
     p_include_completed: p.get("include_completed") === "true",
-  });
+  };
+  const data = await readAll(() => db(auth).rpc("sp_tasks_view", args));
   return json({ data, deleted_ids: [], server_time: serverTime });
 });
 

@@ -292,6 +292,9 @@ export function seedDemo(): void {
     lock_after_minutes: null,
     quality_tier: "auto",
     show_completed: true,
+    sky_neighbours: true,
+    sky_remote: true,
+    sky_aside: true,
   };
   const set = queryClient.setQueryData.bind(queryClient);
   set(keys.settings, settings);

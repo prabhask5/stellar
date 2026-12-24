@@ -63,6 +63,7 @@ export const zInstance = z.object({
   supabaseUrl: z.string().nullable(),
   supabaseAnonKey: z.string().nullable(),
   vapidPublicKey: z.string().nullable().optional(),
+  applePush: z.boolean().optional().describe("Whether the server can send Apple pushes"),
 });
 export type Instance = z.infer<typeof zInstance>;
 
@@ -106,6 +107,12 @@ export const zDevice = z.object({
   created_at: zTimestamp,
   revoked_at: zTimestamp.nullable(),
   current: z.boolean().optional(),
+  star: z
+    .number()
+    .int()
+    .min(0)
+    .nullable()
+    .describe("Its star in the sky: clients map the number to a colour and a place"),
 });
 export type DeviceInfo = z.infer<typeof zDevice>;
 
@@ -118,6 +125,9 @@ export const zSettings = z.object({
   quality_tier: zQualityTier,
   show_completed: z.boolean(),
   lock_after_minutes: z.number().int().positive().nullable(),
+  sky_neighbours: z.boolean().describe("Draw the galaxies around yours"),
+  sky_remote: z.boolean().describe("Play what happens on other devices"),
+  sky_aside: z.boolean().describe("The page steps aside when a goal is reached"),
   updated_at: zTimestamp.optional(),
 });
 export const zSettingsUpdate = zSettings.omit({ updated_at: true }).partial();
@@ -127,6 +137,9 @@ export type SettingsUpdate = z.infer<typeof zSettingsUpdate>;
 const zName = (max: number) => z.string().trim().min(1, "Give it a name.").max(max);
 const zDescription = z.string().trim().max(5000).nullable();
 
+/** The device that made the row's last change (see `GET /devices`). Null for the server itself. */
+const zChangedBy = zId.nullable().optional();
+
 export const zTaskList = z.object({
   id: zId,
   name: z.string(),
@@ -135,6 +148,7 @@ export const zTaskList = z.object({
   deleted_at: zTimestamp.nullable(),
   created_at: zTimestamp,
   updated_at: zTimestamp,
+  changed_by: zChangedBy,
 });
 export const zTaskListCreate = z.object({
   id: zId.optional(),
@@ -157,6 +171,7 @@ export const zTask = z.object({
   deleted_at: zTimestamp.nullable(),
   created_at: zTimestamp,
   updated_at: zTimestamp,
+  changed_by: zChangedBy,
 });
 
 const taskRules = <
@@ -224,6 +239,7 @@ export const zEvent = z.object({
     .describe("Time of day on that date, HH:MM:SS; null for the whole day"),
   created_at: zTimestamp,
   updated_at: zTimestamp,
+  changed_by: zChangedBy,
 });
 export const zEventCreate = z.object({
   id: zId.optional().describe("Client-generated id, so retries are idempotent"),
@@ -254,6 +270,7 @@ export const zGoal = z.object({
   deleted_at: zTimestamp.nullable(),
   created_at: zTimestamp,
   updated_at: zTimestamp,
+  changed_by: zChangedBy,
 });
 const zAmount = z.number().finite().min(0);
 export const zGoalCreate = z
@@ -289,7 +306,12 @@ export const zGoalUpdate = z.object({
   completed: z.boolean().optional(),
   sort_order: zSortOrder.optional(),
 });
-export const zGoalIncrement = z.object({ delta: z.number().finite() });
+export const zGoalIncrement = z.object({
+  delta: z.number().finite(),
+  op_id: zId
+    .optional()
+    .describe("Made by the client, once per step. The same id again changes nothing."),
+});
 
 // ── routines ────────────────────────────────────────────────────────────────
 export const zRoutine = z.object({
@@ -308,6 +330,7 @@ export const zRoutine = z.object({
   sort_order: zSortOrder,
   created_at: zTimestamp,
   updated_at: zTimestamp,
+  changed_by: zChangedBy,
 });
 
 const routineFields = {
@@ -393,6 +416,7 @@ export const zRoutineLog = z.object({
   completed: z.boolean(),
   amount: z.number(),
   updated_at: zTimestamp,
+  changed_by: zChangedBy,
 });
 export const zRoutineLogSet = z
   .object({ completed: z.boolean().optional(), amount: zAmount.optional() })
@@ -443,6 +467,7 @@ export const zFocusState = z.object({
   last_completed_phase: zTimerPhase.nullable(),
   last_completed_at: zTimestamp.nullable(),
   updated_at: zTimestamp,
+  changed_by: zChangedBy,
 });
 
 export const zBlockingState = z.object({
@@ -554,6 +579,50 @@ export const zPushSubscribe = z.object({
 });
 export const zPushUnsubscribe = z.object({ endpoint: z.url() });
 
+/** What an iPhone app registers. Hex, as `Data` prints it; upper case is accepted. */
+const zAppleToken = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[0-9a-f]{64,400}$/, "Send the token as hexadecimal.");
+export const zApplePushRegister = z.object({
+  token: zAppleToken,
+  kind: z
+    .enum(["device", "activity", "activity_start"])
+    .default("device")
+    .describe("`device`: notifications. `activity`, `activity_start`: Live Activities"),
+  environment: z
+    .enum(["production", "sandbox"])
+    .default("production")
+    .describe("`sandbox` for a build installed from Xcode"),
+  topic: z
+    .string()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9.-]{2,154}$/)
+    .describe("The app's bundle id"),
+  device_id: zId.nullable().optional(),
+});
+export const zApplePushUnregister = z.object({ token: zAppleToken });
+
+/** The key the server signs Apple pushes with. It is stored encrypted and never returned. */
+export const zApplePushKey = z.object({
+  key_id: z
+    .string()
+    .trim()
+    .regex(/^[A-Z0-9]{10}$/, "The key id has ten letters and digits."),
+  team_id: z
+    .string()
+    .trim()
+    .regex(/^[A-Z0-9]{10}$/, "The team id has ten letters and digits."),
+  key: z.string().trim().min(1).max(4000).describe("The contents of the .p8 file"),
+});
+export const zApplePushStatus = z.object({
+  configured: z.boolean(),
+  key_id: z.string().nullable(),
+  team_id: z.string().nullable(),
+  from_env: z.boolean(),
+  devices: z.number().int().describe("Device tokens registered"),
+});
+
 export const zExport = z
   .object({
     format: z.literal("stellar-planner-export"),
@@ -575,5 +644,41 @@ export const zListEnvelope = <T extends z.ZodType>(item: T) =>
   z.object({
     data: z.array(item),
     deleted_ids: z.array(z.string()).describe("Ids removed since `updated_since`"),
+    reset: z
+      .boolean()
+      .optional()
+      .describe(
+        "True when `updated_since` is older than 29 days: `data` is then every live row, and replaces what you have",
+      ),
     server_time: zTimestamp,
   });
+
+const zSyncTable = <T extends z.ZodType>(item: T) =>
+  z.object({ data: z.array(item), deleted_ids: z.array(z.string()) });
+
+/** Everything that changed since a moment, in one answer (`GET /sync`). */
+export const zSync = z.object({
+  server_time: zTimestamp.describe("Pass it as `updated_since` next time"),
+  reset: z.boolean().describe("True: this is everything, and replaces what you have"),
+  today: zDate,
+  schema_version: z.number().int(),
+  device_id: zId.nullable(),
+  settings: zSettings,
+  focus: z.object({ state: zFocusState, settings: zFocusSettings }),
+  devices: z.array(
+    zDevice.pick({ id: true, name: true, kind: true, star: true, last_seen_at: true }),
+  ),
+  tables: z.object({
+    task_lists: zSyncTable(zTaskList),
+    tasks: zSyncTable(zTask),
+    goal_lists: zSyncTable(zGoalList),
+    goals: zSyncTable(zGoal),
+    routines: zSyncTable(zRoutine),
+    routine_logs: zSyncTable(zRoutineLog),
+    events: zSyncTable(zEvent),
+    block_lists: zSyncTable(zBlockList),
+    block_list_sites: zSyncTable(z.object({ id: zId, block_list_id: zId, pattern: z.string() })),
+    quotes: zSyncTable(zQuote),
+    focus_sessions: zSyncTable(zFocusSession),
+  }),
+});
