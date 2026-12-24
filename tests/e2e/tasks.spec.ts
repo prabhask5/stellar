@@ -449,6 +449,13 @@ test.describe("tasks", () => {
       const box = (await row.boundingBox())!;
       const x = dx > 0 ? box.x + 100 : box.x + box.width - 60;
       await touchSwipe(page, { x, y: box.y + box.height / 2 }, dx);
+      // Open, and at rest: a button that still slides is not clicked at the first try, and before
+      // the second Playwright scrolls it to the edge of the screen, which puts the row away.
+      if (dx < 0)
+        await expect(row.locator("> div").last()).toHaveCSS(
+          "transform",
+          "matrix(1, 0, 0, 1, -148, 0)",
+        );
     };
     await swipe("Grocery run", 150);
     await expect(page.getByTestId("task-row").filter({ hasText: "Grocery run" })).toBeHidden({
