@@ -13,6 +13,8 @@ let failNext: { message: string; code?: string; status?: number } | null = null;
 const failQueue: { message: string; code?: string; status?: number }[] = [];
 /** The next call answers with no row (a guarded update that matched nothing). */
 let emptyNext = false;
+/** What a row says when it is read. */
+let rowNow: Record<string, unknown> | null = null;
 let now = 1_000_000;
 
 function builder(table: string) {
@@ -26,6 +28,8 @@ function builder(table: string) {
       failNext = null;
       return Promise.resolve({ data: null, error, status: error.status ?? 400 });
     }
+    if (call.method === "select" && rowNow)
+      return Promise.resolve({ data: rowNow, error: null, status: 200 });
     if (emptyNext) {
       emptyNext = false;
       return Promise.resolve({ data: null, error: null, status: 200 });
@@ -52,7 +56,7 @@ function builder(table: string) {
     delete: () => ((call.method = "delete"), chain),
     eq: (c: string, v: unknown) => (call.filters.push(["eq", c, v]), chain),
     lte: (c: string, v: unknown) => (call.filters.push(["lte", c, v]), chain),
-    select: () => chain,
+    select: () => ((call.method ||= "select"), chain),
     maybeSingle: () => finish(),
     then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
       finish().then(resolve, reject),
@@ -119,6 +123,7 @@ beforeEach(() => {
   failNext = null;
   failQueue.length = 0;
   emptyNext = false;
+  rowNow = null;
   now = 1_000_000;
   configureOutbox({
     onSuccess: (item) => settled.push(item.op.kind),
@@ -277,8 +282,23 @@ describe("outbox", () => {
     await drain();
     expect(conflicts).toEqual(["update"]);
     // What followed on that row is still checked against the other device's change.
-    expect(calls[1]?.filters.map((f) => f[0])).toEqual(["eq", "lte"]);
+    expect(calls.map((c) => c.method)).toEqual(["update", "select", "update"]);
+    expect(calls[2]?.filters.map((f) => f[0])).toEqual(["eq", "lte"]);
     expect(pendingOps()).toHaveLength(0);
+  });
+
+  it("an edit that landed before the app was closed is ours, and what follows on its row goes through", async () => {
+    failNext = { message: "TypeError: Failed to fetch" };
+    const patch = { completed: true, completed_at: "2026-01-02T03:04:05.000Z" };
+    enqueue({ kind: "update", table: "sp_tasks", id: "a", patch });
+    enqueue({ kind: "update", table: "sp_tasks", id: "a", patch: { name: "later" } });
+    await offline();
+    emptyNext = true; // our own write moved updated_at, so the guard finds nothing
+    rowNow = { id: "a", completed: true, completed_at: "2026-01-02T03:04:05+00:00" };
+    await drain();
+    expect(conflicts).toEqual([]);
+    expect(settled).toEqual(["update", "update"]);
+    expect(calls[2]?.filters.map((f) => f[0])).toEqual(["eq"]);
   });
 
   it("P0-002: a database error behind a 500 is dropped and the queue carries on", async () => {

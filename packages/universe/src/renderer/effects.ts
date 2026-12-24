@@ -601,6 +601,8 @@ export class EffectPlayer {
   private readonly lastStart = new Map<CosmicEventType, number>();
   /** Reduced motion: every event is the short glow. */
   still = false;
+  /** How many events were taken up since the start, for whoever cannot watch every moment. */
+  taken = 0;
 
   constructor() {
     for (let i = 0; i < POOL; i++) this.pool.push(emptyEffect());
@@ -651,6 +653,7 @@ export class EffectPlayer {
     for (let i = 0; i < RAND; i++) slot.rand[i] = rand();
     this.active.push(slot);
     this.lastStart.set(type, startAt);
+    this.taken++;
     if (burst) return "shower";
     return startAt > now ? "staggered" : "played";
   }
