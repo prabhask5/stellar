@@ -24,7 +24,8 @@ export default defineConfig({
       "apps/web/package.json",
     ],
     // Tests live in the root tests/ folder, which is not included above.
-    excludeSources: ["**/*.test.*", "**/*.spec.*"],
+    // The galaxy's script is built from packages/universe, by reviewers too.
+    excludeSources: ["**/*.test.*", "**/*.spec.*", "apps/extension/public/universe-worker.js"],
   },
   manifest: ({ browser }) => ({
     name: "Stellar Focus",

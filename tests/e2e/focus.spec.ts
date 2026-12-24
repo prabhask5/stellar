@@ -177,9 +177,12 @@ test.describe("focus", () => {
     // before a change is timed.
     const listening = [realtimeReady(page), realtimeReady(page2)];
     await Promise.all([page.goto("/focus"), page2.goto("/focus")]);
-    await expect(page.getByLabel("In sync, 2 devices")).toBeVisible({
-      timeout: 10_000,
-    });
+    // Said in the sidebar; a phone has it for screen readers of the page only.
+    await expect(page.locator("[data-sync-status]")).toHaveAttribute(
+      "aria-label",
+      "In sync, 2 devices",
+      { timeout: 10_000 },
+    );
     await Promise.all(listening);
     await realtimeDelivering(page, page2);
 

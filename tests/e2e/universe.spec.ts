@@ -317,7 +317,9 @@ test.describe("universe", () => {
     });
     await act([], async () => {
       await sql(`update sp_tasks set completed = true where name = 'From elsewhere'`);
-      await expect(today).not.toContainText("From elsewhere");
+      await expect(page.getByRole("list", { name: "Completed today" })).toContainText(
+        "From elsewhere",
+      );
     });
   });
 
@@ -364,13 +366,15 @@ test.describe("universe", () => {
       detail.getByRole("checkbox", { name: "Complete “Join a book club”" }).click(),
     );
 
+    await detail.getByRole("button", { name: "Close" }).click();
+    await expect(detail).toHaveCount(0);
     await nav(page, "Routines");
     const panel = page.getByTestId("day-panel").first();
     await act("sp_routine_logs", ["routine_checked"], () =>
       panel.getByRole("checkbox", { name: "Complete “Meditate”" }).click(),
     );
-    // The last one of the day: the routine, and then the day.
-    await act("sp_routine_logs", ["routine_checked", "routine_day_complete"], () =>
+    // The last one of the day is the whole day, and not both.
+    await act("sp_routine_logs", ["routine_day_complete"], () =>
       panel.getByRole("checkbox", { name: "Complete “Journal”" }).click(),
     );
     // Unchecking is not in the catalog.
@@ -491,7 +495,13 @@ test.describe("universe", () => {
         });
         await new Promise((r) => setTimeout(r, 30));
       }
-      return (await (window as unknown as W).__stellarUniverse.probe())?.effects;
+      // Each is carried into the sky by a spark first, and plays when that lands.
+      let most = 0;
+      for (const until = performance.now() + 3000; performance.now() < until;) {
+        const probed = await (window as unknown as W).__stellarUniverse.probe();
+        most = Math.max(most, probed?.effects ?? 0);
+      }
+      return most;
     });
     // Six shooting stars and the shower that stands in for the rest.
     expect(peak).toBe(7);
@@ -568,7 +578,7 @@ test.describe("universe", () => {
     await quality.getByRole("radio", { name: /^Low/ }).click();
     await expect(page.locator("html")).toHaveAttribute("data-tier", "low");
     await expect.poll(async () => (await probe(page)).tier).toBe("low");
-    expect((await probe(page)).lit).toBeGreaterThan(200);
+    await expect.poll(async () => (await probe(page)).lit).toBeGreaterThan(200);
     await quality.getByRole("radio", { name: /^High/ }).click();
     await expect(page.locator("html")).toHaveAttribute("data-tier", "high");
     await expect.poll(async () => (await probe(page)).tier).toBe("high");

@@ -205,6 +205,7 @@ test.describe("screens", () => {
       await expect(page.getByTestId("goal-list-detail")).toBeVisible();
     });
     await step("goals/goal-sheet", async () => {
+      await page.getByRole("button", { name: /^Open Money/ }).click();
       await page
         .getByTestId("goal-list-detail")
         .getByRole("button", { name: "New goal" })

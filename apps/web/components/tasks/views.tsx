@@ -134,12 +134,12 @@ export function TodayTab({ tasks, today, onOpen, onReschedule }: TabProps) {
               <button
                 type="button"
                 aria-expanded={showDone}
-                aria-label={`Done today, ${done.length}. ${showDone ? "Hide" : "Show"}`}
                 onClick={() => setShowDone(!showDone)}
                 className="flex items-center gap-1.5 hover:text-fg"
               >
                 <span>
                   Done<span className="sp-known tnum"> · {done.length}</span>
+                  <span className="sr-only">. {showDone ? "Hide" : "Show"}</span>
                 </span>
                 {!showDone && <ChevronDownIcon size={14} />}
               </button>

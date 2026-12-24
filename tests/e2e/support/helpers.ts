@@ -180,6 +180,13 @@ export async function arrived(page: Page): Promise<void> {
   );
 }
 
+/** The sheet has grown to its place. */
+export async function atRest(page: Page): Promise<void> {
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll("[role=dialog]")].every((el) => el.getAnimations().length === 0),
+  );
+}
+
 let ipCounter = 0;
 /** A distinct client address, so per-IP rate limits never couple unrelated tests. */
 export function uniqueIp(): string {

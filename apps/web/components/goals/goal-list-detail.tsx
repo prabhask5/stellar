@@ -90,7 +90,8 @@ function GoalRow({
         <button
           type="button"
           onClick={() => onEdit(goal)}
-          className="block max-w-full truncate text-left text-fg"
+          // Its room is above it: below it is the amount, which is tapped too.
+          className="no-hit relative z-[1] -mt-3 block max-w-full truncate pt-3 text-left text-fg"
         >
           <span className="sr-only">Edit </span>
           {goal.name}

@@ -81,6 +81,7 @@
 }
 .sp-ring > i {
   position: absolute;
+  pointer-events: none;
   border-radius: 50%;
 }
 .sp-ring .disc {

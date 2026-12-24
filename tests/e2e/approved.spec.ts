@@ -23,7 +23,7 @@ import {
 test.use({ timezoneId: "UTC" });
 
 /** What a frame may differ by while things move: a few of them are half a frame apart. */
-const MOVING = 3.4;
+const MOVING = 3;
 /** And once everything is at rest. */
 const STILL = 1.5;
 
@@ -51,7 +51,8 @@ interface Film {
   /** Only this part of the picture. */
   part?: { app: string; approved: string };
   phone?: boolean;
-  moving?: number;
+  /** In place of `STILL`. */
+  still?: number;
 }
 
 const go = (from: string, to: string, at = steps(1400, 170)): Film => ({
@@ -64,6 +65,8 @@ const go = (from: string, to: string, at = steps(1400, 170)): Film => ({
   at,
   phone: true,
 });
+/** The app's sheets are taller by what the list can do, which stretches their slow gradient. */
+const SHEET = { app: "[role=dialog]", approved: ".sheet" };
 const dialog = (p: Page) => p.evaluate(() => !!document.querySelector("[role=dialog] .sp-row"));
 
 const FILMS: Record<string, Film> = {
@@ -80,7 +83,8 @@ const FILMS: Record<string, Film> = {
     },
     until: dialog,
     at: [840],
-    part: { app: "[role=dialog]", approved: ".sheet" },
+    part: SHEET,
+    still: 6.5,
   },
   "a goal list grows out of its tile": {
     from: "/goals",
@@ -90,7 +94,8 @@ const FILMS: Record<string, Film> = {
     },
     until: dialog,
     at: [840],
-    part: { app: "[role=dialog]", approved: ".sheet" },
+    part: SHEET,
+    still: 6.5,
   },
   "a focus phase starts, and the page steps aside": {
     from: "/focus",
@@ -116,7 +121,7 @@ async function evenOut(page: Page): Promise<void> {
       /* What the app can do besides, that the approved pictures have no place for. */
       [role=dialog] button[aria-label^=Edit], [data-testid=manage-routines] { visibility: hidden !important }
       /* Totals and the log of a real timer. How many devices are connected. */
-      .nums b, .sp-stat > p + p, .sess .row *, [data-testid=session-log] *, .sp-row__name::after,
+      .nums b, .sp-stat > p + p, .sess .row *, [data-testid=session-log] *,
       #sync i, .sp-stars i, #sync, [data-sync-status] { visibility: hidden !important }`,
   });
 }
@@ -198,7 +203,7 @@ test.describe("the approved design", () => {
         const d = await difference(approved, a, b);
         seen.push(`${moment}: ${d.toFixed(2)}`);
         const last = moment === film.at.at(-1);
-        const allowed = last ? STILL : (film.moving ?? MOVING);
+        const allowed = last ? (film.still ?? STILL) : MOVING;
         if (d > allowed) {
           for (const [of, body] of [
             ["approved", b],
@@ -221,7 +226,11 @@ test.describe("the approved design", () => {
 
 /** The two pictures; of a part, as much of it as the approved one has. */
 async function photographs(app: Page, approved: Page, part?: Film["part"]) {
-  if (!part) return [await app.screenshot(), await approved.screenshot()] as const;
+  if (!part)
+    return [
+      await app.screenshot({ scale: "css" }),
+      await approved.screenshot({ scale: "css" }),
+    ] as const;
   const [a, b] = [
     (await app.locator(part.app).boundingBox())!,
     (await approved.locator(part.approved).boundingBox())!,
@@ -229,7 +238,7 @@ async function photographs(app: Page, approved: Page, part?: Film["part"]) {
   // Without the bottom edge: the app's sheet goes on, with what the list can do.
   const size = { width: b.width, height: b.height - 24 };
   return [
-    await app.screenshot({ clip: { x: a.x, y: a.y, ...size } }),
-    await approved.screenshot({ clip: { x: b.x, y: b.y, ...size } }),
+    await app.screenshot({ clip: { x: a.x, y: a.y, ...size }, scale: "css" }),
+    await approved.screenshot({ clip: { x: b.x, y: b.y, ...size }, scale: "css" }),
   ] as const;
 }

@@ -105,7 +105,7 @@ test.describe("tasks", () => {
     await page.getByRole("button", { name: "Tomorrow", exact: true }).click();
     if (pickersInSheet(info.project.name)) await page.getByRole("button", { name: "Save" }).click();
     else await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Description" }).click();
+    await page.getByRole("button", { name: /^(Description|Note)$/ }).click();
     await page.getByRole("textbox", { name: "Description" }).fill("Check the forecast");
     await page.getByRole("button", { name: "Save" }).click();
     await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -207,9 +207,9 @@ test.describe("tasks", () => {
     await row.getByRole("checkbox").click();
     await expect(row).toBeHidden({ timeout: 3000 });
     await expect(rows(page, "Completed today")).toHaveText([/Grocery run/]);
-    await page.getByRole("button", { name: /^Done today, 1/ }).click();
+    await page.getByRole("button", { name: /^Done · 1/ }).click();
     await expect(rows(page, "Completed today")).toHaveCount(0);
-    await page.getByRole("button", { name: /^Done today, 1/ }).click();
+    await page.getByRole("button", { name: /^Done · 1/ }).click();
     await expect(rows(page, "Completed today")).toHaveCount(1);
   });
 
@@ -457,9 +457,7 @@ test.describe("tasks", () => {
         );
     };
     await swipe("Grocery run", 150);
-    await expect(page.getByTestId("task-row").filter({ hasText: "Grocery run" })).toBeHidden({
-      timeout: 4000,
-    });
+    await expect(rows(page, "Completed today")).toHaveText([/Grocery run/]);
     await expect
       .poll(
         async () =>

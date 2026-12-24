@@ -4,6 +4,7 @@
 // everywhere live in invariants.ts and run after every test in the suite.
 import type { Page } from "@playwright/test";
 import {
+  atRest,
   ensureConfigured,
   expect,
   isPhone,
@@ -198,9 +199,7 @@ test.describe("ux flows", () => {
     await expectInvariants(page, "the new goal list sheet");
   });
 
-  test("the emoji picker opens in place, with one scrollbar and whole rows", async ({
-    page,
-  }, info) => {
+  test("the emoji picker opens in place, with one scrollbar and whole rows", async ({ page }) => {
     await page.goto("/goals");
     await page.getByRole("button", { name: "New goal list" }).click();
     await page.getByRole("button", { name: /^Emoji/ }).click();
@@ -213,8 +212,8 @@ test.describe("ux flows", () => {
         const r = root.getBoundingClientRect();
         return [Math.round(r.top), Math.round(r.height)];
       });
-    // On a phone the sheet is still sliding its last pixels into place when the field appears.
-    if (isPhone(info.project.name)) await page.waitForTimeout(300);
+    // On a phone the picker is a sheet of its own, which still grows when the field appears.
+    await atRest(page);
     const first = await frame();
     let elapsed = 0;
     for (const pause of [80, 120, 300, 400]) {
@@ -308,7 +307,7 @@ test.describe("ux flows", () => {
     await page.getByRole("button", { name: "New goal list" }).click();
     await page.getByRole("button", { name: /^Emoji/ }).click();
     await expect(page.getByRole("gridcell").first()).toBeVisible();
-    await page.waitForTimeout(400);
+    await atRest(page);
     const grid = page.locator("[frimousse-viewport]");
     const box = (await grid.boundingBox())!;
     const screen = page.viewportSize()!;

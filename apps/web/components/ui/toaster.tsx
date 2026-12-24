@@ -2,6 +2,7 @@
 
 import { AnimatePresence, usePresence } from "motion/react";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { calm, OUT, play, SPRING } from "@/lib/client/motion";
 import { type Toast, type ToastTone, useToasts } from "@/lib/client/toast";
 
@@ -26,14 +27,20 @@ function ToastItem({ toast }: { toast: Toast }) {
 
   // It springs up from below the edge, and sinks back.
   useLayoutEffect(() => {
-    play(
-      ref.current,
+    const el = ref.current;
+    if (!el) return;
+    const rise = play(
+      el,
       [
         { opacity: 0, transform: "translateY(90px)" },
         { opacity: 1, transform: "none" },
       ],
       { duration: 500, easing: SPRING },
     );
+    // On its way it passes over the tab bar, and does not take a tap that is meant for that.
+    if (!rise) return;
+    el.style.pointerEvents = "none";
+    rise.onfinish = rise.oncancel = () => (el.style.pointerEvents = "");
   }, []);
   useEffect(() => {
     if (present || !remove) return;
@@ -80,7 +87,8 @@ function ToastItem({ toast }: { toast: Toast }) {
 /** What just happened, and its Undo, above the tab bar and the home indicator. */
 export function Toaster() {
   const toasts = useToasts((s) => s.toasts);
-  return (
+  // Beside the sheets, not under them: what was done in a sheet can be undone from there.
+  return createPortal(
     <div
       role="region"
       aria-label="Notifications"
@@ -95,6 +103,7 @@ export function Toaster() {
           <ToastItem key={t.id} toast={t} />
         ))}
       </AnimatePresence>
-    </div>
+    </div>,
+    document.body,
   );
 }

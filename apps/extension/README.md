@@ -69,7 +69,7 @@ Load the built folder by hand:
 Tests (see [tests/README.md](../../tests/README.md)):
 
 ```bash
-pnpm test                                   # includes tests/unit/extension: rule builder, block decision, badge
+pnpm test                                   # includes tests/unit/extension: rule builder, block decision, toolbar icon
 pnpm test:e2e --project=desktop extension   # the built Chrome extension in a real Chromium
 pnpm test:firefox                           # the packaged add-on in a real Firefox
 ```
@@ -78,29 +78,30 @@ The Firefox smoke test needs Firefox installed, the local stack (`pnpm stack:up`
 
 ## Building from source (for add-on reviewers)
 
-The sources archive submitted with the add-on is the complete source of this extension. The extension is one app in a pnpm workspace, so the archive holds this app, the three workspace packages it imports, and the lockfile. Nothing is fetched at build time except the npm packages pinned in `pnpm-lock.yaml`.
+The sources archive submitted with the add-on is the complete source of this extension. The extension is one app in a pnpm workspace, so the archive holds this app, the four workspace packages it imports, and the lockfile. Nothing is fetched at build time except the npm packages pinned in `pnpm-lock.yaml`.
 
-| Path in the archive                                       | What it is                                                                      |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `apps/extension/`                                         | The extension: popup, block page, background script, manifest (`wxt.config.ts`) |
-| `packages/shared/`                                        | Shared TypeScript: the timer state machine, date helpers, site normalisation    |
-| `packages/db/`                                            | TypeScript types of the database tables (types only at build time)              |
-| `packages/ui-tokens/`                                     | Design tokens as CSS variables                                                  |
-| `pnpm-lock.yaml`                                          | Exact versions of every dependency                                              |
-| `apps/web/package.json`, `packages/universe/package.json` | Present only so the lockfile matches the workspace; not part of the extension   |
+| Path in the archive     | What it is                                                                                |
+| ----------------------- | ----------------------------------------------------------------------------------------- |
+| `apps/extension/`       | The extension: popup, block page, background script, manifest (`wxt.config.ts`)           |
+| `packages/shared/`      | Shared TypeScript: the timer state machine, date helpers, site normalisation              |
+| `packages/db/`          | TypeScript types of the database tables (types only at build time)                        |
+| `packages/ui-tokens/`   | Design tokens as CSS variables, the timer's ring, the font (Inter, SIL Open Font License) |
+| `packages/universe/`    | The galaxy behind the block page: a WebGL2 renderer, bundled into `universe-worker.js`    |
+| `pnpm-lock.yaml`        | Exact versions of every dependency                                                        |
+| `apps/web/package.json` | Present only so the lockfile matches the workspace; not part of the extension             |
 
 **Requirements**
 
 - Node.js 22 or newer (built and tested with Node 24).
 - pnpm 12.21.0, the version named in `package.json` → `packageManager`. Node ships with Corepack, which downloads exactly that version; nothing else needs installing.
-- Any operating system. No commercial or web-based tools are used. The bundler is WXT (open source, built on Vite), with its own minifier.
+- Any operating system. No commercial or web-based tools are used. The bundler is WXT (open source, built on Vite), with its own minifier; the galaxy's script is bundled by esbuild.
 
 **Build**, from the root of the extracted archive:
 
 ```bash
 corepack enable
 corepack pnpm install --frozen-lockfile
-corepack pnpm --filter @stellar/extension exec wxt build -b firefox --mv3
+corepack pnpm --filter @stellar/extension build    # esbuild for the galaxy's script, then WXT for both browsers
 ```
 
 The built add-on is in `apps/extension/.output/firefox-mv3/`. Its files are identical to the contents of the submitted package. To produce the zip itself:

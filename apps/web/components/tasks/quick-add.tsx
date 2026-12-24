@@ -187,7 +187,6 @@ export function QuickAddBar({
       active={Boolean(description.trim())}
       icon={<TextIcon size={16} />}
       aria-haspopup="dialog"
-      aria-label="Description"
       aria-pressed={undefined}
       onClick={wide ? undefined : () => setDescOpen(true)}
     >
