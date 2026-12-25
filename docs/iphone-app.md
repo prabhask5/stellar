@@ -1,29 +1,62 @@
 # What an iPhone app needs from the server
 
-Everything a native client does goes through the same rules, tables and live channel as the web app. This page is the order in which to use them. The full description of every endpoint is at `/api/v1/openapi.json` on a running instance.
+Two things: the server's address, and an API token (`sp_…`, from **Settings → API tokens**). Every request goes to that one address with `Authorization: Bearer sp_…`. There is no PIN, no Supabase address or key, and no second host. If something like Cloudflare Access stands in front of the planner, only `/api` has to be open.
 
-## 1. Find the server and sign in
+This page is the order in which to use the API. The full description of every endpoint is at `/api/v1/openapi.json` on a running instance.
 
-1. `GET /api/v1/instance` needs no sign-in. It says whether the server is set up, the Supabase address and public key, and whether it can send Apple pushes (`applePush`).
-2. `POST /api/v1/auth/pin` with `{ "pin": "…", "device": { "name": "iPhone", "kind": "ios" } }` answers with `device_id` and a `session` (access token, refresh token, `expires_at`). Keep both tokens in the Keychain.
-3. Send `Authorization: Bearer <access_token>`. `POST /api/v1/auth/refresh` with the refresh token gives a new pair; the old refresh token stops working.
+## 1. Connect
 
-An app signs in like this, not with an API token (`sp_…`, from Settings). A token is for scripts: it has no device, so no star, no push notifications and no live channel.
+1. `GET /api/v1/instance` needs no token. It says whether there is a planner at this address, that it is set up, and whether it can send Apple pushes (`applePush`).
+2. `POST /api/v1/devices` with `{ "name": "Ada's iPhone" }` makes the phone a device of the owner's. The answer has its `id` and its `star`. From now on every change made with this token carries that id in `changed_by`, and the phone is in the web app's sky and in Settings. Sending it again changes the name and nothing else, so send it on every launch.
+3. Keep the address and the token in the Keychain.
 
-Five wrong PINs lock sign-in for everyone, 30 seconds and doubling: the answer is `locked` with `retry_after_seconds`.
+| Answer           | What it means                                                                                                                                                                    |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `401`            | The token is wrong or was revoked. Its device and its push tokens are gone, too. Ask for a new token                                                                             |
+| `403`            | Not for a token: signing in and out with the PIN, changing it, the connection, making and revoking tokens, and what only a browser or the owner's settings need (web push, keys) |
+| `429`, `503`     | Wait for as long as `Retry-After` says                                                                                                                                           |
+| `409` on a write | See section 4                                                                                                                                                                    |
+
+To leave, `DELETE /api/v1/devices/{id}` with its own id takes the phone off the list of devices and forgets its push tokens. The token still works until the owner revokes it.
 
 ## 2. Fill the local store, then keep up
 
 - **First time:** `GET /api/v1/sync`. The answer holds everything and says `reset: true`: each table under `tables`, and beside them `settings`, `focus` and `devices`.
 - **After that:** `GET /api/v1/sync?updated_since=<server_time of the last answer>`. In each table, apply `data` by id and remove `deleted_ids`. The last few seconds may come twice, which changes nothing.
 - **Whenever `reset` is true**, replace what is stored. That happens when the last sync is more than 29 days old, because deleted rows are only remembered for 30.
-- `server_time` is the database's clock. Use it, never the phone's.
+- `server_time` is the database's clock, and the cursor. Use it, never the phone's clock, and compare cursors as points in time.
 
 A routine's result has no id of its own: its key is `routine_id:date`, in `deleted_ids` too.
 
 ## 3. Hear about changes at once
 
-Open the Supabase Realtime channel `sp:<user_id>` with the access token and listen to `postgres_changes` on the tables `sp_focus_state`, `sp_focus_settings`, `sp_tasks`, `sp_task_lists`, `sp_goals`, `sp_goal_lists`, `sp_routines`, `sp_routine_logs`, `sp_events`, `sp_block_lists`, `sp_block_list_sites`, `sp_settings` and `sp_quotes`, filtered by `user_id=eq.<user_id>`. After every reconnect, run a sync.
+`GET /api/v1/live` is a stream of server-sent events (`text/event-stream`):
+
+```
+event: ready
+data: {"server_time":"2026-12-25T10:00:00.000000+00:00"}
+
+event: change
+data: {"server_time":"2026-12-25T10:00:07.120000+00:00"}
+
+: beat
+```
+
+- `ready` comes once the server really is listening, so nothing after it is missed.
+- `change` comes when anything a sync answers with has changed: made, edited or deleted, on any device or by the server. Changes close together become one event.
+- Both carry only the newest cursor. What changed is for `/sync` to say.
+- `: beat` comes every 20 seconds and means nothing but that the line is alive.
+
+The rules for the phone:
+
+1. Do the first sync, then open `/live`.
+2. On `ready` and on every `change`, sync from the last cursor. Skip it when the event's `server_time` is not newer than the cursor you have.
+3. When the stream ends or fails, open it again after 1 second, then 2, 4 and so on up to 30. Sync after every reconnect. A `401` is final: the token was revoked.
+4. Nothing for 45 seconds, not even a beat, means the line is dead. Close it and go to 3.
+5. If `/live` is missing (`404`, an older server) or keeps failing, sync every 2 seconds while the app is open.
+6. In the background, close the stream. On coming back, connect and sync.
+
+Turn off anything that waits for a whole answer: with `URLSession`, read `bytes(for:)` line by line, and set `timeoutIntervalForRequest` above 45 seconds. A server keeps 20 streams open at a time and answers `429` to the next.
 
 Rows carry `changed_by`, the id of the device that made the change. `GET /api/v1/devices` (and `sync`) give each device's `star`, a small number. The web app maps it to a colour and a place in the sky:
 
@@ -42,7 +75,7 @@ From 8 on, the colours repeat and the angle moves by 0.3.
 
 ## 4. Write, also without a signal
 
-Keep a queue on the phone and send it in order. Every write can be repeated safely:
+Every change goes into the phone's own store and into a queue on the phone first, so the screen never waits. Then it is sent right away, in order, and again later when there was no signal. Every write can be repeated safely:
 
 | Write                            | What makes a repeat harmless                                           |
 | -------------------------------- | ---------------------------------------------------------------------- |
@@ -54,20 +87,24 @@ Keep a queue on the phone and send it in order. Every write can be repeated safe
 
 An answer of `400`, `403` or `404` is final: drop the change and sync. Anything else, or no answer, is worth another try later.
 
+The phone's own writes come back as a `change` like anybody's. While the queue still holds a change to a row, keep the phone's version of that row over the one in the sync.
+
 ## 5. Notifications and Live Activities
 
 The owner needs a push key from their own Apple developer account (Certificates, Identifiers & Profiles → Keys → Apple Push Notifications service). It goes into Settings → Notifications, or into the server's environment as `APPLE_PUSH_KEY` (the contents of the `.p8` file), `APPLE_PUSH_KEY_ID` and `APPLE_TEAM_ID`.
 
-Then, on every launch, `POST /api/v1/push/apple`:
+Then, on every launch and after `POST /devices`, `POST /api/v1/push/apple`:
 
 ```json
 { "token": "<hex>", "kind": "device", "environment": "production", "topic": "<bundle id>" }
 ```
 
+- The push token belongs to the phone's device. Without one the answer is `409`.
 - `kind: "device"` gets a notification when a phase ends. Its `category` is `focus-phase`, so the app can put _Start break_ and _Skip_ on it; both call `POST /focus/actions`.
 - `kind: "activity"` is the token of a running Live Activity. The server updates it whenever the timer changes, on any device, and ends it with the session.
 - `kind: "activity_start"` is the push-to-start token: a phase started on the computer then appears on the Lock Screen by itself. The attributes type is `FocusActivityAttributes`, with no attributes.
 - Builds installed from Xcode use `environment: "sandbox"`. If it is wrong, the server finds out and corrects it.
+- `DELETE /api/v1/push/apple` with the token forgets it. `POST /api/v1/push/test` sends a test to every device that gets notifications.
 
 The content state is:
 

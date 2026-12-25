@@ -82,6 +82,90 @@ describe.skipIf(!available)("devices: who changed what, and sp_sync", () => {
       await expect(as(u, null, (q) => q(statement))).rejects.toThrow(/permission denied/);
   });
 
+  it("sp_live has another mark after every change a sync answers with, and only then", async () => {
+    const u = await newUser();
+    const other = await newUser();
+    const live = async (user = u) => {
+      const r = await db.query("select sp_live($1) as r", [user]);
+      return r.rows[0].r as { server_time: string; mark: string };
+    };
+    const id = Object.fromEntries(
+      ["list", "task", "goals", "goal", "routine", "event", "block", "site", "quote", "device"].map(
+        (name) => [name, randomUUID()],
+      ),
+    ) as Record<string, string>;
+    const steps: [string, string[]][] = [
+      ["update sp_settings set week_start = 0 where user_id = $1", [u]],
+      [
+        "insert into sp_task_lists (user_id, id, name, emoji) values ($1, $2, 'L', 'x')",
+        [u, id.list!],
+      ],
+      ["insert into sp_tasks (user_id, id, name) values ($1, $2, 'T')", [u, id.task!]],
+      ["update sp_tasks set completed = true where id = $1", [id.task!]],
+      ["update sp_tasks set deleted_at = now() where id = $1", [id.task!]],
+      [
+        "insert into sp_goal_lists (user_id, id, name, emoji) values ($1, $2, 'G', 'x')",
+        [u, id.goals!],
+      ],
+      [
+        "insert into sp_goals (user_id, id, list_id, name, type) values ($1, $2, $3, 'G', 'todo')",
+        [u, id.goal!, id.goals!],
+      ],
+      [
+        "insert into sp_routines (user_id, id, name, type, frequency, start_date) values ($1, $2, 'R', 'todo', 'daily', '2026-01-01')",
+        [u, id.routine!],
+      ],
+      [
+        "insert into sp_routine_logs (user_id, routine_id, date, completed) values ($1, $2, '2026-01-02', true)",
+        [u, id.routine!],
+      ],
+      ["delete from sp_routine_logs where routine_id = $1", [id.routine!]],
+      ["delete from sp_routines where id = $1", [id.routine!]],
+      [
+        "insert into sp_events (user_id, id, name, date) values ($1, $2, 'E', '2027-01-01')",
+        [u, id.event!],
+      ],
+      ["delete from sp_events where id = $1", [id.event!]],
+      ["insert into sp_block_lists (user_id, id, name) values ($1, $2, 'B')", [u, id.block!]],
+      [
+        "insert into sp_block_list_sites (user_id, id, block_list_id, pattern) values ($1, $2, $3, 'example.com')",
+        [u, id.site!, id.block!],
+      ],
+      ["delete from sp_block_list_sites where id = $1", [id.site!]],
+      ["insert into sp_quotes (user_id, id, text) values ($1, $2, 'Q')", [u, id.quote!]],
+      ["delete from sp_quotes where id = $1", [id.quote!]],
+      ["insert into sp_focus_settings (user_id) values ($1)", [u]],
+      ["insert into sp_focus_state (user_id) values ($1)", [u]],
+      ["update sp_focus_state set status = status where user_id = $1", [u]],
+      [
+        "insert into sp_focus_sessions (user_id, phase, round, planned_seconds, actual_seconds, completed, started_at, ended_at) values ($1, 'focus', 1, 60, 60, true, now(), now())",
+        [u],
+      ],
+      [
+        "insert into sp_devices (user_id, id, name, kind) values ($1, $2, 'iPhone', 'ios')",
+        [u, id.device!],
+      ],
+      ["update sp_devices set name = 'My iPhone' where id = $1", [id.device!]],
+      ["update sp_devices set revoked_at = now() where id = $1", [id.device!]],
+    ];
+    let was = await live();
+    for (const [statement, values] of steps) {
+      await db.query(statement, values);
+      const now = await live();
+      expect(now.mark, statement).not.toBe(was.mark);
+      expect(Date.parse(now.server_time)).toBeGreaterThanOrEqual(Date.parse(was.server_time));
+      was = now;
+    }
+    // Being seen, somebody else's, and time passing are not changes.
+    await db.query("update sp_devices set last_seen_at = now() where id = $1", [id.device]);
+    await db.query("insert into sp_tasks (user_id, name) values ($1, 'Theirs')", [other]);
+    expect((await live()).mark).toBe(was.mark);
+    expect((await live(other)).mark).not.toBe(was.mark);
+    await expect(as(u, null, (q) => q("select sp_live($1)", [u]))).rejects.toThrow(
+      /permission denied/,
+    );
+  });
+
   it("stamps each change with the device of its session, whatever the client claims", async () => {
     const u = await newUser();
     const mac = await addDevice(u);

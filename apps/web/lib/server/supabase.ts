@@ -149,18 +149,20 @@ export interface AuthContext {
   via: "bearer" | "cookie" | "token";
   /** The API token's id, when the caller has one. */
   tokenId?: string;
+  /** The device that token has registered. */
+  deviceId?: string | null;
 }
 
 // Serialises cookie-session refreshes so two tabs never race the same refresh token.
 let refreshChain: Promise<unknown> = Promise.resolve();
 
 /**
- * Resolves the caller: `Authorization: Bearer` with an access token (extension, iOS) or with an
- * API token (a Shortcut, a script), or the httpOnly session cookie (web app). Only the instance
+ * Resolves the caller: `Authorization: Bearer` with an access token (the extension) or with an
+ * API token (an iPhone app, a Shortcut, a script), or the httpOnly session cookie (web app). Only the instance
  * owner is accepted, since the Supabase project may host other users.
  *
- * API tokens are refused unless the route says `tokens: true`. They are for the planner's
- * contents; signing in, the PIN, devices, the connection and tokens themselves are for a session.
+ * API tokens are refused unless the route says `tokens: true`. They are enough for a whole app;
+ * signing in, the PIN, other devices, the connection and tokens themselves are for a session.
  */
 export async function authenticate(
   req: NextRequest,
@@ -170,10 +172,10 @@ export async function authenticate(
   const header = req.headers.get("authorization");
   const bearer = header?.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : null;
   if (bearer?.startsWith(TOKEN_PREFIX)) {
-    const tokenId = await knownToken(req, bearer, config);
+    const { id: tokenId, deviceId } = await knownToken(req, bearer, config);
     if (!opts.tokens)
       throw new ApiError("forbidden", "An API token can't do this. Sign in with your PIN.");
-    const token = await ownerAccessToken(config);
+    const token = await ownerAccessToken(config, deviceId);
     return {
       supabase: tokenClient(token, config),
       token,
@@ -181,6 +183,7 @@ export async function authenticate(
       sessionId: null,
       via: "token",
       tokenId,
+      deviceId,
     };
   }
   const via: AuthContext["via"] = bearer ? "bearer" : "cookie";

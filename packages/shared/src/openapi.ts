@@ -22,6 +22,8 @@ interface Operation {
   summary: string;
   description?: string;
   public?: boolean;
+  /** It answers for as long as the caller listens (`text/event-stream`), each event with this. */
+  stream?: boolean;
   /** Needs a session: an API token is refused. */
   session?: boolean;
   path_params?: Param[];
@@ -64,6 +66,9 @@ export const SCHEMAS: Record<string, z.ZodType> = {
   Session: s.zSession,
   RefreshResponse: z.object({ session: s.zSession }),
   DeviceList: z.object({ data: z.array(s.zDevice) }),
+  Device: s.zDevice,
+  DeviceRegister: s.zDeviceRegister,
+  LiveCursor: s.zLiveCursor,
   ApiTokenList: z.object({ data: z.array(s.zApiToken) }),
   ApiTokenCreate: s.zApiTokenCreate,
   ApiTokenCreated: s.zApiTokenCreated,
@@ -127,6 +132,7 @@ export const SCHEMAS: Record<string, z.ZodType> = {
   ApplePushUnregister: s.zApplePushUnregister,
   ApplePushKey: s.zApplePushKey,
   ApplePushStatus: s.zApplePushStatus,
+  PushTest: s.zPushTest,
   Sync: s.zSync,
   Export: s.zExport,
 };
@@ -246,11 +252,24 @@ export const OPERATIONS: Operation[] = [
     response: "DeviceList",
   },
   {
+    method: "post",
+    path: "/devices",
+    tag: "Auth",
+    summary: "Name the device the caller is on",
+    description:
+      "For an app with an API token: it becomes a device with a star of its own, what it changes carries its id in `changed_by`, and it can register for Apple pushes. Call it again to rename it. Revoking the token removes the device.",
+    body: "DeviceRegister",
+    response: "Device",
+    status: 201,
+    errors: [404],
+  },
+  {
     method: "delete",
     path: "/devices/{id}",
-    session: true,
     tag: "Auth",
-    summary: "Revoke a device",
+    summary: "Sign a device out",
+    description:
+      "With a session: any device; one that an API token has registered goes with its token. With an API token: only its own, and the token goes on working.",
     path_params: ID,
     response: "Ok",
     errors: [404],
@@ -543,23 +562,29 @@ export const OPERATIONS: Operation[] = [
   {
     method: "post",
     path: "/push/apple",
-    session: true,
     tag: "Push",
     summary: "Register an iPhone app for notifications",
     description:
-      "Registers a device or Live Activity token with Apple's push service. Idempotent: call it on every launch. A token Apple no longer accepts is removed by the server.",
+      "An app with an API token names its device first (`POST /devices`); without one the answer is 409. Registers a device or Live Activity token with Apple's push service. Idempotent: call it on every launch. A token Apple no longer accepts is removed by the server.",
     body: "ApplePushRegister",
     response: "Ok",
     status: 201,
+    errors: [409],
   },
   {
     method: "delete",
     path: "/push/apple",
-    session: true,
     tag: "Push",
     summary: "Remove an Apple token",
     body: "ApplePushUnregister",
     response: "Ok",
+  },
+  {
+    method: "post",
+    path: "/push/test",
+    tag: "Push",
+    summary: "Send a test notification to every device",
+    response: "PushTest",
   },
   {
     method: "get",
@@ -598,6 +623,16 @@ export const OPERATIONS: Operation[] = [
       "For a client with a store of its own. Without `updated_since` it answers with everything; with it, with what changed and what is gone. Apply it by id: the last seconds may come twice.",
     query: [SINCE],
     response: "Sync",
+  },
+  {
+    method: "get",
+    path: "/live",
+    tag: "Data",
+    summary: "Hear at once that something has changed",
+    description:
+      "Server-sent events for as long as you listen. `ready`: the server hears changes now. `change`: something `GET /sync` answers with has changed. Both carry only the newest cursor; pull with it unless yours is as new. A comment comes every 20 seconds: after 45 seconds of nothing, connect again. The stream ends when the token is revoked or the session ends.",
+    response: "LiveCursor",
+    stream: true,
   },
   {
     method: "get",
@@ -685,7 +720,9 @@ export function buildOpenApi(version = "1.0.0"): Record<string, unknown> {
     const responses: Record<string, unknown> = {
       [String(op.status ?? 200)]: {
         description: "Success",
-        content: { "application/json": { schema: ref(op.response) } },
+        content: {
+          [op.stream ? "text/event-stream" : "application/json"]: { schema: ref(op.response) },
+        },
       },
     };
     const errors = new Set([
@@ -729,7 +766,7 @@ export function buildOpenApi(version = "1.0.0"): Record<string, unknown> {
       title: "Stellar Planner API",
       version,
       description:
-        "REST API of a self-hosted Stellar Planner instance. Send `Authorization: Bearer <token>`: an API token made in Settings (it begins `sp_`), or the access token `POST /auth/pin` returns, which an app that signs in as a device of its own uses. Row-level security applies to both. Errors are `{ error: { code, message } }`. List endpoints accept `updated_since` and return `deleted_ids` for delta sync.",
+        "REST API of a self-hosted Stellar Planner instance. Send `Authorization: Bearer <token>`: an API token made in Settings (it begins `sp_`), which is enough for a whole app, or the access token `POST /auth/pin` returns. Row-level security applies to both. Errors are `{ error: { code, message } }`. List endpoints accept `updated_since` and return `deleted_ids` for delta sync.",
     },
     servers: [
       {

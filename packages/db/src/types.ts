@@ -13,6 +13,7 @@ export type Database = {
       sp_api_tokens: {
         Row: {
           created_at: string
+          device_id: string | null
           hint: string
           id: string
           last_used_at: string | null
@@ -24,6 +25,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          device_id?: string | null
           hint: string
           id?: string
           last_used_at?: string | null
@@ -34,6 +36,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          device_id?: string | null
           hint?: string
           id?: string
           last_used_at?: string | null
@@ -42,7 +45,15 @@ export type Database = {
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "sp_api_tokens_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "sp_devices"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       sp_apple_tokens: {
         Row: {
@@ -1033,6 +1044,7 @@ export type Database = {
       }
       sp_import: { Args: { p_data: Json }; Returns: Json }
       sp_normalize_site: { Args: { p_input: string }; Returns: string }
+      sp_live: { Args: { p_user: string }; Returns: Json }
       sp_now: { Args: Record<PropertyKey, never>; Returns: string }
       sp_postpone_overdue_to_today: {
         Args: Record<PropertyKey, never>

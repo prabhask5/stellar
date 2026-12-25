@@ -1,11 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { ApiToken, ApiTokenCreated } from "@stellar/shared";
+import type { ApiToken, ApiTokenCreated, DeviceInfo } from "@stellar/shared";
 import type { NextRequest } from "next/server";
+import { appleTokensChanged } from "./apple-push";
 import { type ReadyConfig, requireConfig } from "./config";
 import { ApiError, clientIp } from "./http";
+import { endStreams } from "./live";
 import { rateLimit } from "./rate-limit";
 import { OWNER_EMAIL } from "./setup";
-import { adminClient, statelessClient } from "./supabase";
+import { adminClient, decodeJwt, statelessClient } from "./supabase";
 
 /**
  * API tokens: how a Shortcut, a script or another program of the owner's calls the API. A token
@@ -48,7 +50,10 @@ export async function createToken(name: string): Promise<ApiTokenCreated> {
   return { ...data, token };
 }
 
-/** Whoever holds it is refused from the next request on. False when there is no such token. */
+/**
+ * Whoever holds it is refused from the next request on. The device it had registered goes with
+ * it, and with that its star and its push tokens. False when there is no such token.
+ */
 export async function revokeToken(id: string): Promise<boolean> {
   const config = requireConfig();
   const { data, error } = await adminClient(config)
@@ -56,21 +61,25 @@ export async function revokeToken(id: string): Promise<boolean> {
     .delete()
     .eq("id", id)
     .eq("user_id", config.ownerUserId)
-    .select("id");
+    .select("device_id");
   if (error) throw new ApiError("upstream_error", error.message);
-  return data.length > 0;
+  const [gone] = data;
+  if (!gone) return false;
+  endStreams(id);
+  if (gone.device_id) await forgetDevice(gone.device_id);
+  return true;
 }
 
-/** Which token this is. Refuses one that is not known, or was revoked. */
+/** Which token this is, and the device it has registered. Refuses one that is not known, or was revoked. */
 export async function knownToken(
   req: NextRequest,
   token: string,
   config: ReadyConfig,
-): Promise<string> {
+): Promise<{ id: string; deviceId: string | null }> {
   const admin = adminClient(config);
   const { data, error } = await admin
     .from("sp_api_tokens")
-    .select("id, last_used_at")
+    .select("id, last_used_at, device_id")
     .eq("token_hash", hashOf(token))
     .eq("user_id", config.ownerUserId)
     .maybeSingle();
@@ -87,55 +96,151 @@ export async function knownToken(
     throw new ApiError("unauthorized", "That API token isn't known, or was revoked.");
   }
   // Once a minute is enough to say when it was last used.
-  if (Date.now() - Date.parse(data.last_used_at ?? "1970-01-01") > 60_000)
-    await admin
-      .from("sp_api_tokens")
-      .update({ last_used_at: new Date().toISOString() })
-      .eq("id", data.id);
-  return data.id;
+  if (Date.now() - Date.parse(data.last_used_at ?? "1970-01-01") > 60_000) {
+    const now = new Date().toISOString();
+    await admin.from("sp_api_tokens").update({ last_used_at: now }).eq("id", data.id);
+    if (data.device_id)
+      await admin.from("sp_devices").update({ last_seen_at: now }).eq("id", data.device_id);
+  }
+  return { id: data.id, deviceId: data.device_id };
+}
+
+/** Of these tokens, the ones that have not been revoked. */
+export async function stillKnown(ids: readonly string[]): Promise<Set<string>> {
+  const { data, error } = await adminClient()
+    .from("sp_api_tokens")
+    .select("id")
+    .in("id", [...ids]);
+  if (error) throw new Error(error.message);
+  return new Set(data.map((row) => row.id));
+}
+
+// ── the device a token is on ────────────────────────────────────────────────
+const DEVICE = "id, name, kind, last_seen_at, created_at, revoked_at, star";
+
+/** Gives the token's device its name, and a star when it is new. Called again it renames it. */
+export async function registerDevice(tokenId: string, name: string): Promise<DeviceInfo> {
+  const config = requireConfig();
+  const admin = adminClient(config);
+  // One at a time: two calls that cross must not make two devices.
+  return inTurn(async () => {
+    const token = await admin.from("sp_api_tokens").select("device_id").eq("id", tokenId).single();
+    if (token.error) throw new ApiError("upstream_error", token.error.message);
+    const known = token.data.device_id;
+    const row = { name, last_seen_at: new Date().toISOString(), revoked_at: null };
+    const { data, error } = await (
+      known
+        ? admin.from("sp_devices").update(row).eq("id", known)
+        : admin.from("sp_devices").insert({ ...row, user_id: config.ownerUserId, kind: "ios" })
+    )
+      .select(DEVICE)
+      .single();
+    if (error) throw new ApiError("upstream_error", error.message);
+    if (!known) {
+      const linked = await admin
+        .from("sp_api_tokens")
+        .update({ device_id: data.id })
+        .eq("id", tokenId);
+      if (linked.error) throw new ApiError("upstream_error", linked.error.message);
+    }
+    return { ...data, kind: data.kind as DeviceInfo["kind"], current: true };
+  });
+}
+
+/** Takes a token's device out of the sky, with its push tokens. The token goes on working. */
+export async function forgetDevice(deviceId: string): Promise<void> {
+  const config = requireConfig();
+  const admin = adminClient(config);
+  const session = sessions.get(deviceId);
+  sessions.delete(deviceId);
+  const { error } = await admin.from("sp_devices").delete().eq("id", deviceId);
+  if (error) throw new ApiError("upstream_error", error.message);
+  if (session) await admin.auth.admin.signOut(session.accessToken, "local").catch(() => {});
+  appleTokensChanged();
+}
+
+/** The token that has registered this device, when one has. */
+export async function tokenOf(deviceId: string): Promise<string | null> {
+  const { data } = await adminClient()
+    .from("sp_api_tokens")
+    .select("id")
+    .eq("device_id", deviceId)
+    .maybeSingle();
+  return data?.id ?? null;
 }
 
 /**
- * The server's own session of the hidden owner. A caller with an API token acts through it, so
- * row-level security holds for a token as for everyone else. It belongs to no device, so what a
- * token changes says `changed_by: null`.
+ * The server's own sessions of the hidden owner. A caller with an API token acts through one, so
+ * row-level security holds for a token as for everyone else. A token that has registered a device
+ * has a session to itself, and the database says of each change which device made it, from the
+ * session, as it does for everyone. The other tokens share one that belongs to no device: what
+ * they change says `changed_by: null`.
  */
 interface OwnSession {
   of: string;
   accessToken: string;
+  refreshToken: string;
   /** Unix seconds. */
   expiresAt: number;
 }
-let own: OwnSession | null = null;
+const sessions = new Map<string, OwnSession>();
 let queue: Promise<unknown> = Promise.resolve();
 /** An access token with less than this left is replaced. */
 const FRESH_SECONDS = 300;
 
-export async function ownerAccessToken(config: ReadyConfig): Promise<string> {
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const run = queue.then(work);
+  queue = run.catch(() => null);
+  return run;
+}
+
+export async function ownerAccessToken(
+  config: ReadyConfig,
+  deviceId: string | null = null,
+): Promise<string> {
+  const key = deviceId ?? "";
   // Another connection, or a password rotated by "sign out everywhere", starts a new session.
   const of = [config.supabaseUrl, config.ownerUserId, config.ownerPassword].join("|");
-  const fresh = () =>
-    own?.of === of && own.expiresAt - Date.now() / 1000 > FRESH_SECONDS ? own.accessToken : null;
+  const fresh = () => {
+    const own = sessions.get(key);
+    return own?.of === of && own.expiresAt - Date.now() / 1000 > FRESH_SECONDS
+      ? own.accessToken
+      : null;
+  };
   const now = fresh();
   if (now) return now;
   // One at a time, so that requests that arrive together share one sign-in.
-  const run = queue.then(async () => {
+  return inTurn(async () => {
     const ready = fresh();
     if (ready) return ready;
-    const { data, error } = await statelessClient(config).auth.signInWithPassword({
-      email: OWNER_EMAIL,
-      password: config.ownerPassword,
-    });
-    if (error || !data.session)
+    const was = sessions.get(key);
+    const { auth } = statelessClient(config);
+    // The same session for as long as it can be renewed: a device keeps the one it is known by.
+    const renewed =
+      was?.of === of ? (await auth.refreshSession({ refresh_token: was.refreshToken })).data : null;
+    const session =
+      renewed?.session ??
+      (await auth.signInWithPassword({ email: OWNER_EMAIL, password: config.ownerPassword })).data
+        .session;
+    if (!session)
       throw new ApiError("upstream_error", "Could not reach Supabase. Try again in a moment.");
-    const { access_token, expires_at, expires_in } = data.session;
-    own = {
+    if (deviceId && !renewed?.session) {
+      const { error } = await adminClient(config)
+        .from("sp_devices")
+        .update({
+          auth_session_id: String(decodeJwt(session.access_token)?.session_id),
+          // "Sign out everywhere" leaves tokens working, and so this device signed in.
+          revoked_at: null,
+        })
+        .eq("id", deviceId);
+      if (error) throw new ApiError("upstream_error", error.message);
+    }
+    sessions.set(key, {
       of,
-      accessToken: access_token,
-      expiresAt: expires_at ?? Math.floor(Date.now() / 1000) + expires_in,
-    };
-    return access_token;
+      accessToken: session.access_token,
+      refreshToken: session.refresh_token,
+      expiresAt: session.expires_at ?? Math.floor(Date.now() / 1000) + session.expires_in,
+    });
+    return session.access_token;
   });
-  queue = run.catch(() => null);
-  return run;
 }

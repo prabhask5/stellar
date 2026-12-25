@@ -519,6 +519,7 @@ const BRINGS: Record<string, string> = {
   remove_universe_progression: "A lighter universe",
   every_device: "A star for every device",
   api_tokens: "API tokens",
+  live: "An app of your own, at once",
 };
 const brings = (name: string): string => {
   const plain = name.replace(/_/g, " ");

@@ -1,4 +1,5 @@
 import { zId } from "@stellar/shared";
+import { forgetDevice, revokeToken, tokenOf } from "@/lib/server/api-tokens";
 import { logAuthEvent, revokeDevice } from "@/lib/server/auth";
 import { ApiError, api, clientIp, json, preflight } from "@/lib/server/http";
 import { authenticate } from "@/lib/server/supabase";
@@ -6,12 +7,22 @@ import { authenticate } from "@/lib/server/supabase";
 export const dynamic = "force-dynamic";
 export const OPTIONS = preflight;
 
-/** Revokes one device by deleting its auth session. Needs DATABASE_URL. */
+/**
+ * Signs one device out. A device that a token has registered goes with its token, which would
+ * otherwise bring it back; the others need DATABASE_URL, to end their session. A token can only
+ * take its own device away, and stays valid.
+ */
 export const DELETE = api<{ id: string }>(async (req, params) => {
-  await authenticate(req, { verify: true });
+  const auth = await authenticate(req, { verify: true, tokens: true });
   const id = zId.parse(params.id);
-  const found = await revokeDevice(id);
+  if (auth.via === "token") {
+    if (auth.deviceId !== id) throw new ApiError("not_found", "That is not this token's device.");
+    await forgetDevice(id);
+    return json({ ok: true });
+  }
+  const token = await tokenOf(id);
+  const found = token ? await revokeToken(token) : await revokeDevice(id);
   if (!found) throw new ApiError("not_found", "That device was not found.");
-  await logAuthEvent("device_revoked", null, clientIp(req));
+  await logAuthEvent(token ? "token_revoked" : "device_revoked", null, clientIp(req));
   return json({ ok: true });
 });

@@ -8,10 +8,14 @@ export const OPTIONS = preflight;
 
 /** Registers (or refreshes) an iPhone app's token. */
 export const POST = api(async (req) => {
-  const auth = await guard(req, { tokens: false });
+  const auth = await guard(req);
   const body = zApplePushRegister.parse(await readJson(req));
-  // The calling session's own device, unless the app says otherwise.
-  const deviceId = body.device_id ?? (await rpc<string | null>(auth, "sp__device"));
+  // What belongs to no device would go on being sent to after the token is revoked.
+  if (auth.via === "token" && !auth.deviceId)
+    throw new ApiError("conflict", "Name this device first, with POST /devices.");
+  // The caller's own device, unless a session says otherwise.
+  const deviceId =
+    auth.deviceId ?? body.device_id ?? (await rpc<string | null>(auth, "sp__device"));
   const { error } = await auth.supabase.from("sp_apple_tokens").upsert(
     {
       user_id: auth.userId,
@@ -30,7 +34,7 @@ export const POST = api(async (req) => {
 
 /** Removes a token. Idempotent. */
 export const DELETE = api(async (req) => {
-  const auth = await guard(req, { tokens: false });
+  const auth = await guard(req);
   const { token } = zApplePushUnregister.parse(await readJson(req));
   const { error } = await auth.supabase.from("sp_apple_tokens").delete().eq("token", token);
   if (error) throw new ApiError("upstream_error", error.message);

@@ -107,7 +107,8 @@ test.describe("API tokens, asked from outside", () => {
   }) => {
     const { token, id } = await make(request, await session(request));
     for (const op of OPERATIONS) {
-      if (op.public) continue;
+      // One that never ends is looked at in live.spec.ts.
+      if (op.public || op.stream) continue;
       // Asked with a body that is no good, so that nothing is changed: who is asking is
       // looked at before what is asked.
       const path = op.path
@@ -130,7 +131,6 @@ test.describe("API tokens, asked from outside", () => {
       "/api/v1/auth/pin/change",
       "/api/v1/auth/logout-everywhere",
       "/api/v1/auth/unlock",
-      "/api/v1/push/test",
       "/api/setup/connect",
       "/api/setup/migrate",
       "/api/setup/verify",

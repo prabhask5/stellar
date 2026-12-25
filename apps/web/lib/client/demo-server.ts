@@ -186,7 +186,8 @@ export async function sampleOf(key: QueryKey): Promise<unknown> {
     await wait(world.ms);
     throw new Error("No answer.");
   }
-  return sample.get(JSON.stringify(key));
+  // Asked while the page was opening, answered after a visitor's first change: that is kept.
+  return queryClient.getQueryData(key) ?? sample.get(JSON.stringify(key));
 }
 
 function traffic() {
@@ -313,6 +314,7 @@ export const MIGRATIONS = [
   "remove_universe_progression",
   "every_device",
   "api_tokens",
+  "live",
 ];
 
 /** The making of the tables, told line by line as it happens. */
@@ -344,7 +346,13 @@ function migrating(): Response {
         }
         say({ ...row, status: "done" });
       }
-      say({ type: "result", ok: true, method: "direct", schemaVersion: 15, applied: [] });
+      say({
+        type: "result",
+        ok: true,
+        method: "direct",
+        schemaVersion: MIGRATIONS.length,
+        applied: [],
+      });
       controller.close();
     },
   });

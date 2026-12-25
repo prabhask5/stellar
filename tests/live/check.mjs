@@ -8,7 +8,8 @@
  *  - it takes that away again, whatever happens, and looks that it is gone;
  *  - it compares everything else before and after;
  *  - it never does what cannot be kept to its own rows: the timer, the settings, "move all to
- *    today", anything about devices, tokens, the PIN, notifications or the connection.
+ *    today", other devices, tokens, the PIN, notifications or the connection. The token itself is
+ *    made a device for a moment, unless it is one already.
  *
  * What it prints says nothing of the owner's: no address, no names, no contents.
  */
@@ -85,6 +86,37 @@ async function must(method, url, body, status = method === "POST" ? 201 : 200) {
   return res.data;
 }
 
+/** The live stream: what it says, and when it was heard. */
+async function listen() {
+  const over = new AbortController();
+  const res = await fetch(`${V1}/live`, {
+    headers: { Authorization: `Bearer ${STELLAR_TOKEN}`, "Accept-Encoding": "gzip, br" },
+    signal: over.signal,
+  });
+  const said = [];
+  void (async () => {
+    const text = new TextDecoder();
+    let rest = "";
+    for await (const chunk of res.body) {
+      rest += text.decode(chunk, { stream: true });
+      for (let end; (end = rest.indexOf("\n\n")) >= 0; rest = rest.slice(end + 2)) {
+        const [, name, data] = /^event: (\w+)\ndata: (.*)$/m.exec(rest.slice(0, end)) ?? [];
+        said.push({ name: name ?? "beat", data: data && JSON.parse(data), at: performance.now() });
+      }
+    }
+  })().catch(() => {});
+  /** The first of these after the first `from`, or null when it does not come in time. */
+  const heard = async (name, from = 0, patience = 10_000) => {
+    for (const until = performance.now() + patience; performance.now() < until;) {
+      const found = said.slice(from).find((s) => s.name === name);
+      if (found) return found;
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    return null;
+  };
+  return { res, said, heard, close: () => over.abort() };
+}
+
 // ── what is there ───────────────────────────────────────────────────────────
 /** Everything but the clock, and what a planner in use changes by itself. */
 function still(sync) {
@@ -139,6 +171,8 @@ await part("Every list can be read, and what is a session's cannot", async () =>
   const needs = { "/routines/days": `?from=${today}&to=${today}` };
   for (const [path, ops] of Object.entries(api.paths)) {
     if (!ops.get || path.includes("{") || ops.get.security?.length === 0) continue;
+    // This one does not end. It has a part of its own.
+    if (path === "/live") continue;
     // `403` is documented where a token is not enough.
     const wanted = ops.get.responses["403"] ? 403 : 200;
     is(`GET ${path}`, (await ask("GET", path + (needs[path] ?? ""))).status, wanted);
@@ -296,6 +330,62 @@ try {
       sites.map((s) => s.pattern ?? s),
       [SITE],
     );
+  });
+
+  await part("The live stream", async () => {
+    const { data: devices } = await must("GET", "/devices");
+    // The iPhone's own token is a device already, and stays the one it is.
+    if (!devices.some((d) => d.current)) {
+      const device = await must("POST", "/devices", { name: called("device") });
+      keep(`/devices/${device.id}`);
+      is("The token is a device, with a star", typeof device.star, "number");
+    }
+    const live = await listen();
+    try {
+      is("It is open", live.res.status, 200);
+      is(
+        "Nothing on the way may keep it",
+        ["content-type", "cache-control", "content-encoding"].map((h) => live.res.headers.get(h)),
+        ["text/event-stream; charset=utf-8", "no-cache, no-transform", null],
+      );
+      const ready = await live.heard("ready", 0, 20_000);
+      is("It is listening", Boolean(ready), true);
+      if (!ready) return;
+      const id = randomUUID();
+      const took = [];
+      const pulled = [];
+      let cursor = ready.data.server_time;
+      for (const [method, path, body] of [
+        ["POST", "/tasks", { id, name: called("heard") }],
+        ["PATCH", `/tasks/${id}`, { completed: true }],
+        ["PATCH", `/tasks/${id}`, { completed: false }],
+        ["PATCH", `/tasks/${id}`, { name: called("heard again") }],
+        ["DELETE", `/tasks/${id}`],
+      ]) {
+        const from = live.said.length;
+        const sent = performance.now();
+        if (method === "POST") keep(path + `/${id}`);
+        await must(method, path, body);
+        const change = await live.heard("change", from);
+        is(`${method} is heard`, Boolean(change), true);
+        if (!change) continue;
+        took.push(Math.round(change.at - sent));
+        is("Only where to sync from", Object.keys(change.data), ["server_time"]);
+        const news = await must("GET", `/sync?updated_since=${encodeURIComponent(cursor)}`);
+        pulled.push(Math.round(performance.now() - sent));
+        const { data, deleted_ids } = news.tables.tasks;
+        is(
+          "And the sync has it",
+          method === "DELETE" ? deleted_ids.includes(id) : data.some((t) => t.id === id),
+          true,
+        );
+        cursor = news.server_time;
+      }
+      console.info(`     heard after ${took.join(", ")} ms, pulled after ${pulled.join(", ")} ms`);
+      is("Under a second, from the write being sent", Math.min(...took) < 1000, true);
+    } finally {
+      live.close();
+    }
   });
 
   await part("What a device that was away is told", async () => {
