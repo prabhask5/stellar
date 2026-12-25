@@ -228,7 +228,8 @@ export function DiagnosticsDashboard() {
 
       <section aria-label="Recent requests" className="mt-5">
         <Heading>Recent requests</Heading>
-        <ol className="max-h-56 overflow-y-auto overscroll-contain rounded-[12px] border border-hairline bg-[rgba(10,8,28,0.45)] px-3 py-2 font-mono text-[12px] leading-[1.7]">
+        {/* As tall when it is empty: it fills while you look, and what is below must hold still. */}
+        <ol className="h-56 overflow-y-auto overscroll-contain rounded-[12px] border border-hairline bg-[rgba(10,8,28,0.45)] px-3 py-2 font-mono text-[12px] leading-[1.7]">
           {recent.length === 0 && <li className="text-fg-2">Nothing yet.</li>}
           {[...recent].reverse().map((r, i) => {
             const bad = r.status === 0 || r.status >= 400;

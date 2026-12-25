@@ -150,7 +150,8 @@ export function NotificationsSection() {
         )}
         <ApplePushRow />
       </GroupedList>
-      {status?.support === "supported" && (
+      {/* There while the browser is asked, too, so that nothing below it moves. */}
+      {(status === null || status.support === "supported") && (
         <p className="px-1 text-footnote text-fg-2">{IOS_HINT}</p>
       )}
     </Section>

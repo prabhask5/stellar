@@ -1,4 +1,5 @@
 import {
+  arrived,
   ensureConfigured,
   expect,
   insetsFor,
@@ -114,12 +115,30 @@ test.describe("app shell", () => {
     );
   });
 
+  test("the buttons below the connection hold still while its log fills", async ({ page }) => {
+    await page.goto("/settings");
+    await hydrated(page);
+    await arrived(page);
+    const exporting = page.getByRole("button", { name: "Export" });
+    const place = () =>
+      exporting.evaluate((el) => Math.round(el.getBoundingClientRect().top + window.scrollY));
+    const log = page.getByRole("region", { name: "Recent requests" }).getByRole("listitem");
+    await expect(log).toHaveText(["Nothing yet."]);
+    const before = await place();
+    // It is read once it is seen.
+    await exporting.scrollIntoViewIfNeeded();
+    await page.getByTestId("diagnostics").scrollIntoViewIfNeeded();
+    await expect(log.nth(4)).toBeAttached();
+    expect(await place()).toBe(before);
+  });
+
   test("export downloads everything and import merges it back", async ({ page }) => {
     await sql(
       "insert into sp_tasks (user_id, name) select id, 'Exported task' from auth.users where email = 'owner@stellar.local'",
     );
     await page.goto("/settings");
     await hydrated(page);
+    await arrived(page);
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Export" }).click(),

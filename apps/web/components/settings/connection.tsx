@@ -18,7 +18,8 @@ const DiagnosticsDashboard = dynamic(
   () => import("./diagnostics").then((m) => m.DiagnosticsDashboard),
   {
     ssr: false,
-    loading: () => <div className="glass h-[420px] rounded-list" aria-hidden="true" />,
+    // As tall as what comes, so that nothing below it moves.
+    loading: () => <div className="glass h-[790px] rounded-list lg:h-[560px]" aria-hidden="true" />,
   },
 );
 

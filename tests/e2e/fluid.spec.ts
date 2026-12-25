@@ -14,6 +14,7 @@ import {
   test,
   wipeData,
 } from "./support/helpers";
+import { galaxyReady, state } from "./support/sky";
 
 /** These need neither layout nor paint while they change. */
 const FREE = ["transform", "opacity", "filter", "translate", "scale", "rotate"];
@@ -101,7 +102,11 @@ test.describe("fluid", () => {
   test("the sky frosts the glass, and no card has a mask or a blur of its own", async ({
     page,
   }) => {
+    test.setTimeout(120_000);
     await page.goto("/tasks");
+    // It frosts once it is there and moves, which takes a while where it is drawn in software.
+    await galaxyReady(page);
+    await expect.poll(() => state(page), { timeout: 30_000 }).toBe("live");
     await expect(page.locator("html")).toHaveAttribute("data-frost", /.*/, { timeout: 30_000 });
     await arrived(page);
     const look = await page.evaluate(() =>
