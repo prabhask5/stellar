@@ -41,12 +41,12 @@ async function openList(page: Page) {
   return tools;
 }
 
-/** One of each kind of screen and browser: it is the longest of the suites. */
-const ON = ["desktop", "iphone-15-pro", "webkit-iphone-15-pro"];
+/** The two the owner looks at: it is the longest of the suites. */
+const ON = ["desktop", "webkit-iphone-15-pro"];
 
 test.describe("demo scenes", () => {
   test.beforeEach(({}, info) => {
-    test.skip(!ON.includes(info.project.name), "played on a computer, a phone and in WebKit");
+    test.skip(!ON.includes(info.project.name), "played on a computer and on an iPhone");
   });
   test.beforeAll(async ({ request }) => {
     await ensureConfigured(request);
@@ -108,9 +108,12 @@ test.describe("demo scenes", () => {
           await page.waitForTimeout(900);
           await page.screenshot({ path: `${shot}/${id}.jpg`, type: "jpeg", quality: 60 });
         }
-        // Nothing else can be reached until it is over.
-        if (await page.evaluate(() => document.fullscreenElement !== null))
-          await page.getByRole("button", { name: "Exit fullscreen" }).click();
+        // Fullscreen comes when the browser is ready for it, and then covers the controls.
+        const full = page.getByTestId("focus-fullscreen");
+        if ((await full.count()) > 0) {
+          await full.getByRole("button", { name: "Exit fullscreen" }).click();
+          await expect(full).toHaveCount(0);
+        }
         for (const p of await page.evaluate(findProblems)) problems.push(`${id}: ${p}`);
       }
       expect(problems).toEqual([]);
