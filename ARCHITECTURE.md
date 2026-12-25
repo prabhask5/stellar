@@ -225,6 +225,7 @@ There are no accounts: one owner, one PIN.
 
 - Precaches the app shell (every hashed JS and CSS file, fonts, icons).
 - Serves pages stale-while-revalidate, so a cached open is instant and the app starts offline; any route falls back to the cached shell. Pages are static shells, and list detail is a query parameter (`/tasks?list=…`), so every page is precacheable.
+- When a page is answered with a redirect (the PIN screen, or a sign-in in front of the instance whose session ran out), the next opening asks the network first, so that the owner gets to sign in and the installed app to its update. Without a network the cached shell still opens.
 - **Never caches API or Supabase responses.** Data lives in the persisted query cache and the outbox; signing out deletes both.
 - On activating a new version it drops the cached page shells, because they point at script files the new precache just removed.
 - Shows push notifications and focuses or opens the app when one is tapped.

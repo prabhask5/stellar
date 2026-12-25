@@ -84,12 +84,21 @@ function cacheable(response: Response): boolean {
   );
 }
 
+/**
+ * Left in the cache when a page was answered with "go elsewhere": to the PIN screen, or to the
+ * sign-in in front of the instance (Cloudflare Access) whose session has run out. The next
+ * opening then asks the network first. Served from the cache for ever, the owner would never get
+ * to sign in, and the installed app would never be updated.
+ */
+const ELSEWHERE = "/__elsewhere";
+
 async function refreshPage(request: Request, key: string): Promise<Response> {
   const response = await fetch(request);
+  const cache = await caches.open(PAGES);
   if (cacheable(response)) {
-    const cache = await caches.open(PAGES);
     await cache.put(key, response.clone());
-  }
+    await cache.delete(ELSEWHERE);
+  } else if (response.type === "opaqueredirect") await cache.put(ELSEWHERE, new Response());
   return response;
 }
 
@@ -98,6 +107,8 @@ async function servePage(event: FetchEvent): Promise<Response> {
   const key = pageKey(url);
   const cache = await caches.open(PAGES);
   const cached = await cache.match(key);
+  if (cached && (await cache.match(ELSEWHERE)))
+    return refreshPage(event.request, key).catch(() => cached);
   if (cached) {
     // Instant from cache; refresh in the background for next time.
     event.waitUntil(refreshPage(event.request, key).catch(() => undefined));
