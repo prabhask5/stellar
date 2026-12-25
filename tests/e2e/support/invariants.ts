@@ -35,8 +35,10 @@ export function findProblems(): string[] {
     if (link) {
       const r = link.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      // The demo's own controls are over everything, and what it shows over the page as well.
-      if (hit && !link.contains(hit) && !hit.closest('nav[aria-label="Main"], [data-demo-tools]'))
+      // The demo's own controls are over everything, and what it shows over the page as well. The
+      // flight home covers the page while it lasts; any touch ends it.
+      const over = 'nav[aria-label="Main"], [data-demo-tools], [data-testid="homecoming"]';
+      if (hit && !link.contains(hit) && !hit.closest(over))
         out.push(
           `the page is covered: a tap on "${link.textContent?.trim()}" would land on ${name(hit)}`,
         );

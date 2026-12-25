@@ -159,11 +159,12 @@ export function bootWith(boot: Boot): void {
 let begun = false;
 
 /**
- * The app has opened, or come back to its pages from the PIN screen or setup: then things are
- * as they were left.
+ * The app has opened. Asked by its pages and by the demo's controls, whichever come first; and
+ * by the pages again when they are come back to from the PIN screen or setup. Then everything is
+ * as it was left.
  */
 export function begin(): void {
-  if (begun) return seed();
+  if (begun) return;
   begun = true;
   let boot: Boot = {};
   try {
