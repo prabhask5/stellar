@@ -178,7 +178,7 @@ export function TokensSection() {
         Send it as <code className="text-fg">Authorization: Bearer …</code> to{" "}
         <span className="select-all break-all text-fg">{origin}/api/v1</span>. What you can ask for
         is in the{" "}
-        <a href="/api/v1/openapi.json" className="text-accent hover:underline">
+        <a href="/api/v1/openapi.json" className="text-accent underline underline-offset-2">
           OpenAPI document
         </a>
         . An iPhone app signs in with your PIN instead, as a device of its own.
