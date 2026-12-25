@@ -10,6 +10,7 @@ import { CheckIcon, CopyIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
 import { api, ApiRequestError } from "@/lib/client/api";
 import { useReady } from "@/lib/client/data/hooks";
+import { ask } from "@/lib/client/demo";
 import { toast, toastError } from "@/lib/client/toast";
 import { Section } from "./parts";
 
@@ -85,7 +86,7 @@ export function ConnectionSection() {
   const migrate = async () => {
     setMigrating(true);
     try {
-      const res = await fetch("/api/setup/migrate", { method: "POST", credentials: "same-origin" });
+      const res = await ask("/api/setup/migrate", { method: "POST", credentials: "same-origin" });
       const lines = (await res.text()).trim().split("\n");
       const result = JSON.parse(lines[lines.length - 1] ?? "{}") as {
         ok?: boolean;
@@ -101,7 +102,7 @@ export function ConnectionSection() {
           { tone: "success" },
         );
       } else if (result.method === "manual") {
-        setSql(await fetch("/api/setup/sql", { credentials: "same-origin" }).then((r) => r.text()));
+        setSql(await ask("/api/setup/sql", { credentials: "same-origin" }).then((r) => r.text()));
       } else {
         toastError(result.error ?? "The migrations could not be run.");
       }

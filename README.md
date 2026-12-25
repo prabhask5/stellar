@@ -75,6 +75,8 @@ planner.example.com {
 
 On a platform, point it at the repository and choose either the Dockerfile build (add a volume at `/data` and set the internal port to `3000`) or `docker-compose.yml` (which declares the volume already), then attach your domain. Updating is the platform's redeploy, or `git pull && docker compose up -d --build` on a plain server.
 
+**A sign-in in front** (Cloudflare Access, a proxy with a password) works too. Leave `/api` open, for the extension, an iPhone app and your API tokens: it asks for a session or a token itself. Leave `/demo` open if you want the demo to be public: it needs nothing else and has no data in it.
+
 **Serverless hosts such as Vercel or Netlify do not fit.** The app keeps its encrypted configuration on disk and runs a background loop that advances the focus timer and sends notifications, and neither survives in functions that start per request.
 
 ### The setup wizard

@@ -13,18 +13,20 @@ import type {
   TaskList,
 } from "@stellar/db";
 import { addDays, type DateStr, todayIn } from "@stellar/shared";
-import { type FocusCache, keys, queryClient } from "./cache";
+import type { QueryKey } from "@tanstack/react-query";
+import { type FocusCache, keys } from "./cache";
 
 /**
  * The sample data shown in demo mode. Everything is invented and built relative to today,
- * so the demo always looks lived-in. It is written straight into the in-memory cache;
- * nothing is stored and nothing is fetched (see demo.ts).
+ * so the demo always looks lived-in. It lives in memory; nothing is stored and nothing is
+ * fetched (see demo.ts).
  */
 const USER = "00000000-0000-4000-8000-00000000d3a0";
 let n = 0;
 const id = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
 
-export function seedDemo(): void {
+/** All of it, by the name each part has in the cache. Made anew at every call, always the same. */
+export function sampleData(): [QueryKey, unknown][] {
   n = 0;
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const today = todayIn(zone, Date.now());
@@ -111,7 +113,6 @@ export function seedDemo(): void {
     sort_order: i + 1,
     deleted_at: null,
   }));
-  const progressOf = new Map<string, number>();
   const goal = (
     list: number,
     name: string,
@@ -121,11 +122,9 @@ export function seedDemo(): void {
   ): Goal => {
     const progress = total !== undefined;
     const fraction = progress ? Math.min(1, (current ?? 0) / total) : current === 1 ? 1 : 0;
-    const goalId = id();
-    progressOf.set(goalId, fraction);
     return {
       ...base,
-      id: goalId,
+      id: id(),
       list_id: goalLists[list]!.id,
       name,
       description: null,
@@ -297,25 +296,29 @@ export function seedDemo(): void {
     sky_remote: true,
     sky_aside: true,
   };
-  const set = queryClient.setQueryData.bind(queryClient);
-  set(keys.settings, settings);
-  set(keys.focus, focus);
-  set(keys.focusStats(30), {
-    today,
-    today_minutes: minutesByDay[0],
-    total_minutes: 4310,
-    streak_days: 2,
-    days: statDays,
-  });
-  set(keys.table("sp_task_lists"), lists);
-  set(keys.table("sp_tasks"), tasks);
-  set(keys.table("sp_goal_lists"), goalLists);
-  set(keys.table("sp_goals"), goals);
-  set(keys.table("sp_routines"), routines);
-  set(keys.table("sp_routine_logs"), logs);
-  set(keys.table("sp_block_lists"), blockLists);
-  set(keys.table("sp_block_list_sites"), sites);
-  set(keys.table("sp_quotes"), quotes);
-  set(keys.table("sp_events"), events);
-  set(keys.table("sp_focus_sessions"), sessions);
+  return [
+    [keys.settings, settings],
+    [keys.focus, focus],
+    [
+      keys.focusStats(30),
+      {
+        today,
+        today_minutes: minutesByDay[0],
+        total_minutes: 4310,
+        streak_days: 2,
+        days: statDays,
+      },
+    ],
+    [keys.table("sp_task_lists"), lists],
+    [keys.table("sp_tasks"), tasks],
+    [keys.table("sp_goal_lists"), goalLists],
+    [keys.table("sp_goals"), goals],
+    [keys.table("sp_routines"), routines],
+    [keys.table("sp_routine_logs"), logs],
+    [keys.table("sp_block_lists"), blockLists],
+    [keys.table("sp_block_list_sites"), sites],
+    [keys.table("sp_quotes"), quotes],
+    [keys.table("sp_events"), events],
+    [keys.table("sp_focus_sessions"), sessions],
+  ];
 }

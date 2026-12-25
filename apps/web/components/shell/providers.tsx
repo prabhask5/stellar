@@ -2,21 +2,23 @@
 
 import { QueryClientProvider } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo } from "react";
 import { useKeyboardInset, useSettledViewport } from "@/components/ui/use-media";
 import { ApiRequestError } from "@/lib/client/api";
 import { queryClient } from "@/lib/client/cache";
 import { fetchTable, TABLES } from "@/lib/client/data/core";
 import { focusStats } from "@/lib/client/data/focus-stats";
 import { useReady } from "@/lib/client/data/hooks";
-import { isDemo } from "@/lib/client/demo";
+import { demoOn } from "@/lib/client/demo";
 import { whenIdle } from "@/lib/client/idle";
 import { deviceKind } from "@/lib/client/device";
 import { startOutbox } from "@/lib/client/outbox";
 import { createIdbPersister } from "@/lib/client/persist";
+import { useDemo } from "@/lib/client/path";
 import { startRealtime } from "@/lib/client/realtime";
 import { getSession, readMeta } from "@/lib/client/session";
 import { useSync } from "@/lib/client/sync-store";
+import { DEMO_START, demoPath } from "@/lib/paths";
 
 const DAY = 86_400_000;
 /** Bump when the cached shapes change in an incompatible way. */
@@ -30,9 +32,13 @@ const RESUME_REFRESH_MS = 20_000;
  * warm cache the screen is populated before the network answers.
  */
 export function Providers({ children }: { children: ReactNode }) {
-  // Read once, on the client. The two branches render the same markup on the first frame
-  // (no data yet), so hydration is unaffected and the live app pays nothing for this.
-  const [demo] = useState(isDemo);
+  const demo = useDemo();
+  useEffect(() => {
+    // The page gate does this too, but a page can come out of the service worker's cache.
+    const { pathname, search } = window.location;
+    if (demoOn() && !demo) window.location.replace(demoPath(pathname + search));
+    if (!demoOn() && demo) window.location.replace(DEMO_START);
+  }, [demo]);
   return demo ? (
     <DemoProviders>{children}</DemoProviders>
   ) : (
@@ -41,8 +47,8 @@ export function Providers({ children }: { children: ReactNode }) {
 }
 
 /**
- * Demo mode: sample data in memory, and none of the machinery that talks to the server or
- * to this browser's stored copy of the owner's data (no persisted cache, no session, no
+ * Demo mode: sample data in memory, from a stand-in for the server that lives in this tab,
+ * and none of the machinery that talks to the real one or to this browser's stored copy of the owner's data (no persisted cache, no session, no
  * sync queue, no Realtime).
  */
 function DemoProviders({ children }: { children: ReactNode }) {
@@ -50,7 +56,7 @@ function DemoProviders({ children }: { children: ReactNode }) {
   useSettledViewport();
   useEffect(() => {
     let cancelled = false;
-    // Nothing may refetch: there is nowhere to fetch from.
+    // What is in memory is the data; nothing about it gets old.
     queryClient.setDefaultOptions({
       queries: {
         staleTime: Infinity,
@@ -60,9 +66,9 @@ function DemoProviders({ children }: { children: ReactNode }) {
         refetchOnReconnect: false,
       },
     });
-    void import("@/lib/client/demo-data").then((m) => {
+    void import("@/lib/client/demo-server").then((m) => {
       if (cancelled) return;
-      m.seedDemo();
+      m.begin();
       useReady.setState({ ready: true });
     });
     return () => {

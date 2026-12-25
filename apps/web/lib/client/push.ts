@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { isDemo } from "./demo";
 import { isStandalone } from "./device";
 import { readMeta } from "./session";
 
@@ -42,7 +43,11 @@ export interface PushStatus {
   subscribed: boolean;
 }
 
+/** The demo asks the browser for nothing: whether it is on is only played. */
+const played = async () => (await import("./demo-server")).push;
+
 export async function pushStatus(): Promise<PushStatus> {
+  if (isDemo()) return (await played()).status();
   const support = pushSupport();
   if (support !== "supported") return { support, permission: "default", subscribed: false };
   const reg = await registration();
@@ -86,6 +91,7 @@ async function subscribe(reg: ServiceWorkerRegistration, key: string): Promise<P
  * Runs quietly once per app start; never asks for permission.
  */
 export async function syncPush(): Promise<void> {
+  if (isDemo()) return;
   if (pushSupport() !== "supported" || Notification.permission !== "granted") return;
   const key = readMeta()?.vapidPublicKey;
   const reg = await registration();
@@ -96,6 +102,7 @@ export async function syncPush(): Promise<void> {
 
 /** Asks for permission (only ever from a button press), subscribes, and registers the subscription with the server. */
 export async function enablePush(): Promise<void> {
+  if (isDemo()) return (await played()).set("on");
   if (pushSupport() !== "supported")
     throw new PushError("Notifications are not available in this browser.");
   const key = readMeta()?.vapidPublicKey;
@@ -115,6 +122,7 @@ export async function enablePush(): Promise<void> {
 }
 
 export async function disablePush(): Promise<void> {
+  if (isDemo()) return (await played()).set("off");
   const reg = await registration();
   const sub = await reg?.pushManager.getSubscription();
   if (!sub) return;

@@ -18,7 +18,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Chip } from "./chip";
 import { cx } from "./cx";
 import { IconButton } from "./button";
-import { ChevronLeftIcon, ChevronRightIcon, ClockIcon, XIcon } from "./icons";
+import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, XIcon } from "./icons";
 
 export interface DateValue {
   date: DateStr | null;
@@ -41,6 +41,14 @@ export interface DatePickerProps {
   onPicked?: () => void;
 }
 
+/** The `short:` variant, asked once. */
+const shortScreen = () => window.matchMedia("(max-height: 700px)").matches;
+
+const longDate = (date: DateStr): string => {
+  const { month, day } = parts(date);
+  return `${weekdayName(new Date(`${date}T00:00:00Z`).getUTCDay())}, ${monthName(month)} ${day}`;
+};
+
 /** iOS-style inline calendar with quick picks (Today, Tomorrow, Next week, No date) and an optional time wheel. */
 export function DatePicker({
   value,
@@ -58,7 +66,9 @@ export function DatePicker({
     year: parts(anchor).year,
     month: parts(anchor).month,
   }));
-  const [timeOpen, setTimeOpen] = useState(value.time !== null);
+  // A short screen has room for the month or for the time, not for both: there one takes the
+  // other's place, and it opens with the month.
+  const [timeOpen, setTimeOpen] = useState(() => value.time !== null && !shortScreen());
   const weeks = useMemo(() => monthGrid(view.year, view.month, weekStart), [view, weekStart]);
   const order = weekdayOrder(weekStart);
 
@@ -109,70 +119,82 @@ export function DatePicker({
         ))}
       </div>
 
-      <div className="flex items-center justify-between pb-1">
-        <p className="pl-1 text-headline" aria-live="polite">
-          {monthName(view.month)} {view.year}
-        </p>
-        <div className="flex gap-1">
-          <IconButton label="Previous month" variant="plain" size={36} onClick={() => shift(-1)}>
-            <ChevronLeftIcon size={18} />
-          </IconButton>
-          <IconButton label="Next month" variant="plain" size={36} onClick={() => shift(1)}>
-            <ChevronRightIcon size={18} />
-          </IconButton>
+      {timeOpen && value.date && (
+        <button
+          type="button"
+          onClick={() => setTimeOpen(false)}
+          className="soft hidden h-11 w-full items-center gap-2 rounded-button px-3.5 text-left text-fg short:flex"
+        >
+          <CalendarIcon size={18} className="text-fg-2" />
+          {longDate(value.date)}
+        </button>
+      )}
+      <div className={cx(timeOpen && value.date && "short:hidden")}>
+        <div className="flex items-center justify-between pb-1">
+          <p className="pl-1 text-headline" aria-live="polite">
+            {monthName(view.month)} {view.year}
+          </p>
+          <div className="flex gap-1">
+            <IconButton label="Previous month" variant="plain" size={36} onClick={() => shift(-1)}>
+              <ChevronLeftIcon size={18} />
+            </IconButton>
+            <IconButton label="Next month" variant="plain" size={36} onClick={() => shift(1)}>
+              <ChevronRightIcon size={18} />
+            </IconButton>
+          </div>
         </div>
-      </div>
 
-      <div role="grid" aria-label={`${monthName(view.month)} ${view.year}`} onKeyDown={onGridKey}>
-        <div role="row" className="grid grid-cols-7">
-          {order.map((d) => (
-            <span
-              key={d}
-              role="columnheader"
-              aria-label={weekdayName(d)}
-              className="flex h-7 items-center justify-center text-caption text-fg-2"
-            >
-              {weekdayName(d, true).charAt(0)}
-            </span>
+        <div role="grid" aria-label={`${monthName(view.month)} ${view.year}`} onKeyDown={onGridKey}>
+          <div role="row" className="grid grid-cols-7">
+            {order.map((d) => (
+              <span
+                key={d}
+                role="columnheader"
+                aria-label={weekdayName(d)}
+                className="flex h-7 items-center justify-center text-caption text-fg-2"
+              >
+                {weekdayName(d, true).charAt(0)}
+              </span>
+            ))}
+          </div>
+          {weeks.map((week) => (
+            <div role="row" key={week[0]?.date} className="grid grid-cols-7">
+              {week.map((cell) => {
+                const selected = cell.date === value.date;
+                const isToday = cell.date === today;
+                return (
+                  <button
+                    key={cell.date}
+                    type="button"
+                    role="gridcell"
+                    aria-selected={selected}
+                    aria-current={isToday ? "date" : undefined}
+                    aria-label={longDate(cell.date)}
+                    tabIndex={selected || (!value.date && isToday) ? 0 : -1}
+                    disabled={disabled(cell.date)}
+                    onClick={() => pick(cell.date)}
+                    className="flex h-10 items-center justify-center disabled:opacity-30"
+                  >
+                    <span
+                      className={cx(
+                        "flex size-9 items-center justify-center rounded-full text-[15px] tnum transition-colors duration-100",
+                        selected
+                          ? "bg-accent font-semibold text-accent-ink"
+                          : isToday
+                            ? "font-semibold text-accent"
+                            : cell.inMonth
+                              ? "text-fg hover:bg-fill-selected"
+                              : "text-fg-2/80 hover:bg-fill-hover",
+                      )}
+                    >
+                      {cell.day}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           ))}
         </div>
-        {weeks.map((week) => (
-          <div role="row" key={week[0]?.date} className="grid grid-cols-7">
-            {week.map((cell) => {
-              const selected = cell.date === value.date;
-              const isToday = cell.date === today;
-              return (
-                <button
-                  key={cell.date}
-                  type="button"
-                  role="gridcell"
-                  aria-selected={selected}
-                  aria-current={isToday ? "date" : undefined}
-                  aria-label={`${weekdayName(new Date(`${cell.date}T00:00:00Z`).getUTCDay())}, ${monthName(parts(cell.date).month)} ${cell.day}`}
-                  tabIndex={selected || (!value.date && isToday) ? 0 : -1}
-                  disabled={disabled(cell.date)}
-                  onClick={() => pick(cell.date)}
-                  className="flex h-10 items-center justify-center disabled:opacity-30"
-                >
-                  <span
-                    className={cx(
-                      "flex size-9 items-center justify-center rounded-full text-[15px] tnum transition-colors duration-100",
-                      selected
-                        ? "bg-accent font-semibold text-accent-ink"
-                        : isToday
-                          ? "font-semibold text-accent"
-                          : cell.inMonth
-                            ? "text-fg hover:bg-fill-selected"
-                            : "text-fg-2/80 hover:bg-fill-hover",
-                    )}
-                  >
-                    {cell.day}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        ))}
       </div>
 
       {withTime && (
@@ -210,7 +232,7 @@ export function DatePicker({
                 if (value.date && !value.time) onChange({ date: value.date, time: "09:00" });
               }}
             >
-              Add time
+              {value.time ? formatTime(value.time) : "Add time"}
             </Chip>
           )}
         </div>

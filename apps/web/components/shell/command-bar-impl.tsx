@@ -4,6 +4,7 @@ import { isBlockingActive, phaseLabel } from "@stellar/shared";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
 import { type ComponentType, useEffect, useMemo, useRef, useState } from "react";
+import { here } from "@/lib/client/demo";
 import { cx } from "@/components/ui/cx";
 import {
   GearIcon,
@@ -92,7 +93,7 @@ export function CommandBar() {
           keywords: "focus timer start pomodoro",
           run: () => {
             timerAction("start");
-            router.push("/focus");
+            router.push(here("/focus"));
           },
         });
       }
@@ -114,7 +115,7 @@ export function CommandBar() {
         hint: String(i + 1),
         icon: item.icon,
         keywords: `${item.label} open jump page`,
-        run: () => router.push(item.href),
+        run: () => router.push(here(item.href)),
       });
     });
     list.push({
@@ -122,7 +123,7 @@ export function CommandBar() {
       label: "Go to Settings",
       icon: GearIcon,
       keywords: "settings preferences",
-      run: () => router.push("/settings"),
+      run: () => router.push(here("/settings")),
     });
 
     if (!text) return list;

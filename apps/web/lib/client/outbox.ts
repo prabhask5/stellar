@@ -248,8 +248,13 @@ export function enqueue(op: Op): QueuedOp {
   seqCounter = (seqCounter + 1) % 1000;
   const item: QueuedOp = { id: newId(), at, op, seq: at * 1000 + seqCounter };
   // Demo mode: the change has already been applied on screen, and that is all there is to
-  // it. Nothing is queued, stored or sent.
-  if (isDemo()) return item;
+  // it. Nothing is queued, stored or sent. Offline it is counted, for the marks that shows.
+  if (isDemo()) {
+    const { online, pending, waiting } = useSync.getState();
+    if (!online)
+      useSync.setState({ pending: pending + 1, waiting: new Set([...waiting, ...opRowKeys(op)]) });
+    return item;
+  }
   queue.push(item);
   persistItem(item);
   publish();

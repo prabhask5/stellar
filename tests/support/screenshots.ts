@@ -89,7 +89,7 @@ async function demoTour(
       document.addEventListener("DOMContentLoaded", () => document.head.append(style));
     });
     // Without a GPU, Auto would pick the lightest galaxy: these pictures ask for the full one.
-    await page.goto("/settings");
+    await page.goto("/demo/settings");
     await page.getByRole("radio", { name: /^High/ }).click();
     const nav = page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
     for (const [name, ready] of SCREENS) {

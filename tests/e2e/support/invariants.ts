@@ -35,7 +35,8 @@ export function findProblems(): string[] {
     if (link) {
       const r = link.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      if (hit && !link.contains(hit) && !hit.closest('nav[aria-label="Main"]'))
+      // The demo's own controls are over everything, and what it shows over the page as well.
+      if (hit && !link.contains(hit) && !hit.closest('nav[aria-label="Main"], [data-demo-tools]'))
         out.push(
           `the page is covered: a tap on "${link.textContent?.trim()}" would land on ${name(hit)}`,
         );

@@ -35,6 +35,8 @@ export interface DateChipProps {
   disabled?: boolean;
   disabledReason?: string;
   size?: "sm" | "md";
+  /** In a dialog the calendar goes beside the chip: over or under it there is no room for the time. */
+  beside?: boolean;
 }
 
 /** A chip that shows the chosen date and opens the picker: popover on desktop, sheet on phones. */
@@ -48,6 +50,7 @@ export function DateChip({
   disabled,
   disabledReason,
   size = "md",
+  beside = false,
 }: DateChipProps) {
   const [open, setOpen] = useState(false);
   const wide = usePopoverFits();
@@ -87,6 +90,8 @@ export function DateChip({
         onOpenChange={setOpen}
         trigger={chip}
         label={label}
+        side={beside ? "right" : "bottom"}
+        align={beside ? "center" : "start"}
         className="w-[320px] p-4"
       >
         {picker}

@@ -13,6 +13,7 @@ import { useSettings } from "@/lib/client/data/hooks";
 import { updateSettings } from "@/lib/client/data/settings";
 import { clearLocalData } from "@/lib/client/persist";
 import { clearSessionState } from "@/lib/client/session";
+import { here, isDemo } from "@/lib/client/demo";
 import { useSync } from "@/lib/client/sync-store";
 import { toast, toastError } from "@/lib/client/toast";
 import { InlineSelect, Section } from "./parts";
@@ -26,6 +27,8 @@ const LOCK_OPTIONS = [
 
 /** Leaves this device: clears everything stored locally, then shows the PIN screen. */
 async function leave(): Promise<void> {
+  // What is stored here is the owner's, and stays.
+  if (isDemo()) return window.location.assign(here("/lock"));
   clearSessionState();
   queryClient.clear();
   await clearLocalData();

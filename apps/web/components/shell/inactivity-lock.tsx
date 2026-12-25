@@ -82,7 +82,11 @@ export function InactivityLock() {
     useUi.getState().setCommandOpen(false);
     const overlay = document.querySelector<HTMLElement>("[data-inactivity-lock]");
     const others = [...document.body.children].filter(
-      (el): el is HTMLElement => el instanceof HTMLElement && el !== overlay && !el.inert,
+      (el): el is HTMLElement =>
+        el instanceof HTMLElement &&
+        el !== overlay &&
+        !el.inert &&
+        !el.hasAttribute("data-demo-tools"),
     );
     for (const el of others) el.inert = true;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();

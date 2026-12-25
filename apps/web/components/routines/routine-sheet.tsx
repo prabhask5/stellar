@@ -213,6 +213,7 @@ export function RoutineSheet({ open, onOpenChange, routine, today, weekStart }: 
             <span className="text-footnote font-medium text-fg-2">Dates</span>
             <div className="flex flex-wrap gap-2">
               <DateChip
+                beside
                 label="Starts"
                 value={{ date: start, time: null }}
                 onChange={(v) => v.date && setStart(v.date)}
@@ -221,6 +222,7 @@ export function RoutineSheet({ open, onOpenChange, routine, today, weekStart }: 
                 withTime={false}
               />
               <DateChip
+                beside
                 label="Ends (optional)"
                 value={{ date: end, time: null }}
                 onChange={(v) => setEnd(v.date)}

@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ui/confirm";
 import { GroupedList, ListRow } from "@/components/ui/grouped-list";
 import { DownloadIcon, UploadIcon } from "@/components/ui/icons";
 import { api, ApiRequestError } from "@/lib/client/api";
+import { ask } from "@/lib/client/demo";
 import { toast, toastError } from "@/lib/client/toast";
 import { Section } from "./parts";
 
@@ -20,7 +21,7 @@ export function DataSection() {
   const exportAll = async () => {
     setExporting(true);
     try {
-      const res = await fetch("/api/v1/export", { credentials: "same-origin", cache: "no-store" });
+      const res = await ask("/api/v1/export", { credentials: "same-origin", cache: "no-store" });
       if (!res.ok) throw new Error("export failed");
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);

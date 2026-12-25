@@ -14,14 +14,14 @@ function isIosSafari(): boolean {
 
 /**
  * "Add to Home Screen" hint for iPhone and iPad in Safari. Never shown inside
- * the installed app, and gone for good once dismissed.
+ * the installed app, and gone for good once dismissed. (`anywhere`: the demo shows it.)
  */
-export function InstallHint() {
+export function InstallHint({ anywhere = false }: { anywhere?: boolean }) {
   const [dismissed, setDismissed] = useLocalPref<"1" | "0">("sp-install-hint", "0");
   const [eligible, setEligible] = useState(false);
   useEffect(() => {
-    setEligible(isIosSafari() && !isStandalone());
-  }, []);
+    setEligible(anywhere || (isIosSafari() && !isStandalone()));
+  }, [anywhere]);
   if (!eligible || dismissed === "1") return null;
   return (
     <aside

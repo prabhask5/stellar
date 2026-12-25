@@ -275,6 +275,7 @@ function EventSheet({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DateChip
+            beside
             value={date}
             onChange={setDate}
             today={today}

@@ -1133,7 +1133,9 @@ html[data-aside] :is(.sp-sheet, .sp-scrim) {
 
 /* ── the lock and setup ─────────────────────────────────────────────────── */
 /* Locked: nothing of the planner can be seen, only the sky. */
-html[data-locked] body > :not(.sp-sky, .sp-universe, .sp-sparks, [data-inactivity-lock]) {
+html[data-locked]
+  body
+  > :not(.sp-sky, .sp-universe, .sp-sparks, [data-inactivity-lock], [data-demo-tools]) {
   visibility: hidden !important;
 }
 .sp-route {

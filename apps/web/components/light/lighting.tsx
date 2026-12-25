@@ -5,8 +5,8 @@ import { eventInstant, isBlockingActive } from "@stellar/shared";
 import { emitCosmic, onCosmic } from "@stellar/universe/bus";
 import { viewAt } from "@stellar/universe/modes";
 import { setUniverseState, skyPlace } from "@stellar/universe/state";
-import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { usePath } from "@/lib/client/path";
 import { useCollection, useFocus, useSettings, useTimeZone } from "@/lib/client/data/hooks";
 import { loadLight, withLight } from "@/lib/client/light";
 import { calm } from "@/lib/client/motion";
@@ -151,7 +151,7 @@ function useArrivals(events: readonly CountdownEvent[], tz: string): void {
 /** Keeps the interface lit, and gives the great moments the whole screen. Renders nothing. */
 export function Lighting() {
   const settings = useSettings();
-  const pathname = usePathname();
+  const pathname = usePath();
   const focus = useFocus()?.state;
   const { rows: events } = useCollection("sp_events");
   const running = Boolean(

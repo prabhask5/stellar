@@ -10,7 +10,8 @@
     "./fonts/*": "./fonts/*",
     "./generate": "./src/generate.ts",
     "./motion": "./src/motion.ts",
-    "./ring": "./src/ring.tsx"
+    "./ring": "./src/ring.tsx",
+    "./toolbar-icon": "./src/toolbar-icon.ts"
   },
   "scripts": {
     "generate": "node scripts/generate.ts",

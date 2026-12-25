@@ -6,6 +6,19 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
   transpilePackages: ["@stellar/shared", "@stellar/db", "@stellar/ui-tokens", "@stellar/universe"],
   serverExternalPackages: ["@node-rs/argon2", "pg", "web-push"],
+  // Scripts, styles and fonts are served under /demo, for the planner's own pages as well: they
+  // hold no data, and with them there the demo has everything it needs under one path.
+  assetPrefix: "/demo",
+  async rewrites() {
+    return [
+      "/universe-worker.js",
+      "/sw.js",
+      "/icons/:path*",
+      "/splash/:path*",
+      "/emoji/:path*",
+      "/extension/:path*",
+    ].map((path) => ({ source: `/demo${path}`, destination: path }));
+  },
   poweredByHeader: false,
   reactStrictMode: true,
   typedRoutes: false,
@@ -29,6 +42,16 @@ const nextConfig: NextConfig = {
             value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
           },
         ],
+      },
+      {
+        // The extension's pages, which demo mode shows in a frame of its own.
+        source: "/demo/extension/pages/:path*",
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
+      },
+      {
+        // The demo's own service worker looks after /demo as well as what is under it.
+        source: "/demo/sw.js",
+        headers: [{ key: "Service-Worker-Allowed", value: "/demo" }],
       },
     ];
   },

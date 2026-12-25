@@ -1,6 +1,7 @@
 "use client";
 
 import { EmojiPicker as Frimousse } from "frimousse";
+import { here } from "@/lib/client/demo";
 import { cx } from "./cx";
 import { SearchIcon } from "./icons";
 
@@ -32,7 +33,7 @@ export function EmojiGrid({
 }) {
   return (
     <Frimousse.Root
-      emojibaseUrl="/emoji"
+      emojibaseUrl={here("/emoji")}
       columns={8}
       onEmojiSelect={({ emoji }) => onSelect(emoji)}
       className={cx("isolate flex w-full flex-col", className)}

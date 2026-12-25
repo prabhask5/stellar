@@ -4,9 +4,9 @@ import type { ReactNode } from "react";
 import { HomecomingGate } from "@/components/light/homecoming-gate";
 import { Stage } from "@/components/light/stage";
 import { UniverseBridge } from "@/components/universe/universe-bridge";
+import { Take } from "@/components/demo/take";
 import { CommandBar } from "./command-bar";
 import { Deferred } from "./deferred";
-import { DemoBanner } from "./demo";
 import { InactivityLock } from "./inactivity-lock";
 import { SideNav, TabBar } from "./nav";
 import { Providers } from "./providers";
@@ -29,10 +29,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     <Providers>
       <SideNav />
       <Stage>
-        <ZoneGate>{children}</ZoneGate>
+        <Take>
+          <ZoneGate>{children}</ZoneGate>
+        </Take>
       </Stage>
       <TabBar />
-      <DemoBanner />
       <Deferred load={loadLighting} soon />
       <Deferred load={loadDataStatus} />
       <Deferred load={loadToaster} />

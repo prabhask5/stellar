@@ -12,30 +12,11 @@ export interface DeviceList {
   can_revoke: boolean;
 }
 
-const now = () => new Date().toISOString();
-/** The demo's sky has three devices in it, all invented. */
-const demoDevices = (): DeviceInfo[] =>
-  [
-    ["This browser", "web", true],
-    ["iPhone", "pwa", false],
-    ["Stellar Focus in Chrome", "extension", false],
-  ].map(([name, kind, current], star) => ({
-    id: `demo-${star}`,
-    name: name as string,
-    kind: kind as DeviceInfo["kind"],
-    current: current as boolean,
-    star,
-    last_seen_at: now(),
-    created_at: now(),
-    revoked_at: null,
-  }));
-
 export function useDeviceList() {
   const ready = useReady((s) => s.ready);
   return useQuery({
     queryKey: keys.devices,
-    queryFn: () =>
-      isDemo() ? { data: demoDevices(), can_revoke: false } : api<DeviceList>("/api/v1/devices"),
+    queryFn: () => api<DeviceList>("/api/v1/devices"),
     enabled: ready,
     staleTime: 5 * 60_000,
   });

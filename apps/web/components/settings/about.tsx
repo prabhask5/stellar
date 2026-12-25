@@ -34,7 +34,7 @@ export function AboutSection() {
         <ListRow
           title="Demo mode"
           subtitle="Open the app on sample data, to show it to someone. Your own data stays out of it, and Exit brings you back."
-          onClick={enterDemo}
+          onClick={() => enterDemo(true)}
           trailing={<span className="text-accent">Open</span>}
         />
       </GroupedList>

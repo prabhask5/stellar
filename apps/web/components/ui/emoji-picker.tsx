@@ -1,6 +1,7 @@
 "use client";
 
 import { type CSSProperties, Suspense, useEffect, useRef, useState } from "react";
+import { here } from "@/lib/client/demo";
 import { whenIdle } from "@/lib/client/idle";
 import { preloadable } from "@/lib/client/preloadable";
 import { cx } from "./cx";
@@ -85,7 +86,7 @@ function warm(): void {
   warmed = true;
   void loadGrid().catch(() => (warmed = false));
   for (const file of ["data.json", "messages.json"])
-    void fetch(`/emoji/en/${file}`).catch(() => {});
+    void fetch(here(`/emoji/en/${file}`)).catch(() => {});
 }
 
 export interface EmojiPickerProps {

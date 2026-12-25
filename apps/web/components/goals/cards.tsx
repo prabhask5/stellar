@@ -1,8 +1,8 @@
 "use client";
 
 import { timeProgress, toPercent } from "@stellar/shared";
-import Link from "next/link";
 import { useMemo, useState } from "react";
+import { Link } from "@/components/ui/link";
 import { ProgressBar } from "@/components/ui/progress";
 import { useCollection, useMinute, useSettings } from "@/lib/client/data/hooks";
 import { serverNow } from "@/lib/client/session";

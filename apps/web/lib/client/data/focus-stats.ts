@@ -1,6 +1,7 @@
-import { keys, queryClient } from "../cache";
+import { keys } from "../cache";
 import { isDemo } from "../demo";
 import { getSupabase } from "../supabase";
+import { fromDemo } from "./core";
 
 export interface FocusTotals {
   today: string;
@@ -14,7 +15,7 @@ export interface FocusTotals {
 export const focusStats = {
   queryKey: keys.focusStats(30),
   queryFn: async (): Promise<FocusTotals> => {
-    if (isDemo()) return queryClient.getQueryData<FocusTotals>(keys.focusStats(30))!;
+    if (isDemo()) return fromDemo(keys.focusStats(30));
     const { data, error } = await (await getSupabase()).rpc("sp_focus_stats", { p_days: 30 });
     if (error) throw Object.assign(new Error(error.message), error);
     return data as unknown as FocusTotals;

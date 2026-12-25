@@ -19,12 +19,26 @@ import {
 
 declare const self: ServiceWorkerGlobalScope & { __SW_MANIFEST: (PrecacheEntry | string)[] };
 
-const PAGES = "stellar-pages-v1";
+/** The demo has a worker of its own, from this same file: its pages and files are under `/demo`. */
+const DEMO = "/demo";
+const inDemo = new URL(self.registration.scope).pathname.startsWith(DEMO);
+const BASE = inDemo ? DEMO : "";
+const HOME = BASE || "/";
+const PAGES = `stellar-pages-v1${inDemo ? "-demo" : ""}`;
 const ASSETS = "stellar-assets-v1";
-const SHELL_ROUTES = ["/", "/tasks", "/goals", "/routines", "/focus", "/settings"];
+const SHELL_ROUTES = [
+  HOME,
+  ...["/tasks", "/goals", "/routines", "/focus", "/settings"].map((path) => BASE + path),
+];
+
+/** The scripts are under `/demo` for everyone; the other files only for the demo. */
+const files = self.__SW_MANIFEST.map((entry) => {
+  const { url, ...rest } = typeof entry === "string" ? { url: entry, revision: null } : entry;
+  return { ...rest, url: url.startsWith(`${DEMO}/`) ? url : BASE + url };
+});
 
 const serwist = new Serwist({
-  precacheEntries: self.__SW_MANIFEST,
+  precacheEntries: files,
   precacheOptions: { cleanupOutdatedCaches: true, concurrency: 8 },
   // The page asks the new worker to take over when the owner chooses "Reload".
   skipWaiting: false,
@@ -33,7 +47,8 @@ const serwist = new Serwist({
   disableDevLogs: true,
   runtimeCaching: [
     {
-      matcher: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith("/_next/static/"),
+      matcher: ({ url, sameOrigin }) =>
+        sameOrigin && url.pathname.startsWith("/demo/_next/static/"),
       handler: new CacheFirst({
         cacheName: ASSETS,
         plugins: [new ExpirationPlugin({ maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 60 })],
@@ -41,7 +56,7 @@ const serwist = new Serwist({
     },
     {
       matcher: ({ url, sameOrigin }) =>
-        sameOrigin && /^\/(emoji|icons|splash)\//.test(url.pathname),
+        sameOrigin && /^(\/demo)?\/(emoji|icons|splash)\//.test(url.pathname),
       handler: new StaleWhileRevalidate({ cacheName: ASSETS }),
     },
   ],
@@ -92,7 +107,7 @@ async function servePage(event: FetchEvent): Promise<Response> {
     return await refreshPage(event.request, key);
   } catch {
     // Offline and never visited: any app route can boot from the home shell.
-    const shell = (await cache.match("/")) ?? (await cache.match("/tasks"));
+    const shell = (await cache.match(HOME)) ?? (await cache.match(`${BASE}/tasks`));
     if (shell) return shell;
     return new Response(
       "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Stellar Planner</title><body style='margin:0;background:#070615;color:#F5F3FF;font:17px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:100dvh;text-align:center;padding:24px'><p>You are offline, and this device has not opened Stellar Planner yet.<br>Connect once and it will be here next time.</p>",
@@ -106,9 +121,12 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || request.mode !== "navigate") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  // Setup, sign-in and the API always go to the network.
-  if (url.pathname.startsWith("/api/") || url.pathname === "/setup" || url.pathname === "/lock")
-    return;
+  const demo = url.pathname === DEMO || url.pathname.startsWith(`${DEMO}/`);
+  // The demo and the planner keep out of each other's pages.
+  if (demo !== inDemo) return;
+  // Setup, sign-in, the demo's switch and the API always go to the network.
+  const path = url.pathname.slice(BASE.length);
+  if (path.startsWith("/api/") || ["/setup", "/lock", "/start"].includes(path)) return;
   event.respondWith(servePage(event));
 });
 

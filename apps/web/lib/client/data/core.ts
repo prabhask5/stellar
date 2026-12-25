@@ -1,5 +1,6 @@
 import type { FocusSettings, FocusState, Goal, RoutineLog, Settings } from "@stellar/db";
 import { addDays, todayIn } from "@stellar/shared";
+import type { QueryKey } from "@tanstack/react-query";
 import {
   type Collections,
   type CollectionTable,
@@ -22,6 +23,7 @@ const ZONE_KEY = "sp-timezone";
 
 /** Remembers the owner's zone so the next launch knows "today" before the settings arrive. */
 export function rememberTimeZone(zone: string): void {
+  if (isDemo()) return;
   try {
     localStorage.setItem(ZONE_KEY, zone);
   } catch {
@@ -191,6 +193,14 @@ const stamp = (row: unknown): number => {
 /** Tables whose next load must take the server's rows as they are (after a rejected or lost change). */
 const takeServer = new Set<string>();
 
+/** Demo mode: what is in memory is the data; what is not comes from the stand-in for the server. */
+export async function fromDemo<T>(key: QueryKey): Promise<T> {
+  return (
+    queryClient.getQueryData<T>(key) ??
+    ((await import("../demo-server")).sampleOf(key) as Promise<T>)
+  );
+}
+
 /**
  * Loads a collection without undoing what the user just did. A plain refetch
  * would replace the cached list with the server's, which does not yet contain
@@ -204,8 +214,7 @@ const takeServer = new Set<string>();
 export async function loadCollection<T extends CollectionTable>(
   table: T,
 ): Promise<Collections[T][]> {
-  // Demo mode has no server: what is in memory is the data.
-  if (isDemo()) return getRows(table);
+  if (isDemo()) return fromDemo(keys.table(table));
   const startedAt = serverNow();
   const fetched = await fetchCollection(table);
   const cached = queryClient.getQueryData<Collections[T][]>(keys.table(table));
@@ -264,7 +273,7 @@ export function reloadFromServer(table: CollectionTable): void {
 }
 
 export async function fetchSettings(): Promise<Settings> {
-  if (isDemo()) return queryClient.getQueryData<Settings>(keys.settings)!;
+  if (isDemo()) return fromDemo(keys.settings);
   const db = await getSupabase();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const boot = check(await db.rpc("sp_bootstrap", { p_timezone: zone })) as unknown as {
@@ -286,7 +295,7 @@ export async function fetchSettings(): Promise<Settings> {
 }
 
 export async function fetchFocus(): Promise<FocusCache> {
-  if (isDemo()) return queryClient.getQueryData<FocusCache>(keys.focus)!;
+  if (isDemo()) return fromDemo(keys.focus);
   const db = await getSupabase();
   const startedAt = Date.now();
   const res = check(await db.rpc("sp_focus_get")) as unknown as {

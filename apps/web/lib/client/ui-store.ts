@@ -13,6 +13,8 @@ interface UiState {
   /** The task row whose swipe actions are showing; only one is open at a time. */
   openRow: string | null;
   setOpenRow: (id: string | null) => void;
+  /** Which take of the page this is: the demo's scenes make the page anew for each of theirs. */
+  take: number;
   /** Inactivity lock overlay. */
   locked: boolean;
   setLocked: (locked: boolean) => void;
@@ -51,6 +53,7 @@ export const useUi = create<UiState>((set, get) => ({
   },
   openRow: null,
   setOpenRow: (openRow) => set({ openRow }),
+  take: 0,
   locked: false,
   setLocked: (locked) => set({ locked }),
 }));

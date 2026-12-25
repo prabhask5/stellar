@@ -134,6 +134,11 @@ export function recordSync(outcome: "ok" | "conflict" | "rejected"): void {
 
 export type Diagnostics = typeof state;
 
+/** Demo mode: there is no traffic to count, so some is made up. */
+export function pretend(traffic: Partial<Diagnostics>): void {
+  Object.assign(state, traffic);
+}
+
 /** A copy safe to render from. */
 export function diagnostics(): Diagnostics {
   return {

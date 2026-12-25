@@ -2,8 +2,8 @@
 
 import { isBlockingActive } from "@stellar/shared";
 import { setUniverseState } from "@stellar/universe/state";
-import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { usePath } from "@/lib/client/path";
 import { useSkyDevices } from "@/lib/client/data/devices";
 import { useFocus, useSettings } from "@/lib/client/data/hooks";
 import { useLocalPref } from "@/lib/client/prefs";
@@ -17,7 +17,7 @@ export const SAVE_BATTERY = "sp-save-battery";
  * reads the state it writes.
  */
 export function UniverseBridge() {
-  const pathname = usePathname();
+  const pathname = usePath();
   const settings = useSettings();
   const [saving] = useLocalPref<"1" | "0">(SAVE_BATTERY, "0");
   const quality = saving === "1" ? "minimal" : settings?.quality_tier;

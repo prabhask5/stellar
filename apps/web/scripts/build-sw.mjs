@@ -31,7 +31,7 @@ const { count, size, warnings } = await injectManifest({
     "public/emoji/en/*.json",
   ],
   globIgnores: ["**/*.map"],
-  modifyURLPrefix: { ".next/static/": "/_next/static/", "public/": "/" },
+  modifyURLPrefix: { ".next/static/": "/demo/_next/static/", "public/": "/" },
   maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
   injectionPoint: "self.__SW_MANIFEST",
 });

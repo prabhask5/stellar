@@ -1,11 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
+import { DemoTools } from "@/components/demo/demo-tools";
+import { ManifestLink } from "@/components/shell/manifest-link";
 import { ServiceWorker } from "@/components/shell/service-worker";
 import { TouchFeelLoader } from "@/components/shell/touch-feel-loader";
 import { Starfield } from "@/components/sky/starfield";
 import { UniverseHost } from "@/components/universe/universe-host";
-import splash from "@/lib/splash.generated.json";
+import { installable } from "@/lib/page-metadata";
 import "./globals.css";
 
 const inter = localFont({
@@ -24,19 +26,7 @@ export const metadata: Metadata = {
   title: { default: "Stellar Planner", template: "%s · Stellar Planner" },
   description: "Tasks, goals, routines and focus, with a galaxy of your own behind them.",
   applicationName: "Stellar Planner",
-  appleWebApp: {
-    capable: true,
-    title: "Stellar Planner",
-    statusBarStyle: "black-translucent",
-    startupImage: splash,
-  },
-  icons: {
-    icon: [
-      { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
-      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-    ],
-    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
-  },
+  ...installable(false),
   formatDetection: { telephone: false, date: false, address: false, email: false },
   other: { "mobile-web-app-capable": "yes" },
 };
@@ -61,11 +51,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       style={{ backgroundColor: "#070615" }}
     >
       <body>
+        <ManifestLink />
         <Starfield />
         <UniverseHost />
         <div className="sp-shell">{children}</div>
         <ServiceWorker />
         <TouchFeelLoader />
+        <DemoTools />
       </body>
     </html>
   );

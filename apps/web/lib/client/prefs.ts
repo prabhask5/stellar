@@ -1,10 +1,19 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import { isDemo } from "./demo";
 
 const listeners = new Set<() => void>();
+/** The demo's own, for as long as its tab is open: the owner's are not its to change. */
+const played = new Map<string, string>();
+
+export function forgetPlayed(): void {
+  played.clear();
+  for (const l of listeners) l();
+}
 
 function read(key: string): string | null {
+  if (isDemo()) return played.get(key) ?? null;
   try {
     return localStorage.getItem(key);
   } catch {
@@ -29,7 +38,8 @@ export function useLocalPref<T extends string>(key: string, fallback: T): [T, (v
   const set = useCallback(
     (next: T) => {
       try {
-        localStorage.setItem(key, next);
+        if (isDemo()) played.set(key, next);
+        else localStorage.setItem(key, next);
       } catch {
         // storage unavailable: the preference lasts for this render only
       }
