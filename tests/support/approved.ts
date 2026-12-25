@@ -22,10 +22,10 @@ export async function serveApproved(page: Page): Promise<void> {
         body: readFileSync(fromRoot("packages/ui-tokens/fonts/inter-latin.woff2")),
       });
     // Without a sky both take their light from the same place: where the starfield is brightest.
-    const body = readFileSync(fromRoot(`tests/approved/${path}`), "utf8").replace(
-      "core = { x: 0.5, y: 0.3 }",
-      "core = { x: 0.62, y: 0.3 }",
-    );
+    // And before five in the morning the app says good night (`greetingFor`), which moves the letters.
+    const body = readFileSync(fromRoot(`tests/approved/${path}`), "utf8")
+      .replace("core = { x: 0.5, y: 0.3 }", "core = { x: 0.62, y: 0.3 }")
+      .replace('h < 5 ? "Good evening"', 'h < 5 ? "Good night"');
     return route.fulfill({
       contentType: types[path.split(".").pop() ?? ""] ?? "text/plain",
       body,
