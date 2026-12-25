@@ -1,5 +1,10 @@
-import { createServerClient } from "@supabase/ssr";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createServerClient, type SetAllCookies } from "@supabase/ssr";
+import {
+  createClient,
+  isAuthError,
+  isAuthSessionMissingError,
+  type SupabaseClient,
+} from "@supabase/supabase-js";
 import type { Database } from "@stellar/db";
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
@@ -48,6 +53,57 @@ export function tokenClient(
   });
 }
 
+/** What the auth server says of a session that is over. */
+const OVER = new Set([
+  "refresh_token_not_found",
+  "refresh_token_already_used",
+  "session_expired",
+  "user_not_found",
+  "user_banned",
+  "bad_jwt",
+  // What is not a refresh token at all.
+  "validation_failed",
+]);
+
+/**
+ * Whether the auth server itself said that a session is over. Anything else (a Supabase that is
+ * restarting, a gateway that answers for it, a rate limit) says nothing about the session, and
+ * must sign nobody out.
+ */
+export function sessionIsOver(error: unknown): boolean {
+  if (!isAuthError(error)) return false;
+  // What supabase-js makes of "session_not_found", which it gives without its code.
+  if (isAuthSessionMissingError(error)) return true;
+  if (error.code) return OVER.has(error.code);
+  // Auth servers from before there were codes.
+  return (
+    [400, 401, 403].includes(error.status ?? 0) &&
+    /refresh token|session|jwt|does not exist/i.test(error.message)
+  );
+}
+
+/** Why there is no session to use: it is over, or Supabase could not say. */
+export function noSession(error: unknown): ApiError {
+  return sessionIsOver(error)
+    ? new ApiError("unauthorized", "Your session has expired. Enter your PIN again.")
+    : new ApiError("upstream_error", "Could not reach Supabase. Try again in a moment.");
+}
+
+type CookieWrites = Parameters<SetAllCookies>[0];
+
+async function writeCookies(req: NextRequest, list: CookieWrites): Promise<void> {
+  const store = await cookies();
+  for (const { name, value, options } of list) {
+    store.set(name, value, {
+      ...options,
+      httpOnly: true,
+      secure: isSecure(req),
+      sameSite: "lax",
+      path: "/",
+    });
+  }
+}
+
 /**
  * Cookie-backed client for the web app. The session lives in httpOnly cookies,
  * so page scripts can never read the refresh token.
@@ -55,6 +111,7 @@ export function tokenClient(
 export async function cookieClient(
   req: NextRequest,
   config: ReadyConfig = requireConfig(),
+  write: (list: CookieWrites) => void | Promise<void> = (list) => writeCookies(req, list),
 ): Promise<Db> {
   const store = await cookies();
   return createServerClient<Database>(config.supabaseUrl, config.supabaseAnonKey, {
@@ -68,17 +125,7 @@ export async function cookieClient(
     },
     cookies: {
       getAll: () => store.getAll(),
-      setAll: (list) => {
-        for (const { name, value, options } of list) {
-          store.set(name, value, {
-            ...options,
-            httpOnly: true,
-            secure: isSecure(req),
-            sameSite: "lax",
-            path: "/",
-          });
-        }
-      },
+      setAll: write,
     },
   });
 }
@@ -129,7 +176,8 @@ export async function authenticate(
   if (opts.verify) {
     // Ask the auth server, which also rejects revoked sessions.
     const { data, error } = await statelessClient(config).auth.getUser(token);
-    if (error || data.user?.id !== config.ownerUserId) {
+    if (error) throw noSession(error);
+    if (data.user.id !== config.ownerUserId) {
       throw new ApiError("unauthorized", "Your session has expired. Enter your PIN again.");
     }
   }
@@ -144,8 +192,13 @@ export async function authenticate(
 
 async function cookieToken(req: NextRequest, config: ReadyConfig): Promise<string | null> {
   const run = refreshChain.then(async () => {
-    const client = await cookieClient(req, config);
-    const { data } = await client.auth.getSession();
+    // supabase-js throws a session away when it cannot be renewed, whatever the reason: its
+    // cookies are only written once it is known that the reason was the session's own.
+    const writes: CookieWrites = [];
+    const client = await cookieClient(req, config, (list) => void writes.push(...list));
+    const { data, error } = await client.auth.getSession();
+    if (error && !data.session && !sessionIsOver(error)) throw noSession(error);
+    await writeCookies(req, writes);
     return data.session?.access_token ?? null;
   });
   refreshChain = run.catch(() => null);

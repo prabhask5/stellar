@@ -15,6 +15,7 @@ import {
   cookieClient,
   decodeJwt,
   DEVICE_COOKIE,
+  noSession,
   statelessClient,
 } from "./supabase";
 
@@ -216,7 +217,8 @@ export async function refreshTokens(
   const { data, error } = await statelessClient(config).auth.refreshSession({
     refresh_token: refreshToken,
   });
-  if (error || !data.session || data.user?.id !== config.ownerUserId) {
+  if (error) throw noSession(error);
+  if (!data.session || data.user?.id !== config.ownerUserId) {
     throw new ApiError("unauthorized", "Your session has expired. Enter your PIN again.");
   }
   return toTokens(data.session, config.ownerUserId);
