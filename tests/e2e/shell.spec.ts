@@ -1,17 +1,18 @@
 import {
+  arrived,
   ensureConfigured,
   expect,
+  hydrated,
   insetsFor,
   isPhone,
+  realtimeDelivering,
+  realtimeReady,
   signIn,
-  SUPABASE_URL,
   sql,
+  SUPABASE_URL,
   test,
   uniqueIp,
   wipeData,
-  hydrated,
-  realtimeDelivering,
-  realtimeReady,
 } from "./support/helpers";
 
 test.describe("app shell", () => {
@@ -112,6 +113,21 @@ test.describe("app shell", () => {
     await sql(
       "update sp_settings set timezone = 'UTC', week_start = 1, lock_after_minutes = null, quality_tier = 'minimal'",
     );
+  });
+
+  test("what is below the diagnostics stays where it is while they fill", async ({ page }) => {
+    await page.goto("/settings");
+    await hydrated(page);
+    await arrived(page);
+    const diagnostics = page.getByTestId("diagnostics");
+    const height = () => diagnostics.evaluate((el) => (el as HTMLElement).offsetHeight);
+    const before = await height();
+    await page.getByRole("button", { name: "Export" }).scrollIntoViewIfNeeded();
+    await diagnostics.scrollIntoViewIfNeeded();
+    const requests = diagnostics.getByRole("region", { name: "Recent requests" });
+    await expect(requests).not.toContainText("Nothing yet.");
+    expect(await requests.getByRole("listitem").count()).toBeGreaterThan(2);
+    expect(await height()).toBe(before);
   });
 
   test("export downloads everything and import merges it back", async ({ page }) => {
