@@ -18,6 +18,7 @@ This document explains every part at the level of real names. The rules for chan
 - [The client data layer](#the-client-data-layer)
 - [The outbox](#the-outbox)
 - [Realtime](#realtime)
+- [The live stream](#the-live-stream)
 - [Authentication](#authentication)
 - [Setup, configuration and boot](#setup-configuration-and-boot)
 - [The focus timer and the scheduler](#the-focus-timer-and-the-scheduler)
@@ -89,24 +90,24 @@ The database decides; the TypeScript mirrors it for instant UI. Every object is 
 
 All tables have `user_id` (default `auth.uid()`, cascading from `auth.users`), `created_at` and `updated_at` (set by a trigger). Ordered tables use `sort_order double precision`: a reorder writes one row with the midpoint of its neighbours, and `sp_rebalance` respaces a list when a gap runs out.
 
-| Table                                   | Holds                                                                                      |
-| --------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `sp_tasks`, `sp_task_lists`             | Tasks (name, description, due date/time, list, completed) and their lists; soft delete     |
-| `sp_goals`, `sp_goal_lists`             | Todo and progress goals (current/total amount, unit) in lists; soft delete                 |
-| `sp_events`                             | Upcoming events: name, emoji, date, optional time; hard delete                             |
-| `sp_routines`, `sp_routine_logs`        | Routine templates and per-day results (`routine_id`, `date`); hard delete                  |
-| `sp_focus_state`, `sp_focus_settings`   | One row each per owner: the timer and its settings (incl. `active_block_list_ids`)         |
-| `sp_focus_sessions`                     | One row per finished or abandoned phase                                                    |
-| `sp_block_lists`, `sp_block_list_sites` | Block lists (soft delete) and their normalised domain patterns (hard delete)               |
-| `sp_settings`                           | Time zone, week start, birthdate, lifespan, quality tier, lock timeout, the sky's switches |
-| `sp_quotes`                             | Built-in and the owner's quotes                                                            |
-| `sp_devices`, `sp_auth_events`          | Signed-in devices, each with its `star`, and the sign-in log                               |
-| `sp_api_tokens`                         | API tokens: a name, the first characters and a hash. Only the server can read it           |
-| `sp_push_subscriptions`                 | Web push endpoints                                                                         |
-| `sp_apple_tokens`                       | An iPhone app's tokens for Apple's push service: notifications and Live Activities         |
-| `sp_tombstones`                         | Ids of hard-deleted rows, so delta sync can report them                                    |
-| `sp_applied_ops`                        | Operation ids of goal increments already applied (idempotency)                             |
-| `sp_schema_version`                     | Applied migration versions                                                                 |
+| Table                                   | Holds                                                                                                |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `sp_tasks`, `sp_task_lists`             | Tasks (name, description, due date/time, list, completed) and their lists; soft delete               |
+| `sp_goals`, `sp_goal_lists`             | Todo and progress goals (current/total amount, unit) in lists; soft delete                           |
+| `sp_events`                             | Upcoming events: name, emoji, date, optional time; hard delete                                       |
+| `sp_routines`, `sp_routine_logs`        | Routine templates and per-day results (`routine_id`, `date`); hard delete                            |
+| `sp_focus_state`, `sp_focus_settings`   | One row each per owner: the timer and its settings (incl. `active_block_list_ids`)                   |
+| `sp_focus_sessions`                     | One row per finished or abandoned phase                                                              |
+| `sp_block_lists`, `sp_block_list_sites` | Block lists (soft delete) and their normalised domain patterns (hard delete)                         |
+| `sp_settings`                           | Time zone, week start, birthdate, lifespan, quality tier, lock timeout, the sky's switches           |
+| `sp_quotes`                             | Built-in and the owner's quotes                                                                      |
+| `sp_devices`, `sp_auth_events`          | Signed-in devices, each with its `star`, and the sign-in log                                         |
+| `sp_api_tokens`                         | API tokens: a name, the first characters, a hash and the token's device. Only the server can read it |
+| `sp_push_subscriptions`                 | Web push endpoints                                                                                   |
+| `sp_apple_tokens`                       | An iPhone app's tokens for Apple's push service: notifications and Live Activities                   |
+| `sp_tombstones`                         | Ids of hard-deleted rows, so delta sync can report them                                              |
+| `sp_applied_ops`                        | Operation ids of goal increments already applied (idempotency)                                       |
+| `sp_schema_version`                     | Applied migration versions                                                                           |
 
 ### Semantics that bite
 
@@ -170,6 +171,18 @@ A refused operation is dropped rather than retried, so one bad operation can nev
 - Hard-delete tables have an unfiltered `DELETE` listener, because a deleted row's filter column isn't in the payload.
 - Supabase Realtime throttles database changes per instance (100 a second by default). After a large burst (an import) it may drop changes for up to a minute; other devices catch up at their next refetch (return to the app, reload).
 
+## The live stream
+
+An app of the owner's own knows this server's address and an API token, and nothing of Supabase. `GET /api/v1/live` (`lib/server/live.ts`) is how it hears of changes at once: server-sent events that say no more than the newest cursor of `/sync`, which the app then pulls from. `ready` when the server is listening, `change` when anything a sync answers with has changed, a comment every 20 s. The order in which an app uses it is in [docs/iphone-app.md](docs/iphone-app.md).
+
+- **One subscription, however many listen** (`live-upstream.ts`): opened for the first, closed after the last, with the owner's own token, which is renewed before it runs out. It counts as open when Realtime says that its database listener is, not when the channel has joined. Lost, it is opened again after 1 s, doubling to 30 s, and whatever was missed counts as a change.
+- **Realtime is a hint, the database is the truth.** Realtime drops changes under load, and focus sessions and devices are not in its publication. So every hint, and every 3 s while somebody listens, asks `sp_live()`: the clock and a mark, which is another one whenever a row, a tombstone or a device's name or star is. The same mark is no event, so a stream says nothing when nothing has changed.
+- **Together.** Changes within 50 ms are one event, and a burst that does not end gives one at least every 400 ms.
+- **Who may listen** is asked again every 30 s; revoking a token ends its streams at once. A server holds 20 streams. They end when the app goes or the server stops, so a deployment never waits for one.
+- **Nothing on the way may hold it back**: `Cache-Control: no-cache, no-transform` (no compression, by Next or a proxy) and `X-Accel-Buffering: no`.
+
+The web app does not use it: it talks to Realtime itself, which carries the rows.
+
 ## Authentication
 
 There are no accounts: one owner, one PIN.
@@ -180,7 +193,8 @@ There are no accounts: one owner, one PIN.
 - **What ends a session.** Only the auth server's own word that it is over (`sessionIsOver()` in `lib/server/supabase.ts`): a sign-out also clears what the device keeps for working offline, so it must never be a mistake. While Supabase restarts, reaches a rate limit or is answered for by its gateway, `/api/v1/auth/session` and `/auth/refresh` say 502 and leave the cookies alone; the app then goes on as it does offline and asks again. `@supabase/ssr` would clear them for any refusal, so the cookies it writes are held back until the reason is known. A lost answer ends nothing: the auth server (checked with GoTrue v2.198.0) takes a refresh token that is one behind however late, and the browser is only ever one behind, because nothing but its own cookie is ever spent.
 - **Lockout.** Five wrong PINs lock sign-in **globally** for 30 s; every further failure doubles it, up to an hour; a day without failures resets the count. It is persisted in `/data/lockout.json`, so a restart doesn't reset it. It is global, not per IP, because there is one owner: guesses from anywhere count together. PIN checks are queued one at a time in the process, so guesses sent in parallel can't all be checked before any of them counts. A per-IP in-memory rate limiter also covers the auth and setup endpoints.
 - **Devices.** Each sign-in records a row in `sp_devices` with the GoTrue session id, and `sp_auth_events` logs every success, failure, lock, sign-out and revoke with the device kind and IP. "Sign out everywhere" ends every GoTrue session. Revoking **one** device deletes its row from `auth.sessions`, which needs the Postgres connection string.
-- **API tokens** (`lib/server/api-tokens.ts`, Settings → API tokens), for a Shortcut, a script or another program. A token begins `sp_`, is 256 random bits, is shown once and kept in `sp_api_tokens` as its SHA-256, which only the service role can read. It does not expire; revoking deletes the row, and the next request is refused. `authenticate()` refuses a token unless the route says `tokens: true`, as `guard()` does, so a new route is closed to tokens until somebody opens it: they reach the planner's contents, never signing in, the PIN, devices, push, the connection or tokens themselves. The caller then acts through a session of the owner that the server holds in memory, so RLS applies as to everyone. That session belongs to no device: what a token changes has `changed_by: null`, so other devices show it at once, but no light falls from a star. "Sign out everywhere" leaves tokens alone. `tests/e2e/tokens.spec.ts` asks every operation of the description with a token.
+- **API tokens** (`lib/server/api-tokens.ts`, Settings → API tokens), for an iPhone app, a Shortcut, a script or another program. A token begins `sp_`, is 256 random bits, is shown once and kept in `sp_api_tokens` as its SHA-256, which only the service role can read. It does not expire; revoking deletes the row, and the next request is refused. `authenticate()` refuses a token unless the route says `tokens: true`, as `guard()` does, so a new route is closed to tokens until somebody opens it: they reach the planner's contents, the live stream, and a device and push tokens of their own, never signing in, the PIN, other devices, the connection or tokens themselves. The caller then acts through a session of the owner that the server holds in memory, so RLS applies as to everyone.
+- **A token's device.** `POST /api/v1/devices` makes a token a device, with a star. The server then keeps a session for that device alone, so `changed_by` works as it does for everybody and the phone's changes fall as light from its star. A token that never asked (a Shortcut) has none: its changes have `changed_by: null`. The device goes with its token and the token with its device, and Apple push tokens go with both. "Sign out everywhere" ends sessions, not tokens: the server signs the device in again on its next request. `tests/e2e/tokens.spec.ts` asks every operation of the description with a token.
 - **Navigation.** `proxy.ts` (Next's middleware) checks only that a session cookie exists, so navigation never waits on the network. Unconfigured instances send every page to `/setup`; configured ones without a session to `/lock`. The API accepts tokens for the owner's user id only.
 - `RESET_PIN=true` clears the PIN on every boot while set, and re-keys the hidden owner, which signs out every device.
 
@@ -214,6 +228,7 @@ There are no accounts: one owner, one PIN.
 
 - `lib/server/resource.ts`: delta sync (`updated_since` plus `deleted_ids` from tombstones), idempotent create (client ids), update, delete and reorder for each resource. Lists are read to their end in pages, because PostgREST cuts an answer at 1,000 rows without saying so. Deleted rows are purged after 30 days, so a cursor older than 29 days gets every live row again, marked `reset: true`.
 - `GET /api/v1/sync` (`sp_sync` in SQL) is the same for everything at once: settings, timer, devices and every table, in one consistent answer. It is what an app with its own store should call.
+- `GET /api/v1/live` says when to ask again (see [The live stream](#the-live-stream)).
 - `POST /goals/{id}/increment` takes an `op_id`, so a step that is sent twice counts once.
 - `lib/server/http.ts`: the error envelope `{ error: { code, message } }`, CORS, rate limits. Postgres errors map to 400/403/404/409.
 - `GET /api/v1/openapi.json` is built by `packages/shared/src/openapi.ts` from the zod schemas; a unit test fails on a route missing from it.
@@ -234,7 +249,7 @@ There are no accounts: one owner, one PIN.
 
 **iPhone rules**: safe areas only through `env(safe-area-inset-*)` (`--sat/--sar/--sab/--sal`), `dvh`/`svh` instead of `100vh`, inputs at least 16 px (or Safari zooms), the install hint only in iOS Safari outside the installed app, haptics through the native switch trick on iOS and `navigator.vibrate` elsewhere (`lib/client/haptics.ts`).
 
-**Apple push**, for an iPhone app (`lib/server/apple-push.ts`): HTTP/2 to Apple, signed with the owner's own key, which comes from `PUT /api/v1/push/apple/key` (stored in the encrypted config) or from `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID` and `APPLE_TEAM_ID`. The app registers its tokens with `POST /api/v1/push/apple`. `notify()` sends the same message to browsers and iPhones. A Live Activity follows the timer whichever device moves it: while an activity token is registered, each scheduler tick compares the timer's version and sends what changed. Tokens Apple no longer knows are removed, and one registered for the wrong environment is moved to the other. What an iPhone app needs from the API is written down in [docs/iphone-app.md](docs/iphone-app.md).
+**Apple push**, for an iPhone app (`lib/server/apple-push.ts`): HTTP/2 to Apple, signed with the owner's own key, which comes from `PUT /api/v1/push/apple/key` (stored in the encrypted config) or from `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID` and `APPLE_TEAM_ID`. The app registers its tokens with `POST /api/v1/push/apple`, for its own device. `notify()` sends the same message to browsers and iPhones. A Live Activity follows the timer whichever device moves it: while an activity token is registered, each scheduler tick compares the timer's version and sends what changed. Tokens Apple no longer knows are removed, and one registered for the wrong environment is moved to the other. What an iPhone app needs from the API is written down in [docs/iphone-app.md](docs/iphone-app.md).
 
 ## Stellar Focus, the extension
 

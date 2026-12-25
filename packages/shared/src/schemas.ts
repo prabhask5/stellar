@@ -116,6 +116,15 @@ export const zDevice = z.object({
 });
 export type DeviceInfo = z.infer<typeof zDevice>;
 
+export const zDeviceRegister = z.object({
+  name: z.string().trim().min(1).max(120).describe("What its owner calls it"),
+});
+
+/** What `GET /live` says with each event: how far there is something to pull. */
+export const zLiveCursor = z.object({
+  server_time: zTimestamp.describe("The newest cursor for `GET /sync`"),
+});
+
 // ── API tokens ──────────────────────────────────────────────────────────────
 export const zApiToken = z.object({
   id: zId,
@@ -638,6 +647,17 @@ export const zApplePushStatus = z.object({
   team_id: z.string().nullable(),
   from_env: z.boolean(),
   devices: z.number().int().describe("Device tokens registered"),
+});
+
+export const zPushTest = z.object({
+  sent: z.number().int(),
+  failed: z.number().int(),
+  removed: z.number().int().describe("Addresses that no longer exist"),
+  subscriptions: z.number().int().describe("Devices it was sent to"),
+  errors: z.array(
+    z.object({ service: z.string(), status: z.number().int().nullable(), message: z.string() }),
+  ),
+  configured: z.boolean().describe("Whether the server can send any"),
 });
 
 export const zExport = z

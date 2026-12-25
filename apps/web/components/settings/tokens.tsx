@@ -75,7 +75,7 @@ function Made({ made, onDone }: { made: ApiTokenCreated; onDone: () => void }) {
   );
 }
 
-/** What a Shortcut, a script or another program of the owner's calls the API with. */
+/** What an iPhone app, a Shortcut or another program of the owner's calls the API with. */
 export function TokensSection() {
   const ready = useReady((s) => s.ready);
   const client = useQueryClient();
@@ -134,7 +134,7 @@ export function TokensSection() {
     <Section
       id="tokens"
       title="API tokens"
-      description="For a Shortcut, a script or another program of yours. Give each its own: it can read and change everything in your planner, but not your PIN, your devices or the connection."
+      description="For an iPhone app, a Shortcut or another program of yours. Give each its own: it can read and change everything in your planner, but not your PIN, your other devices or the connection."
     >
       <GroupedList data-testid="api-tokens">
         {data?.data.map((t) => (
@@ -181,7 +181,7 @@ export function TokensSection() {
         <a href="/api/v1/openapi.json" className="text-accent underline underline-offset-2">
           OpenAPI document
         </a>
-        . An iPhone app signs in with your PIN instead, as a device of its own.
+        . An iPhone app needs only this address and its token. Revoked, it leaves your devices, too.
       </p>
       <ConfirmDialog
         open={revoking !== null}

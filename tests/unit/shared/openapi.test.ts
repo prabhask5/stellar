@@ -63,7 +63,6 @@ describe("OpenAPI document", () => {
       "/auth/unlock",
       "/auth/pin/change",
       "/auth/logout-everywhere",
-      "/push/test",
       "/openapi.json",
     ]);
     // Routes are discovered from the filesystem, so a new one is checked without editing this test.

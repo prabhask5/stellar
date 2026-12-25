@@ -313,6 +313,7 @@ export const MIGRATIONS = [
   "remove_universe_progression",
   "every_device",
   "api_tokens",
+  "live",
 ];
 
 /** The making of the tables, told line by line as it happens. */
@@ -344,7 +345,13 @@ function migrating(): Response {
         }
         say({ ...row, status: "done" });
       }
-      say({ type: "result", ok: true, method: "direct", schemaVersion: 15, applied: [] });
+      say({
+        type: "result",
+        ok: true,
+        method: "direct",
+        schemaVersion: MIGRATIONS.length,
+        applied: [],
+      });
       controller.close();
     },
   });

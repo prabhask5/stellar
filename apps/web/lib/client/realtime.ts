@@ -95,6 +95,8 @@ function applyChange(table: RealtimeTable, payload: RealtimePostgresChangesPaylo
   } else {
     const row = payload.new;
     if (!wanted(collection, row)) return;
+    // An app with an API token is not in this channel: what it changes is how it is first heard of.
+    if (typeof row.changed_by === "string") meet([row.changed_by]);
     const before = findRow(collection, rowId(collection, row)) as Row | null;
     // Looked at again when it is applied: a light may fly for most of a second first.
     const apply = () => {
@@ -105,6 +107,13 @@ function applyChange(table: RealtimeTable, payload: RealtimePostgresChangesPaylo
     withLight((light) => (played = light.fromAfar(collection, before, row, apply)));
     if (!played) apply();
   }
+}
+
+/** A device this one has never heard of: the list of stars is out of date. */
+function meet(ids: readonly string[]): void {
+  const known = queryClient.getQueryData<{ data: { id: string }[] }>(keys.devices)?.data;
+  if (known && ids.some((id) => /^[0-9a-f-]{36}$/.test(id) && !known.some((d) => d.id === id)))
+    void queryClient.invalidateQueries({ queryKey: keys.devices });
 }
 
 /** Whether a row from the server belongs in the cache as it is now. */
@@ -183,10 +192,7 @@ function subscribe(db: Db, meta: SessionMeta, deviceKind: "web" | "pwa"): () => 
       devices: Math.max(1, devices.size),
       here: here.join() === s.here.join() ? s.here : here,
     }));
-    // A device this one has never heard of: the list of stars is out of date.
-    const known = queryClient.getQueryData<{ data: { id: string }[] }>(keys.devices)?.data;
-    if (known && here.some((id) => /^[0-9a-f-]{36}$/.test(id) && !known.some((d) => d.id === id)))
-      void queryClient.invalidateQueries({ queryKey: keys.devices });
+    meet(here);
   };
   ch = ch.on("presence", { event: "sync" }, countDevices);
 
