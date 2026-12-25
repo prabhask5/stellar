@@ -7,7 +7,7 @@ export const OPTIONS = preflight;
 
 /** Everything the owner has stored, as one JSON document. */
 export const GET = api(async (req) => {
-  const auth = await authenticate(req);
+  const auth = await authenticate(req, { tokens: true });
   const { data, error } = await auth.supabase.rpc("sp_export");
   if (error) throw new ApiError("upstream_error", error.message);
   const day = new Date().toISOString().slice(0, 10);

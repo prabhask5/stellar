@@ -66,6 +66,22 @@ describe.skipIf(!available)("devices: who changed what, and sp_sync", () => {
     expect(seen.rows[0].star).toBe(0);
   });
 
+  it("keeps API tokens from everyone but the server, and one of each hash", async () => {
+    const u = await newUser();
+    const add =
+      "insert into sp_api_tokens (user_id, name, token_hash, hint) values ($1, $2, $3, 'sp_1234')";
+    const hash = randomUUID();
+    await db.query(add, [u, "Script", hash]);
+    await expect(db.query(add, [u, "Again", hash])).rejects.toThrow(/sp_api_tokens_hash_uniq/);
+    await expect(db.query(add, [u, "  ", randomUUID()])).rejects.toThrow(/name_chk/);
+    for (const statement of [
+      "select id from sp_api_tokens",
+      "insert into sp_api_tokens (name, token_hash, hint) values ('x', 'x', 'x')",
+      "delete from sp_api_tokens",
+    ])
+      await expect(as(u, null, (q) => q(statement))).rejects.toThrow(/permission denied/);
+  });
+
   it("stamps each change with the device of its session, whatever the client claims", async () => {
     const u = await newUser();
     const mac = await addDevice(u);

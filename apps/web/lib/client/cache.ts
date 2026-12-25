@@ -62,6 +62,7 @@ export const keys = {
   settings: ["settings"] as const,
   focus: ["focus"] as const,
   devices: ["devices"] as const,
+  apiTokens: ["api_tokens"] as const,
   focusStats: (days: number) => ["focus_stats", days] as const,
   table: (table: CollectionTable): QueryKey => [table],
 };

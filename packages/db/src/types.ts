@@ -10,6 +10,40 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      sp_api_tokens: {
+        Row: {
+          created_at: string
+          hint: string
+          id: string
+          last_used_at: string | null
+          name: string
+          token_hash: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          hint: string
+          id?: string
+          last_used_at?: string | null
+          name: string
+          token_hash: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          hint?: string
+          id?: string
+          last_used_at?: string | null
+          name?: string
+          token_hash?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       sp_apple_tokens: {
         Row: {
           created_at: string

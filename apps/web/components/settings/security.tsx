@@ -215,7 +215,7 @@ export function SecuritySection() {
         open={everywhere}
         onOpenChange={setEverywhere}
         title="Sign out everywhere?"
-        body="Every browser, installed app and extension will need your PIN again. Your data is not affected."
+        body="Every browser, installed app and extension will need your PIN again. Your data is not affected, and API tokens go on working until you revoke them."
         confirmLabel="Sign out everywhere"
         onConfirm={signOutEverywhere}
       />
