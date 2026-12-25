@@ -11,6 +11,7 @@ import { GeneralSection } from "./general";
 import { QuotesSection } from "./quotes";
 import { SecuritySection } from "./security";
 import { SkySection } from "./sky";
+import { TokensSection } from "./tokens";
 
 const SECTIONS = [
   ["general", "General"],
@@ -19,6 +20,7 @@ const SECTIONS = [
   ["notifications", "Notifications"],
   ["security", "Security"],
   ["extension", "Extension"],
+  ["tokens", "API tokens"],
   ["connection", "Connection"],
   ["data", "Data"],
   ["about", "About"],
@@ -29,6 +31,7 @@ const LIVE_ONLY = new Set([
   "notifications",
   "security",
   "extension",
+  "tokens",
   "connection",
   "data",
   "about",
@@ -68,6 +71,7 @@ export function Settings({ notifications }: { notifications?: React.ReactNode })
             {notifications}
             <SecuritySection />
             <ExtensionSection />
+            <TokensSection />
             <ConnectionSection />
             <DataSection />
             <AboutSection />

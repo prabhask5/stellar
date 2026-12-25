@@ -116,6 +116,23 @@ export const zDevice = z.object({
 });
 export type DeviceInfo = z.infer<typeof zDevice>;
 
+// ── API tokens ──────────────────────────────────────────────────────────────
+export const zApiToken = z.object({
+  id: zId,
+  name: z.string(),
+  hint: z.string().describe("The token's first characters, to tell tokens apart"),
+  last_used_at: zTimestamp.nullable().describe("To the minute"),
+  created_at: zTimestamp,
+});
+export type ApiToken = z.infer<typeof zApiToken>;
+export const zApiTokenCreate = z.object({
+  name: z.string().trim().min(1, "Say what it is for.").max(120),
+});
+export const zApiTokenCreated = zApiToken.extend({
+  token: z.string().describe("The token itself. It is never sent again."),
+});
+export type ApiTokenCreated = z.infer<typeof zApiTokenCreated>;
+
 // ── settings ────────────────────────────────────────────────────────────────
 export const zSettings = z.object({
   timezone: zTimeZone,

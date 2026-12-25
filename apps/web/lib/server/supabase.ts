@@ -8,6 +8,7 @@ import {
 import type { Database } from "@stellar/db";
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
+import { knownToken, ownerAccessToken, TOKEN_PREFIX } from "./api-tokens";
 import { getConfig, type ReadyConfig, requireConfig } from "./config";
 import { ApiError, isSecure } from "./http";
 import { AUTH_COOKIE, DEVICE_COOKIE } from "./supabase-cookie";
@@ -145,24 +146,43 @@ export interface AuthContext {
   token: string;
   userId: string;
   sessionId: string | null;
-  via: "bearer" | "cookie";
+  via: "bearer" | "cookie" | "token";
+  /** The API token's id, when the caller has one. */
+  tokenId?: string;
 }
 
 // Serialises cookie-session refreshes so two tabs never race the same refresh token.
 let refreshChain: Promise<unknown> = Promise.resolve();
 
 /**
- * Resolves the caller: `Authorization: Bearer <access_token>` (extension, iOS,
- * integrations) or the httpOnly session cookie (web app). Only the instance
+ * Resolves the caller: `Authorization: Bearer` with an access token (extension, iOS) or with an
+ * API token (a Shortcut, a script), or the httpOnly session cookie (web app). Only the instance
  * owner is accepted, since the Supabase project may host other users.
+ *
+ * API tokens are refused unless the route says `tokens: true`. They are for the planner's
+ * contents; signing in, the PIN, devices, the connection and tokens themselves are for a session.
  */
 export async function authenticate(
   req: NextRequest,
-  opts: { verify?: boolean } = {},
+  opts: { verify?: boolean; tokens?: boolean } = {},
 ): Promise<AuthContext> {
   const config = requireConfig();
   const header = req.headers.get("authorization");
   const bearer = header?.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : null;
+  if (bearer?.startsWith(TOKEN_PREFIX)) {
+    const tokenId = await knownToken(req, bearer, config);
+    if (!opts.tokens)
+      throw new ApiError("forbidden", "An API token can't do this. Sign in with your PIN.");
+    const token = await ownerAccessToken(config);
+    return {
+      supabase: tokenClient(token, config),
+      token,
+      userId: config.ownerUserId,
+      sessionId: null,
+      via: "token",
+      tokenId,
+    };
+  }
   const via: AuthContext["via"] = bearer ? "bearer" : "cookie";
   const token = bearer ?? (await cookieToken(req, config));
   if (!token) throw new ApiError("unauthorized", "Sign in with your PIN to continue.");

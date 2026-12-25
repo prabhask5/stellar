@@ -107,7 +107,7 @@ All optional. A value set here wins over what the wizard saved. See [`.env.examp
 
 ## REST API
 
-Every instance serves a REST API under `/api/v1` for integrations and your own tools. It is described by the OpenAPI document at `/api/v1/openapi.json` on your instance, and does everything the web app does, live changes and Apple push included. What a native iPhone app needs from it is in [docs/iphone-app.md](docs/iphone-app.md).
+Every instance serves a REST API under `/api/v1` for integrations and your own tools. A program signs in with an API token, which you make under Settings → API tokens; [docs/api-tokens.md](docs/api-tokens.md) has an example and the steps for a Shortcut on an iPhone. The API is described by the OpenAPI document at `/api/v1/openapi.json` on your instance, and does everything the web app does, live changes and Apple push included. What a native iPhone app needs from it is in [docs/iphone-app.md](docs/iphone-app.md).
 
 ## Development
 

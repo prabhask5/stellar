@@ -1,0 +1,39 @@
+# API tokens
+
+A token lets a program of yours use the planner's API without your PIN: a Shortcut on your iPhone, a script, a button on the wall.
+
+## Make one
+
+In the planner, open **Settings → API tokens**, say what it is for and press **Make a token**. It begins `sp_` and is shown only once, so copy it then. The bin beside it revokes it: whatever uses it is shut out at once.
+
+Give every program its own token, so that you can revoke one and leave the others.
+
+|           | A token                                                                                                                    |
+| --------- | -------------------------------------------------------------------------------------------------------------------------- |
+| **Can**   | Read and change your tasks, goals, routines, events, focus timer, block lists, quotes and settings; export and import      |
+| **Can't** | Change the PIN, sign devices out, send or receive push notifications, change the connection, make or revoke tokens (`403`) |
+| **Lasts** | Until you revoke it. "Sign out everywhere" leaves it working                                                               |
+| **Limit** | 1,200 requests a minute each                                                                                               |
+
+## Use it
+
+Send it with every request:
+
+```sh
+curl https://planner.example.com/api/v1/tasks \
+  -H "Authorization: Bearer sp_…" \
+  -H "Content-Type: application/json" \
+  -d '{ "name": "Water the plants", "due_date": "2027-01-04" }'
+```
+
+The answer is `201` with the task. Without a `due_date` it has no date, and you find it under **All**. Everything else the API can do is at `/api/v1/openapi.json` on your own address. A failure is `{ "error": { "code", "message" } }`: `401` for a token that is wrong or revoked, `400` with the reason when something in the request isn't right.
+
+## A Shortcut that adds a task
+
+1. Make a token, as above, and copy it.
+2. In **Shortcuts**, make a new one with **Ask for Input** (Text, "What needs doing?").
+3. Add **Get Contents of URL**. The address is `https://<your planner>/api/v1/tasks`, the method is **POST**.
+4. Under **Headers**, add `Authorization` with `Bearer`, a space, and your token.
+5. Under **Request Body**, choose **JSON** and add a text field `name` with the input from step 2.
+
+For a task that is due today, add a second text field `due_date` with **Current Date** in the format `yyyy-MM-dd`.

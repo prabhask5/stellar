@@ -22,6 +22,8 @@ interface Operation {
   summary: string;
   description?: string;
   public?: boolean;
+  /** Needs a session: an API token is refused. */
+  session?: boolean;
   path_params?: Param[];
   query?: Param[];
   body?: string;
@@ -62,6 +64,9 @@ export const SCHEMAS: Record<string, z.ZodType> = {
   Session: s.zSession,
   RefreshResponse: z.object({ session: s.zSession }),
   DeviceList: z.object({ data: z.array(s.zDevice) }),
+  ApiTokenList: z.object({ data: z.array(s.zApiToken) }),
+  ApiTokenCreate: s.zApiTokenCreate,
+  ApiTokenCreated: s.zApiTokenCreated,
   Settings: s.zSettings,
   SettingsUpdate: s.zSettingsUpdate,
   TaskList: s.zTaskList,
@@ -228,6 +233,7 @@ export const OPERATIONS: Operation[] = [
   {
     method: "post",
     path: "/auth/logout",
+    session: true,
     tag: "Auth",
     summary: "End this session",
     response: "Ok",
@@ -242,8 +248,40 @@ export const OPERATIONS: Operation[] = [
   {
     method: "delete",
     path: "/devices/{id}",
+    session: true,
     tag: "Auth",
     summary: "Revoke a device",
+    path_params: ID,
+    response: "Ok",
+    errors: [404],
+  },
+  {
+    method: "get",
+    path: "/tokens",
+    tag: "Auth",
+    summary: "List the API tokens",
+    description: "Without the tokens themselves.",
+    session: true,
+    response: "ApiTokenList",
+  },
+  {
+    method: "post",
+    path: "/tokens",
+    tag: "Auth",
+    summary: "Make an API token",
+    description: "The answer holds the token, this once.",
+    session: true,
+    body: "ApiTokenCreate",
+    response: "ApiTokenCreated",
+    status: 201,
+  },
+  {
+    method: "delete",
+    path: "/tokens/{id}",
+    tag: "Auth",
+    summary: "Revoke an API token",
+    description: "It is refused from the next request on.",
+    session: true,
     path_params: ID,
     response: "Ok",
     errors: [404],
@@ -477,6 +515,7 @@ export const OPERATIONS: Operation[] = [
   {
     method: "get",
     path: "/push/subscriptions",
+    session: true,
     tag: "Push",
     summary: "List Web Push subscriptions",
     description: "The endpoints registered for the owner, oldest first. Keys are never returned.",
@@ -485,6 +524,7 @@ export const OPERATIONS: Operation[] = [
   {
     method: "post",
     path: "/push/subscriptions",
+    session: true,
     tag: "Push",
     summary: "Register a Web Push subscription",
     body: "PushSubscribe",
@@ -494,6 +534,7 @@ export const OPERATIONS: Operation[] = [
   {
     method: "delete",
     path: "/push/subscriptions",
+    session: true,
     tag: "Push",
     summary: "Remove a Web Push subscription",
     body: "PushUnsubscribe",
@@ -502,6 +543,7 @@ export const OPERATIONS: Operation[] = [
   {
     method: "post",
     path: "/push/apple",
+    session: true,
     tag: "Push",
     summary: "Register an iPhone app for notifications",
     description:
@@ -513,6 +555,7 @@ export const OPERATIONS: Operation[] = [
   {
     method: "delete",
     path: "/push/apple",
+    session: true,
     tag: "Push",
     summary: "Remove an Apple token",
     body: "ApplePushUnregister",
@@ -521,6 +564,7 @@ export const OPERATIONS: Operation[] = [
   {
     method: "get",
     path: "/push/apple/key",
+    session: true,
     tag: "Push",
     summary: "Whether the server can send Apple pushes",
     response: "ApplePushStatus",
@@ -528,6 +572,7 @@ export const OPERATIONS: Operation[] = [
   {
     method: "put",
     path: "/push/apple/key",
+    session: true,
     tag: "Push",
     summary: "Set the Apple push key",
     description: "The key is checked, stored encrypted on the server and never returned.",
@@ -538,6 +583,7 @@ export const OPERATIONS: Operation[] = [
   {
     method: "delete",
     path: "/push/apple/key",
+    session: true,
     tag: "Push",
     summary: "Forget the Apple push key",
     response: "ApplePushStatus",
@@ -573,7 +619,8 @@ export const OPERATIONS: Operation[] = [
 
 const ERROR_TEXT: Record<number, string> = {
   400: "The request was not valid",
-  401: "Missing, expired or revoked session",
+  401: "Missing, expired or revoked session or token",
+  403: "An API token is not enough: this needs a session",
   404: "Not found",
   409: "The state changed first",
   423: "Sign-in is temporarily locked",
@@ -644,6 +691,7 @@ export function buildOpenApi(version = "1.0.0"): Record<string, unknown> {
     const errors = new Set([
       ...(op.body || op.query ? [400] : []),
       ...(op.public ? [] : [401, 429]),
+      ...(op.session ? [403] : []),
       ...(op.errors ?? []),
     ]);
     for (const status of [...errors].sort())
@@ -681,7 +729,7 @@ export function buildOpenApi(version = "1.0.0"): Record<string, unknown> {
       title: "Stellar Planner API",
       version,
       description:
-        "REST API of a self-hosted Stellar Planner instance. Sign in with `POST /auth/pin` and send the returned access token as `Authorization: Bearer <token>`; it is forwarded to Supabase, so row-level security applies. Errors are `{ error: { code, message } }`. List endpoints accept `updated_since` and return `deleted_ids` for delta sync.",
+        "REST API of a self-hosted Stellar Planner instance. Send `Authorization: Bearer <token>`: an API token made in Settings (it begins `sp_`), or the access token `POST /auth/pin` returns, which an app that signs in as a device of its own uses. Row-level security applies to both. Errors are `{ error: { code, message } }`. List endpoints accept `updated_since` and return `deleted_ids` for delta sync.",
     },
     servers: [
       {
@@ -702,8 +750,8 @@ export function buildOpenApi(version = "1.0.0"): Record<string, unknown> {
         bearer: {
           type: "http",
           scheme: "bearer",
-          bearerFormat: "JWT",
-          description: "Supabase access token from `POST /auth/pin`",
+          description:
+            "An API token from Settings, or the Supabase access token (a JWT) from `POST /auth/pin`",
         },
       },
       schemas,

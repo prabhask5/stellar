@@ -9,7 +9,7 @@ export const OPTIONS = preflight;
 
 /** Devices that have signed in, most recently seen first. */
 export const GET = api(async (req) => {
-  const auth = await authenticate(req);
+  const auth = await authenticate(req, { tokens: true });
   const { data, error } = await auth.supabase
     .from("sp_devices")
     .select("id, name, kind, last_seen_at, created_at, revoked_at, auth_session_id, star")

@@ -9,6 +9,7 @@ import { ApiError, clientIp, isSecure } from "./http";
 import { clearLockout, readLockout, recordFailure, remainingLockMs } from "./lockout";
 import { hashPin, isValidPin, verifyPin } from "./pin";
 import { rateLimit } from "./rate-limit";
+import { OWNER_EMAIL } from "./setup";
 import {
   adminClient,
   AUTH_COOKIE,
@@ -27,7 +28,9 @@ type AuthEventKind =
   | "pin_reset"
   | "signed_out"
   | "signed_out_everywhere"
-  | "device_revoked";
+  | "device_revoked"
+  | "token_created"
+  | "token_revoked";
 
 export async function logAuthEvent(
   kind: AuthEventKind,
@@ -169,7 +172,7 @@ export async function pinLogin(req: NextRequest, body: PinRequest): Promise<PinL
   const usesCookies = body.device.kind === "web" || body.device.kind === "pwa";
   const client = usesCookies ? await cookieClient(req, config) : statelessClient(config);
   const { data, error } = await client.auth.signInWithPassword({
-    email: "owner@stellar.local",
+    email: OWNER_EMAIL,
     password: config.ownerPassword,
   });
   if (error || !data.session) {
@@ -284,7 +287,7 @@ export async function revokeDevice(deviceId: string): Promise<boolean> {
   return true;
 }
 
-/** Rotates the hidden password and ends every session on every device. */
+/** Rotates the hidden password and ends every session on every device. API tokens stay. */
 export async function signOutEverywhere(token: string): Promise<void> {
   const config = requireConfig();
   const admin = adminClient(config);

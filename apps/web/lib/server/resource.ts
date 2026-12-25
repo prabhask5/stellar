@@ -47,10 +47,16 @@ interface Untyped {
   ): PromiseLike<PgResult> & Pick<Query, "range"> & { maybeSingle(): PromiseLike<PgResult> };
 }
 
-/** Authenticates the caller and applies the general per-owner request budget. */
-export async function guard(req: NextRequest): Promise<AuthContext> {
-  const auth = await authenticate(req);
-  const rate = rateLimit(`api:${auth.userId}:${auth.via}`, 1200, 60_000);
+/**
+ * Authenticates the caller, by API token too, and applies the general request budget: one for the
+ * owner's sessions, and one for each token, so that a script gone wild slows down only itself.
+ */
+export async function guard(
+  req: NextRequest,
+  opts: { tokens?: boolean } = { tokens: true },
+): Promise<AuthContext> {
+  const auth = await authenticate(req, opts);
+  const rate = rateLimit(`api:${auth.userId}:${auth.tokenId ?? auth.via}`, 1200, 60_000);
   if (!rate.allowed)
     throw new ApiError(
       "rate_limited",

@@ -9,7 +9,7 @@ const COLUMNS =
   "timezone, week_start, birthdate, lifespan_years, quality_tier, show_completed, lock_after_minutes, sky_neighbours, sky_remote, sky_aside, updated_at";
 
 export const GET = api(async (req) => {
-  const auth = await authenticate(req);
+  const auth = await authenticate(req, { tokens: true });
   const { error: bootError } = await auth.supabase.rpc("sp_bootstrap");
   if (bootError) throw new ApiError("upstream_error", bootError.message);
   const { data, error } = await auth.supabase.from("sp_settings").select(COLUMNS).single();
@@ -18,7 +18,7 @@ export const GET = api(async (req) => {
 });
 
 export const PUT = api(async (req) => {
-  const auth = await authenticate(req);
+  const auth = await authenticate(req, { tokens: true });
   const patch = zSettingsUpdate.parse(await readJson(req));
   if (Object.keys(patch).length === 0)
     throw new ApiError("bad_request", "Send at least one setting to change.");

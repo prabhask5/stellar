@@ -1,5 +1,5 @@
 import { clearSessionCookies, logAuthEvent, signOut } from "@/lib/server/auth";
-import { api, clientIp, json, preflight } from "@/lib/server/http";
+import { ApiError, api, clientIp, json, preflight } from "@/lib/server/http";
 import { adminClient, authenticate } from "@/lib/server/supabase";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,9 @@ export const POST = api(async (req) => {
         .eq("auth_session_id", auth.sessionId);
     }
     await logAuthEvent("signed_out", null, clientIp(req));
-  } catch {
+  } catch (err) {
+    // A token is revoked, not signed out.
+    if (err instanceof ApiError && err.code === "forbidden") throw err;
     // no valid session: still clear cookies below
   }
   await clearSessionCookies();

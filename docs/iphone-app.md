@@ -8,6 +8,8 @@ Everything a native client does goes through the same rules, tables and live cha
 2. `POST /api/v1/auth/pin` with `{ "pin": "…", "device": { "name": "iPhone", "kind": "ios" } }` answers with `device_id` and a `session` (access token, refresh token, `expires_at`). Keep both tokens in the Keychain.
 3. Send `Authorization: Bearer <access_token>`. `POST /api/v1/auth/refresh` with the refresh token gives a new pair; the old refresh token stops working.
 
+An app signs in like this, not with an API token (`sp_…`, from Settings). A token is for scripts: it has no device, so no star, no push notifications and no live channel.
+
 Five wrong PINs lock sign-in for everyone, 30 seconds and doubling: the answer is `locked` with `retry_after_seconds`.
 
 ## 2. Fill the local store, then keep up
