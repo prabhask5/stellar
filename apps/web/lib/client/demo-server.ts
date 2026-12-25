@@ -186,7 +186,8 @@ export async function sampleOf(key: QueryKey): Promise<unknown> {
     await wait(world.ms);
     throw new Error("No answer.");
   }
-  return sample.get(JSON.stringify(key));
+  // Asked while the page was opening, answered after a visitor's first change: that is kept.
+  return queryClient.getQueryData(key) ?? sample.get(JSON.stringify(key));
 }
 
 function traffic() {
