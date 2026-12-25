@@ -48,7 +48,7 @@ function chunk(src) {
     const file = resolve(
       web,
       ".next",
-      decodeURIComponent(src.replace(/^\/_next\//, "").split("?")[0]),
+      decodeURIComponent(src.replace(/^\/demo\/_next\//, "").split("?")[0]),
     );
     const code = readFileSync(file);
     sizes.set(src, {
@@ -70,7 +70,7 @@ for (const [route, name] of Object.entries(ROUTES)) {
     .filter((tag) => !/\bnomodule\b/i.test(tag));
   const scripts = [
     ...new Set(
-      tags.map((tag) => /\bsrc="(\/_next\/[^"]+\.js[^"]*)"/.exec(tag)?.[1]).filter(Boolean),
+      tags.map((tag) => /\bsrc="(\/demo\/_next\/[^"]+\.js[^"]*)"/.exec(tag)?.[1]).filter(Boolean),
     ),
   ];
   if (scripts.length === 0)

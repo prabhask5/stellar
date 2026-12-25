@@ -132,6 +132,7 @@ export function TaskSheet({ task: current, onClose, lists, today, weekStart }: T
           <span className="text-footnote font-medium text-fg-2">Due</span>
           <div className="flex flex-wrap items-center gap-2">
             <DateChip
+              beside
               value={{
                 date: task.due_date,
                 time: task.due_time ? task.due_time.slice(0, 5) : null,

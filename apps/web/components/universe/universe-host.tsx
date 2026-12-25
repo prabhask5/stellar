@@ -5,6 +5,7 @@ import type { UniverseLayerProps } from "@stellar/universe/react";
 import { getUniverseState, onUniverseState } from "@stellar/universe/state";
 import { Component, type ComponentType, type ReactNode, useEffect, useState } from "react";
 import { useSyncExternalStore } from "react";
+import { here, isDemo } from "@/lib/client/demo";
 import { whenIdle } from "@/lib/client/idle";
 
 /**
@@ -26,6 +27,8 @@ class SkyBoundary extends Component<{ children: ReactNode }, { failed: boolean }
 }
 
 const active = () => getUniverseState().active;
+
+const READY = Promise.resolve();
 
 /** Built by `scripts/build-universe-worker.mjs`; precached by the service worker. */
 const WORKER_URL = "/universe-worker.js";
@@ -60,7 +63,9 @@ export function UniverseHost() {
       cancel = whenIdle(() => {
         // The first galaxy frame is timed from here: the idle moment the load begins.
         const at = performance.now();
-        void import("@stellar/universe/react")
+        // The demo may have been asked to go without 3D graphics or motion.
+        void (isDemo() ? import("@/lib/client/demo-look").then((m) => m.applyLook()) : READY)
+          .then(() => import("@stellar/universe/react"))
           .then((m) => !cancelled && setLayer({ Layer: m.default, at }))
           .catch(() => {
             if (!cancelled && attempt < 4) timer = setTimeout(() => load(attempt + 1), 15_000);
@@ -77,7 +82,7 @@ export function UniverseHost() {
 
   return layer ? (
     <SkyBoundary>
-      <layer.Layer workerUrl={WORKER_URL} startedAt={layer.at} />
+      <layer.Layer workerUrl={here(WORKER_URL)} startedAt={layer.at} />
     </SkyBoundary>
   ) : null;
 }

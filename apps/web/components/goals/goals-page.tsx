@@ -1,9 +1,9 @@
 "use client";
 
 import type { GoalList } from "@stellar/db";
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
+import { Link } from "@/components/ui/link";
 import { GearIcon } from "@/components/ui/icons";
 import { Page, PageHeader } from "@/components/ui/page";
 import { useMounted } from "@/components/ui/use-media";

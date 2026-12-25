@@ -1,4 +1,4 @@
-import { refuseInDemo } from "./demo";
+import { ask } from "./demo";
 import type { ErrorBody, ErrorCode } from "@stellar/shared";
 
 /** Error thrown for any non-2xx answer from our own API. */
@@ -31,10 +31,9 @@ export interface ApiOptions {
 
 /** Same-origin JSON call with the `{ error: { code, message } }` envelope turned into a typed error. */
 export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
-  refuseInDemo();
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await ask(path, {
       method: options.method ?? (options.body === undefined ? "GET" : "POST"),
       headers: options.body === undefined ? undefined : { "Content-Type": "application/json" },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),

@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { DEMO_START, demoPath, isDemoPath } from "@/lib/paths";
 import { getConfig } from "@/lib/server/config";
 import { AUTH_COOKIE } from "@/lib/server/supabase-cookie";
 
@@ -7,7 +8,8 @@ import { AUTH_COOKIE } from "@/lib/server/supabase-cookie";
  *  - unconfigured        → everything goes to /setup
  *  - configured, no session cookie → /lock (PIN entry)
  *  - configured, signed in → /setup and /lock bounce back to the app
- *  - /demo is always reachable; with the demo cookie the app pages are too
+ *  - /demo and everything under it is always reachable, and is all the demo needs
+ *  - with the demo turned on, the app's own pages lead to their twins under /demo
  * Only the presence of the session cookie is checked here, so navigation never
  * waits on the network; the data itself is protected by RLS.
  */
@@ -21,7 +23,16 @@ function isConfigured(): boolean {
 }
 
 export function proxy(req: NextRequest) {
-  const { pathname } = req.nextUrl;
+  const { pathname, search } = req.nextUrl;
+  // Turned on with a cookie at /demo/start. Its pages are static shells with no data in them;
+  // every API still requires the owner's session, and in demo mode the client never calls one
+  // (lib/client/demo.ts).
+  const demo = req.cookies.get("sp-demo")?.value === "1";
+  if (isDemoPath(pathname))
+    return demo || pathname === DEMO_START
+      ? NextResponse.next()
+      : NextResponse.redirect(new URL(DEMO_START, req.url));
+
   const configured = isConfigured();
 
   if (!configured) {
@@ -30,17 +41,7 @@ export function proxy(req: NextRequest) {
       : NextResponse.redirect(new URL("/setup", req.url));
   }
 
-  // The demo switch is public. It turns on a cookie that lets a visitor reach the app's
-  // pages, which are static shells with no data in them; every API still requires the
-  // owner's session, and in demo mode the client never calls one (lib/client/demo.ts).
-  if (pathname === "/demo") return NextResponse.next();
-  const demo = req.cookies.get("sp-demo")?.value === "1";
-  if (demo) {
-    // Signing in and setup are not part of the demo: leave it first.
-    return pathname === "/lock" || pathname === "/setup"
-      ? NextResponse.redirect(new URL("/demo", req.url))
-      : NextResponse.next();
-  }
+  if (demo) return NextResponse.redirect(new URL(demoPath(pathname + search), req.url));
 
   const signedIn = req.cookies
     .getAll()

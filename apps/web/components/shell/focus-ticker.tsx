@@ -4,11 +4,14 @@ import { isDue } from "@stellar/shared";
 import { useEffect } from "react";
 import { type FocusCache, keys, queryClient } from "@/lib/client/cache";
 import { timerAction, toTimerState, watchFocusEvents } from "@/lib/client/data/focus";
+import { isDemo } from "@/lib/client/demo";
 import { useFocus } from "@/lib/client/data/hooks";
 import { serverNow } from "@/lib/client/session";
 
 /** How long to wait for the server's scheduler before this client advances the phase itself. */
 const FALLBACK_MS = 2500;
+/** The demo has no scheduler to wait for. */
+const DEMO_FALLBACK_MS = 250;
 /** A phase that ended longer ago than this was not ended on this screen. */
 const STALE_MS = 8000;
 
@@ -38,7 +41,7 @@ export function FocusTicker() {
       }
       if (isDue(toTimerState(state), serverNow())) timerAction("advance");
     };
-    const delay = Math.max(0, endsAt - serverNow()) + FALLBACK_MS;
+    const delay = Math.max(0, endsAt - serverNow()) + (isDemo() ? DEMO_FALLBACK_MS : FALLBACK_MS);
     const t = setTimeout(() => void fire(), delay);
     return () => {
       cancelled = true;

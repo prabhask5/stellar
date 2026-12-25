@@ -17,7 +17,7 @@
     },
     "zip": {
       "dependsOn": ["build"],
-      "outputs": [".output/*.zip", "../web/public/extension/*.zip"]
+      "outputs": [".output/*.zip", "../web/public/extension/**"]
     },
     "@stellar/web#build": {
       "dependsOn": ["^build", "@stellar/extension#zip"],

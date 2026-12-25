@@ -1,7 +1,9 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { here } from "@/lib/client/demo";
+import { usePath } from "@/lib/client/path";
 import { useUi } from "@/lib/client/ui-store";
 import { NAV } from "./nav";
 
@@ -19,7 +21,7 @@ function typing(target: EventTarget | null): boolean {
 /** Global keys: N new task, 1–5 pages. (Space on Focus and ⌘K live with their features.) */
 export function Shortcuts() {
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = usePath();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -28,7 +30,7 @@ export function Shortcuts() {
       if (document.querySelector('[role="dialog"]') || useUi.getState().locked) return;
       if (e.key === "n" || e.key === "N") {
         e.preventDefault();
-        if (pathname !== "/tasks") router.push("/tasks");
+        if (pathname !== "/tasks") router.push(here("/tasks"));
         // Give the page a moment to mount when navigating.
         setTimeout(() => useUi.getState().focusQuickAdd(), pathname === "/tasks" ? 0 : 120);
         return;
@@ -37,7 +39,7 @@ export function Shortcuts() {
       const item = Number.isInteger(index) ? NAV[index] : undefined;
       if (item && e.key.length === 1) {
         e.preventDefault();
-        router.push(item.href);
+        router.push(here(item.href));
       }
     };
     window.addEventListener("keydown", onKey);

@@ -1,7 +1,7 @@
 "use client";
 
-import { usePathname } from "next/navigation";
 import { type ComponentType, useCallback, useEffect, useState } from "react";
+import { usePath } from "@/lib/client/path";
 import { calm } from "@/lib/client/motion";
 import { useSync } from "@/lib/client/sync-store";
 
@@ -10,7 +10,7 @@ const KEY = "sp-been-home";
 /** Nothing stored on this device, and never was: the flight home is fetched and flown once. */
 export function HomecomingGate() {
   const fresh = useSync((s) => s.fresh);
-  const pathname = usePathname();
+  const pathname = usePath();
   const [Flight, setFlight] = useState<ComponentType<{ onDone: () => void }> | null>(null);
   useEffect(() => {
     if (!fresh) return;

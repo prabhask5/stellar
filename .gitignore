@@ -16,6 +16,7 @@ apps/web/public/sw.js.map
 apps/web/public/swe-worker-*.js
 apps/*/public/universe-worker.js
 apps/web/public/extension/*.zip
+apps/web/public/extension/pages
 tests/test-results
 tests/playwright-report
 tests/**/.tmp

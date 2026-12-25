@@ -2,15 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { Switch } from "@/components/ui/switch";
-import { enterDemo, exitDemo, isDemo } from "@/lib/client/demo";
+import { demoOn, enterDemo, exitDemo } from "@/lib/client/demo";
 
 /**
  * The public demo switch. On: the app opens on sample data that exists only in this tab.
- * Off: back to the PIN screen. Nothing here, and nothing in demo mode, reads the owner's data.
+ * Off: back here. Nothing here, and nothing in demo mode, reads the owner's data.
  */
 export function DemoSwitch() {
   const [on, setOn] = useState(false);
-  useEffect(() => setOn(isDemo()), []);
+  useEffect(() => setOn(demoOn()), []);
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[440px] flex-col justify-center gap-6 px-6 py-10">
       <div>
@@ -46,7 +46,7 @@ export function DemoSwitch() {
       {on && (
         <button
           type="button"
-          onClick={enterDemo}
+          onClick={() => enterDemo()}
           className="flex h-12 items-center justify-center rounded-button bg-accent font-semibold text-accent-ink"
         >
           Open the demo

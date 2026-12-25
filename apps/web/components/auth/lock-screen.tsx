@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/cx";
 import { SKY, useSkyView } from "@/components/universe/use-sky-view";
 import { api, ApiRequestError } from "@/lib/client/api";
+import { isDemo } from "@/lib/client/demo";
 import { deviceKind, deviceName } from "@/lib/client/device";
 import { loadLight } from "@/lib/client/light";
 import { calm, play, SOFT } from "@/lib/client/motion";
@@ -12,6 +13,7 @@ import { PinPad } from "./pin-pad";
 const PIN_LENGTH_KEY = "sp-pin-length";
 
 export function rememberedPinLength(): number | null {
+  if (isDemo()) return null;
   try {
     const n = Number(localStorage.getItem(PIN_LENGTH_KEY));
     return n >= 6 && n <= 12 ? n : null;
@@ -21,6 +23,8 @@ export function rememberedPinLength(): number | null {
 }
 
 export function rememberPinLength(length: number): void {
+  // The demo's PIN says nothing about the owner's.
+  if (isDemo()) return;
   try {
     localStorage.setItem(PIN_LENGTH_KEY, String(length));
   } catch {
@@ -29,6 +33,7 @@ export function rememberPinLength(length: number): void {
 }
 
 export function forgetPinLength(): void {
+  if (isDemo()) return;
   try {
     localStorage.removeItem(PIN_LENGTH_KEY);
   } catch {

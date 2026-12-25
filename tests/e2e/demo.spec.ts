@@ -1,6 +1,7 @@
-// Demo mode (/demo): the real interface on sample data, for visitors to the owner's
-// instance. The promise under test is absolute: no request for data ever leaves the
-// browser, the owner's data never appears, and nothing done in the demo is kept.
+// Demo mode (everything under /demo): the real interface on sample data, for visitors to the
+// owner's instance. The promises under test are absolute: no request for data ever leaves the
+// browser, the owner's data never appears, nothing done in the demo is kept, and it needs
+// nothing from outside /demo, so the rest of an instance can be closed to the world.
 import { expect as baseExpect, type Page, type Request } from "@playwright/test";
 import {
   ensureConfigured,
@@ -34,7 +35,7 @@ function watchData(page: Page): string[] {
 async function tour(page: Page): Promise<void> {
   await expect(page.getByTestId("demo-banner")).toBeVisible();
   await expect(page.getByTestId("today-card")).toContainText("Plan the week");
-  await page.goto("/tasks");
+  await page.goto("/demo/tasks");
   await expect(page.getByTestId("today-tab")).toContainText("Call the dentist");
   // Changes work, on screen.
   await page.getByLabel("Task name").first().fill("Tried the demo");
@@ -45,21 +46,22 @@ async function tour(page: Page): Promise<void> {
     .getByRole("checkbox", { name: /Tried the demo/ })
     .click();
   await expectInvariants(page, "demo tasks");
-  await page.goto("/goals");
+  await page.goto("/demo/goals");
   await expect(page.getByRole("button", { name: /^Open Health/ })).toBeVisible();
-  await page.goto("/routines");
+  await page.goto("/demo/routines");
   await expect(page.getByTestId("day-panel")).toContainText("Meditate");
-  await page.goto("/focus");
+  await page.goto("/demo/focus");
   await hydrated(page);
   await page.getByRole("button", { name: "Start focus" }).click();
   await expect(page.getByTestId("focus")).toHaveAttribute("data-status", "running");
-  await page.goto("/settings");
+  await page.goto("/demo/settings");
   await expect(page.getByRole("heading", { name: "General" })).toBeVisible();
   // Nothing on the page asked the server for anything, so nothing failed to load.
   await page.waitForTimeout(500);
   await expect(page.getByTestId("data-status")).toHaveCount(0);
-  for (const hidden of ["Security", "Connection", "Data", "Extension"])
-    await expect(page.getByRole("heading", { name: hidden, exact: true })).toHaveCount(0);
+  // What only a server can say is there too, made up in the browser.
+  await expect(page.getByTestId("connection")).toContainText("https://database.example.com");
+  await expect(page.getByTestId("api-tokens")).toContainText("Morning Shortcut");
   await expectInvariants(page, "demo settings");
 }
 
@@ -79,44 +81,123 @@ test.describe("demo mode", () => {
     await page.goto("/demo");
     await expect(page.getByRole("heading", { name: "Try the demo" })).toBeVisible();
     await page.getByRole("switch", { name: "Demo mode" }).click();
-    await page.waitForURL((u) => u.pathname === "/");
+    await page.waitForURL((u) => u.pathname === "/demo");
     await tour(page);
     expect(data, "requests for data made in demo mode").toEqual([]);
     await expect(page.getByText(SECRET)).toHaveCount(0);
 
     // Nothing was kept: no sync queue, no cached copy, and a reload starts over.
     expect(
-      await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name)),
+      await page.evaluate(async () =>
+        (await indexedDB.databases()).map((d) => d.name).filter((n) => !/serwist/.test(n ?? "")),
+      ),
     ).toEqual([]);
-    await page.goto("/tasks");
+    await page.goto("/demo/tasks");
     await expect(page.getByTestId("today-tab")).toContainText("Call the dentist");
     await expect(page.getByText("Tried the demo")).toHaveCount(0);
     expect((await sql(`select count(*)::int as n from sp_tasks`))[0]!.n).toBe(1);
   });
 
-  test("the demo cookie opens pages, never data", async ({ page, request, baseURL }) => {
+  test("with everything but /demo closed, the demo is whole", async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    // As behind Cloudflare Access with one exception: anything else leads to a sign-in.
+    const closed: string[] = [];
+    await context.route("**/*", (route) => {
+      const { origin, pathname } = new URL(route.request().url());
+      if (origin === baseURL && /^\/demo(\/|$)/.test(pathname)) return route.fallback();
+      closed.push(`${route.request().method()} ${origin === baseURL ? pathname : origin}`);
+      return route.fulfill({ status: 403, body: "Sign in" });
+    });
+    await page.goto("/demo");
+    await page.getByRole("switch", { name: "Demo mode" }).click();
+    await page.waitForURL((u) => u.pathname === "/demo");
+    await tour(page);
+    // From page to page, a sheet, the emoji, and the sky.
+    await page.getByRole("link", { name: "Goals" }).filter({ visible: true }).click();
+    await expect(page).toHaveURL(/\/demo\/goals$/);
+    await page.getByRole("button", { name: "New goal list" }).click();
+    await page.getByRole("button", { name: /^Emoji/ }).click();
+    await expect(page.getByLabel("Search emoji")).toBeVisible();
+    await expect(page.locator('.sp-universe[data-ready="true"]')).toBeAttached({ timeout: 20_000 });
+    expect(closed).toEqual([]);
+  });
+
+  test("while it is on, the app's own addresses lead into the demo", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    // Off, there is only the switch.
+    const off = await request.get("/demo/tasks", { maxRedirects: 0 });
+    baseExpect(off.headers().location).toMatch(/\/demo\/start$/);
+
+    await page.context().addCookies([{ name: "sp-demo", value: "1", url: baseURL! }]);
+    for (const [from, to] of [
+      ["/", "/demo"],
+      ["/tasks?tab=all", "/demo/tasks?tab=all"],
+      ["/settings", "/demo/settings"],
+      ["/lock", "/demo/lock"],
+      ["/setup", "/demo/setup"],
+    ] as const) {
+      await page.goto(from);
+      await expect(page).toHaveURL(baseURL + to);
+      await expect(page.getByTestId("demo-banner")).toBeVisible();
+    }
+    // Left, a visitor is at the switch, and the app asks for the PIN again.
+    await page.goto("/demo");
+    await page.getByRole("button", { name: "Exit" }).click();
+    await expect(page).toHaveURL(/\/demo\/start$/);
+    await expect(page.getByRole("switch", { name: "Demo mode" })).not.toBeChecked();
+    await page.goto("/tasks");
+    await expect(page).toHaveURL(/\/lock/);
+  });
+
+  test("the demo cookie opens pages, never data", async ({ request }) => {
     const cookie = { Cookie: "sp-demo=1" };
     for (const path of [
       "/api/v1/tasks",
       "/api/v1/auth/session",
       "/api/v1/export",
+      "/api/v1/tokens",
       "/api/setup/connection",
     ]) {
       const res = await request.get(path, { headers: cookie });
       baseExpect(res.status(), path).toBe(401);
     }
+    // Nor does the address: there is no API of the demo's.
+    baseExpect((await request.get("/demo/api/v1/tasks", { headers: cookie })).status()).toBe(404);
     // The page a visitor receives has no data in it at all.
-    const html = await (await request.get("/tasks", { headers: cookie })).text();
+    const html = await (await request.get("/demo/tasks", { headers: cookie })).text();
     expect(html).not.toContain(SECRET);
-    // Signing in is not part of the demo.
+  });
+
+  test("the demo installs as an app of its own", async ({ page, request, baseURL }) => {
+    const manifest = await (await request.get("/demo/manifest.webmanifest")).json();
+    expect(manifest).toMatchObject({ id: "/demo", start_url: "/demo", scope: "/demo" });
+    for (const icon of manifest.icons)
+      baseExpect((await request.get(icon.src)).ok(), icon.src).toBe(true);
     await page.context().addCookies([{ name: "sp-demo", value: "1", url: baseURL! }]);
-    await page.goto("/lock");
-    await expect(page).toHaveURL(/\/demo$/);
-    // Leaving the demo leads to the PIN screen like any signed-out visitor.
-    await page.getByRole("switch", { name: "Demo mode" }).click();
-    await expect(page).toHaveURL(/\/lock/);
-    await page.goto("/tasks");
-    await expect(page).toHaveURL(/\/lock/);
+    await page.goto("/demo");
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+      "href",
+      "/demo/manifest.webmanifest",
+    );
+    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", /^\/demo\//);
+    // Its own service worker, which leaves the planner's pages alone, keeps it for offline.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const scope = (await navigator.serviceWorker.getRegistration())?.scope;
+            const keys = await (await caches.open("stellar-pages-v1-demo")).keys();
+            return [new URL(scope ?? "http://none/").pathname, keys.length];
+          }),
+        { timeout: 30_000 },
+      )
+      .toEqual(["/demo", 6]);
   });
 
   test("on the owner's own signed-in browser, the demo shows and touches none of their data", async ({
@@ -127,22 +208,34 @@ test.describe("demo mode", () => {
     // First the real app, so this browser holds the owner's cached data and session.
     await page.goto("/tasks");
     await expect(page.getByTestId("today-tab")).toContainText(SECRET);
+    const stored = () =>
+      page.evaluate(() =>
+        Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith("sp-"))),
+      );
 
     // In through the button in the owner's own Settings.
     await page.goto("/settings");
     await hydrated(page);
+    const before = await stored();
     await page.getByRole("button", { name: /Demo mode/ }).click();
     await expect(page.getByTestId("demo-banner")).toBeVisible();
     const data = watchData(page);
-    await page.goto("/");
     await tour(page);
     expect(data, "requests for data made in demo mode").toEqual([]);
-    for (const path of ["/", "/tasks", "/goals", "/routines", "/focus", "/settings"]) {
-      await page.goto(path);
+    for (const path of ["", "/tasks", "/goals", "/routines", "/focus", "/settings", "/lock"]) {
+      await page.goto(`/demo${path}`);
       await expect(page.getByTestId("demo-banner")).toBeVisible();
       await expect(page.getByText(SECRET)).toHaveCount(0);
     }
+    // Signing out of the demo signs nobody out, and forgets nothing.
+    await page.goto("/demo/settings");
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page).toHaveURL(/\/demo\/lock$/);
+    const mine = ({ "sp-last-active": _, ...rest }: Record<string, string>) => rest;
+    expect(mine(await stored())).toEqual(mine(before));
+
     // Out of the demo: the owner's data is as it was, and nothing from the demo followed.
+    await page.goto("/demo");
     await page.getByRole("button", { name: "Exit" }).click();
     await page.waitForURL((u) => u.pathname === "/");
     await page.goto("/tasks");

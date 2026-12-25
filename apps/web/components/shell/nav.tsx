@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 import {
   type ComponentType,
   type CSSProperties,
@@ -9,6 +7,8 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import { usePath } from "@/lib/client/path";
+import { Link } from "@/components/ui/link";
 import { cx } from "@/components/ui/cx";
 import {
   FocusIcon,
@@ -94,7 +94,7 @@ function Thumb({ at, axis }: { at: number; axis: "X" | "Y" }) {
 
 /** Phone: floating glass pill with five destinations. */
 export function TabBar() {
-  const pathname = usePathname();
+  const pathname = usePath();
   return (
     <nav
       aria-label="Main"
@@ -139,7 +139,7 @@ const ITEM =
 
 /** Tablet: icon rail. Desktop: sidebar with labels. */
 export function SideNav() {
-  const pathname = usePathname();
+  const pathname = usePath();
   const settingsActive = isActive(pathname, "/settings");
   return (
     <nav

@@ -30,6 +30,7 @@ import { ProgressBar } from "@/components/ui/progress";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { SKY, useSkyView } from "@/components/universe/use-sky-view";
 import { api, ApiRequestError } from "@/lib/client/api";
+import { ask, here } from "@/lib/client/demo";
 import { deviceKind, deviceName } from "@/lib/client/device";
 import { loadLight } from "@/lib/client/light";
 import { play, SOFT } from "@/lib/client/motion";
@@ -76,7 +77,7 @@ export function SetupWizard() {
       const wanted = new URLSearchParams(window.location.search).get("step");
       if (s.stage === "complete") {
         if (wanted === "profile" || wanted === "done") setStep(wanted);
-        else window.location.replace("/");
+        else window.location.replace(here("/"));
       } else if (s.pinReset) setStep("pin");
       else if (s.stage === "pin") setStep("pin");
       else if (s.stage === "database") setStep("database");
@@ -517,6 +518,7 @@ const BRINGS: Record<string, string> = {
   events: "Events",
   remove_universe_progression: "A lighter universe",
   every_device: "A star for every device",
+  api_tokens: "API tokens",
 };
 const brings = (name: string): string => {
   const plain = name.replace(/_/g, " ");
@@ -601,7 +603,7 @@ function Database({ onBack, onNext }: { onBack: () => void; onNext: () => void }
     setPhase("running");
     setMessage(null);
     try {
-      const res = await fetch("/api/setup/migrate", { method: "POST", credentials: "same-origin" });
+      const res = await ask("/api/setup/migrate", { method: "POST", credentials: "same-origin" });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
@@ -633,7 +635,7 @@ function Database({ onBack, onNext }: { onBack: () => void; onNext: () => void }
           setPhase("done");
         } else if (event.method === "manual") {
           finished = true;
-          const text = await fetch("/api/setup/sql", { credentials: "same-origin" }).then((r) =>
+          const text = await ask("/api/setup/sql", { credentials: "same-origin" }).then((r) =>
             r.text(),
           );
           setSql(text);
@@ -1058,7 +1060,7 @@ function Profile({ onNext }: { onNext: () => void }) {
 
 // ── 6. done ─────────────────────────────────────────────────────────────────
 function Done({ state }: { state: SetupState }) {
-  const enter = () => window.location.replace("/");
+  const enter = () => window.location.replace(here("/"));
   return (
     <div>
       <div className="text-center">

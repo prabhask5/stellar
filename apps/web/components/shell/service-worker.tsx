@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { here } from "@/lib/client/demo";
 import { toast } from "@/lib/client/toast";
 
 /**
@@ -38,8 +39,8 @@ export function ServiceWorker() {
     let interval: ReturnType<typeof setInterval> | null = null;
     const register = async () => {
       try {
-        const registration = await navigator.serviceWorker.register("/sw.js", {
-          scope: "/",
+        const registration = await navigator.serviceWorker.register(here("/sw.js"), {
+          scope: here("/"),
           updateViaCache: "none",
         });
         offerUpdate(registration);

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { cx } from "@/components/ui/cx";
 import { GroupedList } from "@/components/ui/grouped-list";
 import { DownloadIcon } from "@/components/ui/icons";
+import { here } from "@/lib/client/demo";
 import { Section } from "./parts";
 
 const PACKAGES = [
@@ -48,7 +49,7 @@ export function ExtensionSection() {
     void Promise.all(
       PACKAGES.map(async (p) => {
         try {
-          const res = await fetch(p.file, { method: "HEAD", cache: "no-store" });
+          const res = await fetch(here(p.file), { method: "HEAD", cache: "no-store" });
           return [p.id, res.ok] as const;
         } catch {
           return [p.id, false] as const;
@@ -91,7 +92,7 @@ export function ExtensionSection() {
                 <span className="text-footnote text-fg-2">Not included in this build</span>
               ) : (
                 <a
-                  href={available[p.id] ? p.file : undefined}
+                  href={available[p.id] ? here(p.file) : undefined}
                   download
                   aria-disabled={available[p.id] === undefined || undefined}
                   className={cx(

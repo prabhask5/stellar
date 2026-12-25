@@ -22,7 +22,6 @@ import {
   sendStageInput,
   setUniverseState,
 } from "@stellar/universe/state";
-import Link from "next/link";
 import {
   type ComponentType,
   type ReactNode,
@@ -32,6 +31,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Link } from "@/components/ui/link";
 import { Slide } from "@/components/light/slide";
 import { TaskRow } from "@/components/tasks/task-row";
 import { Arc, Limb, Orbit } from "@/components/ui/celestial";

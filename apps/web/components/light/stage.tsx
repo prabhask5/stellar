@@ -1,7 +1,7 @@
 "use client";
 
-import { usePathname } from "next/navigation";
 import { Component, type ReactNode } from "react";
+import { usePath } from "@/lib/client/path";
 import { withLight } from "@/lib/client/light";
 
 const ORDER = ["/", "/tasks", "/goals", "/routines", "/focus", "/settings"];
@@ -59,7 +59,7 @@ class Theatre extends Component<Props> {
 }
 
 export function Stage({ children }: { children: ReactNode }) {
-  const path = usePathname();
+  const path = usePath();
   return (
     <>
       <div className="sp-veil" aria-hidden="true" data-home={path === "/" || undefined} />

@@ -225,6 +225,7 @@ There are no accounts: one owner, one PIN.
 
 - Precaches the app shell (every hashed JS and CSS file, fonts, icons).
 - Serves pages stale-while-revalidate, so a cached open is instant and the app starts offline; any route falls back to the cached shell. Pages are static shells, and list detail is a query parameter (`/tasks?list=…`), so every page is precacheable.
+- When a page is answered with a redirect (the PIN screen, or a sign-in in front of the instance whose session ran out), the next opening asks the network first, so that the owner gets to sign in and the installed app to its update. Without a network the cached shell still opens.
 - **Never caches API or Supabase responses.** Data lives in the persisted query cache and the outbox; signing out deletes both.
 - On activating a new version it drops the cached page shells, because they point at script files the new precache just removed.
 - Shows push notifications and focuses or opens the app when one is tapped.
@@ -327,7 +328,17 @@ The glass is lit by the galaxy behind it, and pages, sheets and loading are lit 
 
 ## Demo mode
 
-`/demo` runs the real interface on invented data held in memory (`lib/client/demo.ts`, `demo-data.ts`). One cookie (`sp-demo`) lets a visitor reach the page shells, which contain no data. In demo mode `api()`, `getSession()` and `getSupabase()` refuse before touching the network, the outbox neither stores nor sends, and the persisted cache is never opened. Every API still requires the owner's session. No demo user or rows exist, so it can't leak or damage the owner's data.
+Everything under `/demo` is the real interface on invented data: `/demo/tasks` is `/tasks`. It is there for visitors, and it is where every screen, state and animation of the app is looked at. No demo user or rows exist, so it can't leak or damage the owner's data.
+
+**The address decides.** `lib/paths.ts` turns the app's paths into the demo's and back. The pages in `app/demo/` re-export the app's own, `usePath()` tells components which page they are on in the app's own names, `Link` (`components/ui/link.tsx`) and `here()` stay on the side they are on, and `isDemo()` reads the address.
+
+**The switch** is one cookie (`sp-demo`), turned on at `/demo/start`. While it is on, `proxy.ts` leads the app's own pages to their twins under `/demo`; while it is off, `/demo/*` leads to the switch. The pages are static shells without data, and every API still requires the owner's session.
+
+**One path is all of it.** Scripts, styles and fonts are served from `/demo/_next` for the whole app (`assetPrefix`), and rewrites in `next.config.ts` give the demo its icons, emoji, worker, manifest and service worker there too. So an instance can be closed with a sign-in in front (Cloudflare Access, for example) with `/api` and `/demo` as its only exceptions. `demo.spec.ts` proves it by refusing every other request.
+
+**Nothing leaves the tab.** `ask()` is the one way to our own server; in the demo it is answered by a stand-in for it (`lib/client/demo-server.ts`), which also has the sample tables (`demo-data.ts`). `getSession()` and `getSupabase()` refuse, the outbox neither stores nor sends, notifications are played, view preferences stay in memory, and neither the persisted cache nor what the app keeps in `localStorage` about the owner is touched.
+
+**Scenes** (`components/demo`): `scenes.ts` names everything there is to see, by group, and says how it comes about. `world` in the stand-in is how things are going (a slow server, no answer, a wrong key, a locked PIN), `hands.ts` taps and types like a person and plays what another device or a lost connection would do, `runner.ts` gives every scene the same fresh start, and `director.tsx` is the bar with the list, Previous, Next and Again. "Less motion" and "No 3D graphics" play a device that has them (`demo-look.ts`). The extension's popup and blocked page are the built ones in a frame: `apps/extension/scripts/publish-zips.mjs` copies them next to the zips with a stand-in for `browser` (`stand-in.js`), and `components/demo/extension.tsx` holds their state and shares the demo's timer with them. `demo-scenes.spec.ts` plays every scene.
 
 ## Design system
 
@@ -391,6 +402,7 @@ End-to-end tests run **with animations on**, because reduced motion once hid a n
 - **Live behind content too**: a sky that stops when you open a list reads as broken. Drawing in a worker costs the main thread nothing; the price is GPU time and battery, which reduced motion and the Low tier cut.
 - **End to end against the standalone build with animations on**: it is the artefact the image runs.
 - **Demo mode is client-only**: no demo user or rows exist.
+- **The demo is a path, not a flag**: a sign-in in front of an instance can only be told about paths.
 
 ## Limits and future work
 

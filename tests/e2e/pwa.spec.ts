@@ -230,6 +230,36 @@ test.describe("PWA", () => {
     await expect(page.getByTestId("focus")).toHaveAttribute("data-status", "paused");
   });
 
+  test("shown the way to a sign-in, the installed app goes there the next time it opens", async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(/webkit/.test(info.project.name), "WebKit hides these requests from a test");
+    await page.goto("/tasks");
+    await waitForWarmShell(page);
+    const told = () =>
+      page.evaluate(async () =>
+        Boolean(await (await caches.open("stellar-pages-v1")).match("/__elsewhere")),
+      );
+    expect(await told()).toBe(false);
+
+    // The session ran out where only the way to a page can say so.
+    await context.clearCookies();
+    await context.route("**/api/**", (route) => route.abort());
+    await page.goto("/tasks");
+    await expect(page.getByTestId("today-tab")).toBeVisible();
+    await expect.poll(told).toBe(true);
+    await page.goto("/tasks");
+    await expect(page).toHaveURL(/\/lock/);
+
+    // Signed in again, it opens from the device as before.
+    await context.unroute("**/api/**");
+    await signIn(context);
+    await page.goto("/tasks");
+    await expect(page.getByTestId("today-tab")).toBeVisible();
+    await expect.poll(told).toBe(false);
+  });
+
   test("a new version shows a Reload toast", async ({ page }) => {
     await page.goto("/");
     await waitForServiceWorker(page);
