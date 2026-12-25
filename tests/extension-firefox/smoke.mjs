@@ -146,30 +146,45 @@ const driver = await new Builder()
 const base = `moz-extension://${UUID}`;
 /** WebDriver may not navigate to extension pages itself, so the browser loads them as the user would. */
 const openExt = async (page) => {
+  // The tab may show this very page already. It is there until the new one replaces it, and what is
+  // pressed on it in that moment is lost.
+  await driver.executeScript("window.leaving = true;");
   await driver.setContext(firefox.Context.CHROME);
   await driver.executeScript(
     `gBrowser.selectedBrowser.fixupAndLoadURIString(arguments[0], { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });`,
     `${base}/${page}`,
   );
   await driver.setContext(firefox.Context.CONTENT);
-  await driver.wait(async () => (await driver.getCurrentUrl()).startsWith(base), 15_000);
+  await driver.wait(
+    async () =>
+      (await driver.getCurrentUrl()).startsWith(`${base}/${page}`) &&
+      (await driver
+        .executeScript("return !window.leaving && document.readyState === 'complete';")
+        .catch(() => false)),
+    15_000,
+    `${page} did not open`,
+  );
 };
 const text = async (css) => (await driver.findElement(By.css(css))).getText();
 // The popup renders again as its data arrives, so a button found a moment ago can be gone by the
 // time it is clicked ("The element with the reference … is stale", once in CI on "End"). Find
 // and click in one step until both succeed; any other error is the test's.
 const click = (xpath) =>
-  driver.wait(async () => {
-    try {
-      await (await driver.findElement(By.xpath(xpath))).click();
-      return true;
-    } catch (error) {
-      if (error.name === "StaleElementReferenceError" || error.name === "NoSuchElementError") {
-        return false;
+  driver.wait(
+    async () => {
+      try {
+        await (await driver.findElement(By.xpath(xpath))).click();
+        return true;
+      } catch (error) {
+        if (error.name === "StaleElementReferenceError" || error.name === "NoSuchElementError") {
+          return false;
+        }
+        throw error;
       }
-      throw error;
-    }
-  }, 15_000);
+    },
+    15_000,
+    `nothing to press at ${xpath}`,
+  );
 const api = (script, ...args) => driver.executeAsyncScript(script, ...args);
 
 try {
@@ -269,24 +284,38 @@ try {
       await driver.switchTo().window(handles[0]);
       await openExt("popup.html");
       await click("//button[contains(@aria-label, 'End')]");
-      await driver.wait(async () => {
-        const n = await api(
-          "const done = arguments[0]; browser.declarativeNetRequest.getDynamicRules().then((r) => done(r.length));",
-        );
-        return n === 0;
-      }, 15_000);
+      await driver.wait(
+        async () => {
+          const n = await api(
+            "const done = arguments[0]; browser.declarativeNetRequest.getDynamicRules().then((r) => done(r.length));",
+          );
+          return n === 0;
+        },
+        15_000,
+        "the blocking rules are still there",
+      );
       await driver.switchTo().window(handles[1]);
-      await driver.wait(until.elementLocated(By.xpath("//*[contains(., 'Open again.')]")), 15_000);
+      await driver.wait(
+        until.elementLocated(By.xpath("//*[contains(., 'Open again.')]")),
+        15_000,
+        "the block page does not open again",
+      );
       // The page re-renders as focus ends, so an element found a moment ago may be gone by the
       // time it is read. Find and read in one step until both succeed.
-      const label = await driver.wait(async () => {
-        try {
-          const control = await driver.findElement(By.xpath("//a[contains(@href, 'reddit.com')]"));
-          return (await control.getText()) || false;
-        } catch {
-          return false;
-        }
-      }, 15_000);
+      const label = await driver.wait(
+        async () => {
+          try {
+            const control = await driver.findElement(
+              By.xpath("//a[contains(@href, 'reddit.com')]"),
+            );
+            return (await control.getText()) || false;
+          } catch {
+            return false;
+          }
+        },
+        15_000,
+        "the block page does not say where it goes",
+      );
       return `on the way back to ${label}`;
     },
   );
