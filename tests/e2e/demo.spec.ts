@@ -220,6 +220,18 @@ test.describe("demo mode", () => {
     await page.getByRole("button", { name: /Demo mode/ }).click();
     await expect(page.getByTestId("demo-banner")).toBeVisible();
     const data = watchData(page);
+    // The app's service worker hands the demo over to the demo's own. That is not an update:
+    // the page is not opened again under the owner's hands, and offers no new version.
+    let opened = 0;
+    page.on("domcontentloaded", () => opened++);
+    await page.waitForFunction(
+      () => navigator.serviceWorker.controller?.scriptURL.endsWith("/demo/sw.js"),
+      null,
+      { timeout: 30_000 },
+    );
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
+    expect(opened, "times it was opened again").toBe(0);
+    await expect(page.getByText("New version available")).toHaveCount(0);
     await tour(page);
     expect(data, "requests for data made in demo mode").toEqual([]);
     for (const path of ["", "/tasks", "/goals", "/routines", "/focus", "/settings", "/lock"]) {

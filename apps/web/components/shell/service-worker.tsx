@@ -13,9 +13,15 @@ export function ServiceWorker() {
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
     let reloading = false;
+    /**
+     * Whether this page already runs on its own worker. The demo is within the reach of the
+     * app's, which has it until the demo's own arrives: that is no new version of anything.
+     */
+    const url = new URL(here("/sw.js"), window.location.origin).href;
+    const controlled = () => navigator.serviceWorker.controller?.scriptURL === url;
 
     const offerUpdate = (registration: ServiceWorkerRegistration) => {
-      if (!registration.waiting || !navigator.serviceWorker.controller) return;
+      if (!registration.waiting || !controlled()) return;
       toast("New version available", {
         id: "sw-update",
         duration: 60 * 60 * 1000,
@@ -32,8 +38,7 @@ export function ServiceWorker() {
       reloading = true;
       window.location.reload();
     };
-    const hadController = Boolean(navigator.serviceWorker.controller);
-    if (hadController)
+    if (controlled())
       navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
 
     let interval: ReturnType<typeof setInterval> | null = null;
@@ -50,7 +55,7 @@ export function ServiceWorker() {
           // now, when the new worker is found: on a first install nothing controls the page
           // yet, but the worker can have taken control by the time "installed" is heard,
           // and the first visit would be told there is a new version.
-          const replacing = Boolean(navigator.serviceWorker.controller);
+          const replacing = controlled();
           installing?.addEventListener("statechange", () => {
             if (replacing && installing.state === "installed") offerUpdate(registration);
           });
