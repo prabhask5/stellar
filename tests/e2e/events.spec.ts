@@ -5,13 +5,6 @@ import { expectInvariants } from "./support/invariants";
 
 const OWNER = "(select id from auth.users where email = 'owner@stellar.local')";
 
-/** A time zone in which it is noon now, so that tomorrow is about twelve hours away whenever the test runs.
- *  (`Etc/GMT-5` is five hours ahead of UTC.) */
-function noonNow(): string {
-  const ahead = 12 - new Date().getUTCHours();
-  return ahead === 0 ? "UTC" : `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
-}
-
 test.describe("upcoming events", () => {
   test.beforeAll(async ({ request }) => {
     await ensureConfigured(request);
@@ -22,7 +15,6 @@ test.describe("upcoming events", () => {
   });
 
   test("add an event, watch it count down, edit it, delete it and undo", async ({ page }) => {
-    await sql(`update sp_settings set timezone = '${noonNow()}'`);
     await page.goto("/goals");
     const section = page.getByTestId("upcoming-events");
     await expect(section.getByRole("heading", { name: "Upcoming events" })).toBeVisible();
