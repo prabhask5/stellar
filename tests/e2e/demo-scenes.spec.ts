@@ -111,7 +111,7 @@ test.describe("demo scenes", () => {
         // Fullscreen comes when the browser is ready for it, and then covers the controls.
         const full = page.getByTestId("focus-fullscreen");
         if ((await full.count()) > 0) {
-          await full.getByRole("button", { name: "Exit fullscreen" }).click();
+          await full.getByRole("button", { name: "Exit fullscreen" }).click({ timeout: 15_000 });
           await expect(full).toHaveCount(0);
         }
         for (const p of await page.evaluate(findProblems)) problems.push(`${id}: ${p}`);

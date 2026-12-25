@@ -1210,3 +1210,10 @@ html[data-tier="low"] .sp-moon {
     transition: none !important;
   }
 }
+
+/* The demo's controls stay clear of the one button of a timer that fills a phone. */
+@media (max-width: 640px) and (orientation: portrait) {
+  html[data-fullscreen] [data-demo-tools] > [data-demo-bar] {
+    margin-top: 60px;
+  }
+}

@@ -61,6 +61,7 @@ export function Director() {
       {overlay && <OverlayView key={scene?.id} overlay={overlay} />}
       <div
         ref={drag.ref}
+        data-demo-bar=""
         className="pointer-events-none fixed inset-x-0 z-[120] flex justify-center px-3"
         style={{ top: "max(8px, var(--sat))" }}
         {...drag.on}
