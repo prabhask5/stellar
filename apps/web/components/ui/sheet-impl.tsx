@@ -482,7 +482,7 @@ function Pane({
           className={cx(
             "sp-sheet fixed z-[61] flex flex-col overflow-hidden rounded-hero outline-none",
             wide
-              ? "left-[calc(50%+var(--nav-w)/2)] top-1/2 max-h-[min(86dvh,760px)] w-[calc(100vw-var(--nav-w)-48px)] translate-x-(--at-x) translate-y-(--at-y) [--at-x:-50%] [--at-y:-50%]"
+              ? "left-1/2 top-1/2 max-h-[min(86dvh,760px)] w-[calc(100vw-48px)] translate-x-(--at-x) translate-y-(--at-y) [--at-x:-50%] [--at-y:-50%]"
               : "bottom-2 left-[max(8px,var(--sal))] right-[max(8px,var(--sar))]",
             !wide &&
               (detent === "large"

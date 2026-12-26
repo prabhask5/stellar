@@ -403,6 +403,21 @@ test.describe("iPhone feel", () => {
   const LONG =
     "Ask the insurance company whether the new policy covers the bike when it is parked outside overnight in another town";
 
+  test("a dialog is in the middle of the window, over the sidebar as well", async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "desktop", "a window with a sidebar");
+    await page.goto("/demo/tasks");
+    await hydrated(page);
+    await arrived(page);
+    await page.getByRole("button", { name: /^Edit Call the dentist/ }).click();
+    const middle = async () => {
+      const box = await page.getByRole("dialog").boundingBox();
+      return box && Math.round(box.x + box.width / 2);
+    };
+    await expect.poll(middle).toBe(page.viewportSize()!.width / 2);
+  });
+
   async function addLong(page: Page) {
     await page.goto("/demo/tasks");
     await hydrated(page);
@@ -411,6 +426,22 @@ test.describe("iPhone feel", () => {
     const name = page.locator(`[data-task="${LONG}"] .truncate`).first();
     await name.scrollIntoViewIfNeeded();
     await arrived(page);
+    // Holding is listened for a moment after the page is there, and a page that moves ends it.
+    await expect(page.locator('html[data-touch-feel="on"]')).toBeAttached();
+    await page.evaluate(
+      () =>
+        new Promise<void>((rest) => {
+          let was = NaN;
+          let frames = 0;
+          const look = () => {
+            frames = window.scrollY === was ? frames + 1 : 0;
+            was = window.scrollY;
+            if (frames >= 10) rest();
+            else requestAnimationFrame(look);
+          };
+          look();
+        }),
+    );
     return name;
   }
 
