@@ -4,7 +4,7 @@ import type { NextRequest } from "next/server";
 import { appleTokensChanged } from "./apple-push";
 import { type ReadyConfig, requireConfig } from "./config";
 import { ApiError, clientIp } from "./http";
-import { endStreams } from "./live";
+import { endStreams, streamsAreOn } from "./live";
 import { rateLimit } from "./rate-limit";
 import { OWNER_EMAIL } from "./setup";
 import { adminClient, decodeJwt, statelessClient } from "./supabase";
@@ -142,6 +142,7 @@ export async function registerDevice(tokenId: string, name: string): Promise<Dev
         .update({ device_id: data.id })
         .eq("id", tokenId);
       if (linked.error) throw new ApiError("upstream_error", linked.error.message);
+      streamsAreOn(tokenId, data.id);
     }
     return { ...data, kind: data.kind as DeviceInfo["kind"], current: true };
   });

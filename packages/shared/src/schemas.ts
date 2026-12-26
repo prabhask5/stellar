@@ -107,6 +107,11 @@ export const zDevice = z.object({
   created_at: zTimestamp,
   revoked_at: zTimestamp.nullable(),
   current: z.boolean().optional(),
+  online: z
+    .boolean()
+    .nullable()
+    .optional()
+    .describe("Whether it is here now. Null when nobody listens on `/live`: then nobody can tell"),
   star: z
     .number()
     .int()
@@ -703,7 +708,14 @@ export const zSync = z.object({
   settings: zSettings,
   focus: z.object({ state: zFocusState, settings: zFocusSettings }),
   devices: z.array(
-    zDevice.pick({ id: true, name: true, kind: true, star: true, last_seen_at: true }),
+    zDevice.pick({
+      id: true,
+      name: true,
+      kind: true,
+      star: true,
+      last_seen_at: true,
+      online: true,
+    }),
   ),
   tables: z.object({
     task_lists: zSyncTable(zTaskList),

@@ -36,6 +36,7 @@ export const GET = api(async (req) => {
         const write = (text: string) => controller.enqueue(encoder.encode(text));
         const listener: Listener = {
           tokenId: auth.tokenId ?? null,
+          deviceId: auth.deviceId ?? null,
           send(text) {
             if ((controller.desiredSize ?? 0) < -UNREAD_MAX) return false;
             try {

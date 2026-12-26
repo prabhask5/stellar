@@ -163,7 +163,7 @@ A refused operation is dropped rather than retried, so one bad operation can nev
 
 ## Realtime
 
-`apps/web/lib/client/realtime.ts` opens **one** authenticated channel, `sp:<userId>`, subscribed to Postgres changes on the tables in `REALTIME_TABLES` (the timer, its settings, block lists and sites, tasks, goals, routines, logs, events, settings, quotes) filtered to the owner, plus Presence, which says which devices are here (their stars are lit).
+`apps/web/lib/client/realtime.ts` opens **one** authenticated channel, `sp:<userId>`, subscribed to Postgres changes on the tables in `REALTIME_TABLES` (the timer, its settings, block lists and sites, tasks, goals, routines, logs, events, settings, quotes) filtered to the owner, plus Presence, which says which devices are here (their stars are lit). A device with an API token is there by way of the server (see [The live stream](#the-live-stream)).
 
 - **Which device did it.** Every row carries `changed_by`. A change by another device goes through `lib/client/light/remote.ts`: when it means something (a task done, a goal moved on), it plays in the sky out of that device's star, and if its row is on the screen a light falls onto it first and the row changes as it lands.
 
@@ -177,6 +177,7 @@ An app of the owner's own knows this server's address and an API token, and noth
 
 - **One subscription, however many listen** (`live-upstream.ts`): opened for the first, closed after the last, with the owner's own token, which is renewed before it runs out. It counts as open when Realtime says that its database listener is, not when the channel has joined. Lost, it is opened again after 1 s, doubling to 30 s, and whatever was missed counts as a change.
 - **Realtime is a hint, the database is the truth.** Realtime drops changes under load, and focus sessions and devices are not in its publication. So every hint, and every 3 s while somebody listens, asks `sp_live()`: the clock and a mark, which is another one whenever a row, a tombstone or a device's name or star is. The same mark is no event, so a stream says nothing when nothing has changed.
+- **Who is here.** The subscription is the web app's own channel, with its Presence: the server says there which tokens' devices have a stream open, so their stars are lit, and hears which browsers are open. Both together are `online` in `/sync` and `/devices`, and part of the mark. When nobody listens the server is not in the channel and `online` is null.
 - **Together.** Changes within 50 ms are one event, and a burst that does not end gives one at least every 400 ms.
 - **Who may listen** is asked again every 30 s; revoking a token ends its streams at once. A server holds 20 streams. They end when the app goes or the server stops, so a deployment never waits for one.
 - **Nothing on the way may hold it back**: `Cache-Control: no-cache, no-transform` (no compression, by Next or a proxy) and `X-Accel-Buffering: no`.

@@ -351,6 +351,8 @@ try {
       const ready = await live.heard("ready", 0, 20_000);
       is("It is listening", Boolean(ready), true);
       if (!ready) return;
+      const { devices: known, device_id } = await must("GET", "/sync");
+      is("This device is here", known.find((d) => d.id === device_id)?.online, true);
       const id = randomUUID();
       const took = [];
       const pulled = [];
