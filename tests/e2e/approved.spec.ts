@@ -149,6 +149,8 @@ async function evenOut(page: Page): Promise<void> {
       /* What the app can do besides, that the approved pictures have no place for. */
       [role=dialog] button[aria-label^=Edit], .film-bar, [data-testid=manage-routines] { visibility: hidden !important }
       .film-more, [data-testid=session-log] ~ button { display: none !important }
+      /* How far to look, on a phone too: asked for after the pictures were approved. */
+      [data-reach] { display: none !important }
       /* A second more or less since each was opened. */
       .count .sx b, [data-unit=seconds] { visibility: hidden !important }
       /* Whole days until an event: by the calendar in the app, by the clock in the approved one. */

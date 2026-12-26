@@ -49,6 +49,12 @@ const nextConfig: NextConfig = {
         headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
       },
       {
+        // Always the same name, whatever is in them: something on the way that keeps one for a
+        // while (Cloudflare does, for hours) would mix an old one with a new page.
+        source: "/:demo(demo)?/:file(sw.js|universe-worker.js)",
+        headers: [{ key: "Cache-Control", value: "no-store" }],
+      },
+      {
         // The demo's own service worker looks after /demo as well as what is under it.
         source: "/demo/sw.js",
         headers: [{ key: "Service-Worker-Allowed", value: "/demo" }],

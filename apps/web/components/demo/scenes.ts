@@ -420,12 +420,14 @@ const pages: Scene[] = [
   {
     id: "looking-around",
     name: "Looking further out",
-    note: "Drag the galaxy, and change how far you look.",
+    note: "Your galaxy, its neighbours, and everything.",
     at: "/",
     play: async (h) => {
       await h.sky();
       const group = '[aria-label="How far to look"] [role="radio"]';
-      const steps = [...document.querySelectorAll<HTMLElement>(group)];
+      const steps = [...document.querySelectorAll<HTMLElement>(group)].filter(
+        (el) => el.getClientRects().length > 0,
+      );
       for (const step of [...steps.slice(1), steps[0]]) {
         step?.click();
         await h.wait(2600);

@@ -158,6 +158,22 @@ test.describe("universe", () => {
     await shot("universe-home");
   });
 
+  test("how far to look can be chosen on every screen, and stays", async ({ page }) => {
+    await setQuality("balanced");
+    await page.goto("/");
+    await galaxyReady(page);
+    const reach = page.locator('[aria-label="How far to look"]:visible');
+    await expect(reach).toHaveCount(1);
+    for (const name of ["Neighbours", "Everything"]) {
+      await reach.getByRole("radio", { name }).click();
+      await expect(reach.getByRole("radio", { name })).toBeChecked();
+    }
+    await nav(page, "Tasks");
+    await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
+    await nav(page, "Universe");
+    await expect(reach.getByRole("radio", { name: "Everything" })).toBeChecked();
+  });
+
   test("one canvas, live on every page", async ({ page }) => {
     await setQuality("balanced");
     await page.goto("/");
