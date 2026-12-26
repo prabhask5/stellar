@@ -204,6 +204,7 @@ async function same(shot: Shot, what: string): Promise<void> {
   expect(shot.difference, what).toBeLessThan(SAME);
 }
 
+/** A goal that is reached is two galaxies colliding now, which the prototype did not have. */
 const EVENTS: [CosmicEvent, number[]][] = [
   [{ type: "task_created", id: "t1" }, [600, 1400, 2400]],
   [{ type: "task_completed", id: "t1" }, [400, 920, 1600, 4000, 9000]],
@@ -213,7 +214,6 @@ const EVENTS: [CosmicEvent, number[]][] = [
   [{ type: "tasks_cleared" }, [800, 2400, 4000]],
   [{ type: "overdue_postponed", count: 4 }, [1200, 2600, 4000]],
   [{ type: "goal_progress", id: "g1", amount: 0.25 }, [600, 1600]],
-  [{ type: "goal_completed", id: "g1" }, [2000, 7000, 8600, 11000, 17000]],
   [{ type: "routine_checked", id: "r1" }, [400, 1000, 2000]],
   [{ type: "routine_day_complete", date: "2026-12-24" }, [1200, 2800, 4400]],
   [{ type: "event_arrived", id: "e1" }, [1600, 3000, 4400]],

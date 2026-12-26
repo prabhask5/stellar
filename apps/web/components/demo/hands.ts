@@ -15,13 +15,22 @@ import {
   setRows,
   upsertRow,
 } from "@/lib/client/cache";
-import { change, type World } from "@/lib/client/demo-server";
+import { here } from "@/lib/client/demo";
+import { change, remake, seed, type World } from "@/lib/client/demo-server";
+import { addDays } from "@stellar/shared";
+import { currentToday } from "@/lib/client/data/core";
 import { loadLight } from "@/lib/client/light";
+import { useToasts } from "@/lib/client/toast";
+import { useUi } from "@/lib/client/ui-store";
+import type { ExtensionProps } from "./extension";
 import { type SyncState, useSync } from "@/lib/client/sync-store";
+import { type Ghost, glide, scrollerOf } from "./ghost";
 import type { Overlay } from "./overlays";
 
 /** Another scene was chosen meanwhile. */
 export class Stopped extends Error {}
+
+const TOOLS = "[data-demo-tools]";
 
 /** Something on the page: a selector, or a control by its exact name (or a pattern for it). */
 export type What = string | RegExp | { css: string };
@@ -45,9 +54,7 @@ function nameOf(el: Element): string {
 }
 
 const shown = (el: Element): el is HTMLElement =>
-  el instanceof HTMLElement &&
-  el.getClientRects().length > 0 &&
-  !el.closest("[inert], [data-demo-tools]");
+  el instanceof HTMLElement && el.getClientRects().length > 0 && !el.closest(`[inert], ${TOOLS}`);
 
 function look(what: What): HTMLElement | null {
   // The sheet on top first, then what is under it.
@@ -63,6 +70,25 @@ function look(what: What): HTMLElement | null {
     if (el) return el;
   }
   return null;
+}
+
+/** The router of the page the controls are on. */
+let navigate: (path: string) => void = () => {};
+export const goesBy = (router: (path: string) => void): void => void (navigate = router);
+
+/** Something that is to happen in the frame a page comes in (`next` below). */
+let onPage: (() => void) | null = null;
+const nextPage = (what: () => void): void => void (onPage = what);
+export function pageCame(): void {
+  const what = onPage;
+  onPage = null;
+  what?.();
+}
+
+function isFixed(el: Element): boolean {
+  for (let at: Element | null = el; at && at !== document.body; at = at.parentElement)
+    if (getComputedStyle(at).position === "fixed") return true;
+  return false;
 }
 
 /** One moment of a finger or a mouse, as the browser would tell of it. */
@@ -107,7 +133,7 @@ function press(
 
 export type Hands = ReturnType<typeof makeHands>;
 
-/** Where a finger is, for whoever only watches. */
+/** A finger that is there for one gesture. */
 function finger(x: number, y: number) {
   const el = document.createElement("i");
   el.setAttribute("data-demo-tools", "");
@@ -122,6 +148,15 @@ function finger(x: number, y: number) {
   return { at, lift };
 }
 
+/** Somebody watches: everything is done by a hand that can be seen, at the pace of one. */
+export interface Watched {
+  ghost: Ghost;
+  /** 1 is how it is watched. The tests are in a hurry. */
+  speed: number;
+  /** Settles when the film is not paused. */
+  gate: () => Promise<void>;
+}
+
 interface Drag {
   /** Held in place before it moves. */
   hold?: number;
@@ -133,12 +168,18 @@ interface Drag {
 export function makeHands(
   signal: AbortSignal,
   show: (overlay: Overlay | null) => void,
-  film: () => boolean,
+  watched?: Watched,
 ) {
   const alive = () => {
     if (signal.aborted) throw new Stopped();
   };
-  const wait = (ms: number) =>
+  const wait = async (ms: number) => {
+    await rest(watched ? ms / watched.speed : ms);
+    if (!watched) return;
+    await watched.gate();
+    alive();
+  };
+  const rest = (ms: number) =>
     new Promise<void>((resolve, reject) => {
       const stop = () => (clearTimeout(t), reject(new Stopped()));
       if (signal.aborted) return stop();
@@ -152,7 +193,7 @@ export function makeHands(
     const end = Date.now() + ms;
     while (!ready()) {
       if (Date.now() > end) return false;
-      await wait(40);
+      await rest(40);
     }
     alive();
     return true;
@@ -169,6 +210,18 @@ export function makeHands(
   const bring = async (what: What): Promise<HTMLElement> => {
     const el = await find(what);
     const r = el.getBoundingClientRect();
+    if (watched) {
+      const middle = r.top + Math.min(r.height, innerHeight) / 2;
+      if (middle > innerHeight * 0.17 && middle < innerHeight * 0.8) return el;
+      const scroller = scrollerOf(el);
+      // What stays where it is (the tab bar) does not come nearer by scrolling.
+      if (scroller === document.scrollingElement && isFixed(el)) return el;
+      const was = scroller.scrollTop;
+      await glide(scroller, was + middle - innerHeight * 0.45, signal);
+      alive();
+      if (Math.abs(scroller.scrollTop - was) > 3) await wait(260);
+      return el;
+    }
     if (r.bottom < 100 || r.top > window.innerHeight - 100) {
       el.scrollIntoView({ block: "center", behavior: "instant" });
       await wait(120);
@@ -189,10 +242,23 @@ export function makeHands(
       const el = await bring(what);
       if ((el as HTMLButtonElement).disabled)
         await until(() => !(el as HTMLButtonElement).disabled, 4000);
-      if (film()) {
+      if (watched) {
         const r = el.getBoundingClientRect();
-        const dot = finger(r.left + Math.min(r.width / 2, 120), r.top + r.height / 2);
-        await wait(quick ? 30 : 280).finally(dot.lift);
+        const x = r.left + Math.min(r.width / 2, 120);
+        const y = r.top + r.height / 2;
+        await watched.ghost.to(x, y, signal, quick);
+        alive();
+        const under = document.elementsFromPoint(x, y).find((e) => !e.closest(TOOLS));
+        const target = under && el.contains(under) ? under : el;
+        const at = { clientX: x, clientY: y };
+        watched.ghost.down();
+        press(target, "down", 71, at);
+        try {
+          await rest((quick ? 50 : 110) / watched.speed);
+        } finally {
+          press(target, "up", 71, at);
+          watched.ghost.up();
+        }
       }
       el.click();
       await wait(60);
@@ -215,9 +281,15 @@ export function makeHands(
       );
       const y = r.height > innerHeight / 2 ? innerHeight * 0.35 : r.top + r.height / 2;
       // What is really there, under the demo's own layers.
-      const under = document.elementsFromPoint(x, y).find((e) => !e.closest("[data-demo-tools]"));
+      const under = document.elementsFromPoint(x, y).find((e) => !e.closest(TOOLS));
       const target = under ?? el;
-      const hands = [{ id: 71, dot: finger(x, y), sign: 1 }];
+      if (watched) {
+        await watched.ghost.to(x + pinch, y, signal);
+        alive();
+        watched.ghost.down();
+      }
+      const dot = watched ? { at: watched.ghost.at, lift: watched.ghost.up } : finger(x, y);
+      const hands = [{ id: 71, dot, sign: 1 }];
       if (pinch) hands.push({ id: 72, dot: finger(x, y), sign: -1 });
       const to = (t: number, sign: number) => ({
         clientX: x + sign * (dx * t + pinch),
@@ -235,7 +307,7 @@ export function makeHands(
         await wait(Math.max(hold, 120));
         const began = performance.now();
         for (let t = 0; t < 1;) {
-          await wait(14);
+          await rest(14);
           t = Math.min(1, (performance.now() - began) / ms);
           fire("move", t * t * (3 - 2 * t));
         }
@@ -252,11 +324,11 @@ export function makeHands(
       const proto = Object.getPrototypeOf(el) as object;
       const set = Object.getOwnPropertyDescriptor(proto, "value")!.set!;
       // Letter by letter for whoever watches; a key is pasted.
-      const steps = film() && !text.startsWith("eyJ") ? [...text].map((_, i) => i + 1) : [];
+      const steps = watched && !text.startsWith("eyJ") ? [...text].map((_, i) => i + 1) : [];
       for (const end of steps.length ? steps : [text.length]) {
         set.call(el, text.slice(0, end));
         el.dispatchEvent(new Event("input", { bubbles: true }));
-        if (steps.length) await wait(26);
+        if (steps.length) await wait(/[ ,.]/.test(text[end - 1]!) ? 95 : 52);
       }
       await wait(60);
     },
@@ -264,13 +336,227 @@ export function makeHands(
     async pin(digits: string): Promise<void> {
       for (const digit of digits) {
         await hands.tap(digit, true);
-        await wait(90);
+        await wait(watched ? 130 : 90);
       }
+    },
+    /** Back to the top of the page. */
+    async top(): Promise<void> {
+      if (watched) await glide(document.scrollingElement!, 0, signal);
+      else window.scrollTo({ top: 0, behavior: "instant" });
+      alive();
+    },
+    /** Out of what is on top: a sheet by its Close, a picker or a question by Escape. */
+    async closeTop(): Promise<void> {
+      const all = () => document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
+      const many = all().length;
+      const last = [...all()].at(-1);
+      const close = last?.querySelector<HTMLElement>('[aria-label="Close"]');
+      if (close && shown(close)) await hands.tap("Close");
+      else
+        (last ?? document.body).dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+        );
+      await until(() => all().length < many, 2500);
+      await wait(300);
+    },
+    /** A tap on the page itself, where there is nothing to press. */
+    async touchPage(): Promise<void> {
+      const at = { clientX: innerWidth / 2, clientY: innerHeight * 0.12 };
+      await watched?.ghost.to(at.clientX, at.clientY, signal);
+      watched?.ghost.down();
+      press(document.body, "down", 71, at);
+      await wait(110);
+      press(document.body, "up", 71, at);
+      watched?.ghost.up();
+    },
+    async hover(what: What): Promise<void> {
+      const el = await bring(what);
+      const r = el.getBoundingClientRect();
+      await watched?.ghost.to(r.left + Math.min(90, r.width / 2), r.top + r.height / 2, signal);
+      el.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    },
+    /** The other mouse button. */
+    async menu(what: What): Promise<void> {
+      const el = await bring(what);
+      const r = el.getBoundingClientRect();
+      const at = { clientX: r.left + r.width / 3, clientY: r.top + r.height / 2 };
+      await watched?.ghost.to(at.clientX, at.clientY, signal);
+      el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, ...at }));
+      await wait(400);
+    },
+    /** Two fingers on the galaxy, or a wheel. */
+    async zoom(): Promise<void> {
+      const sky = { css: "[data-universe-stage]" };
+      if (window.matchMedia("(pointer: coarse)").matches) {
+        await hands.drag(sky, 55, 40, { pinch: 55, ms: 1100 });
+        await wait(900);
+        await hands.drag(sky, -70, -30, { pinch: 125, ms: 1200 });
+        return;
+      }
+      await hands.hover(sky);
+      const stage = await find(sky);
+      for (let i = 0; i < 40; i++) {
+        const deltaY = i < 24 ? -28 : 40;
+        stage.dispatchEvent(new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true }));
+        await rest(24);
+      }
+    },
+    /** A day of the month of routines, `offset` days from today. */
+    async day(offset: number): Promise<void> {
+      const day = new Date(`${addDays(currentToday(), offset)}T12:00:00Z`).getUTCDate();
+      const cells = [...document.querySelectorAll<HTMLElement>('[role="gridcell"][aria-label]')];
+      const cell =
+        cells.find((c) => new RegExp(`\\b${day}\\b`).test(c.getAttribute("aria-label")!)) ??
+        cells[0]!;
+      cell.dataset.wanted = "";
+      await hands.tap({ css: "[data-wanted]" }).finally(() => delete cell.dataset.wanted);
+      await wait(500);
+    },
+    /** An address of the app, typed in. */
+    async visit(path: string): Promise<void> {
+      navigate(here(path));
+      await until(() => window.location.pathname === here(path));
+      await wait(500);
+    },
+    /** The page once more from the start, as when it is opened. */
+    async again(): Promise<void> {
+      useUi.setState((s) => ({ take: s.take + 1 }));
+      await wait(300);
+    },
+    /** Something that cannot be drawn comes into the app itself. */
+    async breakApp(): Promise<void> {
+      const bad = {};
+      Object.defineProperty(bad, "sky_neighbours", {
+        enumerable: true,
+        get() {
+          throw new Error("Made for the demo.");
+        },
+      });
+      queryClient.getQueryCache().find({ queryKey: keys.settings })?.setState({ data: bad });
+      await find("Reload");
+    },
+    /** A file is chosen to be imported. */
+    async file(): Promise<void> {
+      const input = (await bring({ css: "#data" })).querySelector<HTMLInputElement>(
+        'input[type="file"]',
+      )!;
+      const files = new DataTransfer();
+      const text = JSON.stringify({ format: "stellar-planner-export" });
+      files.items.add(new File([text], "stellar-planner.json", { type: "application/json" }));
+      input.files = files.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      await find("Cancel");
+    },
+    /** The extension's window over the page. */
+    async popup(how: Omit<ExtensionProps, "page">): Promise<void> {
+      show({ kind: "extension", page: "popup", ...how });
+      await wait(900);
+    },
+    /** A control in there, by its name or a selector: tapped, or written into. */
+    async inside(what: string, text?: string): Promise<void> {
+      const frame = () =>
+        document.querySelector<HTMLIFrameElement>('[data-testid="demo-extension"] iframe');
+      const look = () => {
+        const page = frame()?.contentDocument;
+        if (!page) return undefined;
+        if (/^[[#.]|^input/.test(what)) return page.querySelector<HTMLElement>(what);
+        return [...page.querySelectorAll<HTMLElement>("button")].find((b) => nameOf(b) === what);
+      };
+      await until(() => Boolean(look()));
+      const el = look();
+      const [outer, r] = [frame()?.getBoundingClientRect(), el?.getBoundingClientRect()];
+      if (!el || !outer || !r) throw new Error(`Not in the extension: ${what}`);
+      if (watched) {
+        const scale = outer.width / (frame()!.offsetWidth || outer.width);
+        const x = outer.left + (r.left + r.width / 2) * scale;
+        const y = outer.top + (r.top + r.height / 2) * scale;
+        await watched.ghost.to(x, y, signal, what.length === 1);
+        alive();
+        watched.ghost.down();
+        await rest(90 / watched.speed);
+        watched.ghost.up();
+      }
+      if (text === undefined) el.click();
+      else {
+        const field = el as HTMLInputElement;
+        const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!;
+        for (let end = watched ? 1 : text.length; end <= text.length; end++) {
+          set.call(field, text.slice(0, end));
+          field.dispatchEvent(
+            new (field.ownerDocument.defaultView as typeof window).Event("input", {
+              bubbles: true,
+            }),
+          );
+          if (watched) await wait(52);
+        }
+      }
+      await wait(watched ? 120 : 400);
+    },
+    /** Takes every message away. */
+    quiet: () => {
+      for (const { id } of useToasts.getState().toasts) useToasts.getState().dismiss(id);
+    },
+    refresh: (queryKey: readonly unknown[]) => void queryClient.invalidateQueries({ queryKey }),
+    /** Devices from years ago as well, or not; and tokens, or none. */
+    devices: (old: boolean) => (remake({ oldDevices: old }), hands.refresh(keys.devices)),
+    tokens: (some: boolean) => (remake({ tokens: some }), hands.refresh(keys.apiTokens)),
+    /** Something without a row was changed on another device. */
+    async elsewhere(star: number, id: string): Promise<void> {
+      const { elsewhere } = await loadLight();
+      elsewhere(`demo-${star}`, id);
     },
     async key(key: string): Promise<void> {
       const at = document.activeElement ?? document.body;
       at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
       await wait(60);
+    },
+
+    /** Through all of what is showing, down and up again: a page, or the sheet on top. */
+    async read(): Promise<void> {
+      const sheet = [...document.querySelectorAll('[role="dialog"]')].at(-1);
+      const scroller = sheet
+        ? [sheet, ...sheet.querySelectorAll("*")].find(
+            (el) =>
+              el.scrollHeight > el.clientHeight + 40 &&
+              /auto|scroll/.test(getComputedStyle(el).overflowY) &&
+              // Not the wheel of a time, which would be set by it.
+              !el.closest('[data-testid="time-wheel"]'),
+          )
+        : document.scrollingElement;
+      const way = scroller ? scroller.scrollHeight - scroller.clientHeight : 0;
+      if (!scroller || way < 40) return;
+      const step = scroller.clientHeight * 0.62;
+      for (let to = scroller.scrollTop + step; ; to += step) {
+        await glide(scroller, to, signal, 1100 / (watched?.speed ?? 1));
+        await wait(620);
+        if (to >= way) break;
+      }
+      await glide(scroller, 0, signal, 900 / (watched?.speed ?? 1));
+      await wait(300);
+    },
+    /** To another page, by the app's own navigation. */
+    async go(page: "" | "tasks" | "goals" | "routines" | "focus" | "settings"): Promise<void> {
+      const path = here(`/${page}`);
+      if (page === "settings" && window.innerWidth < 768) {
+        // On a phone the way there is on Home.
+        if (window.location.pathname !== here("/")) await hands.go("");
+        await hands.tap({ css: `a[href="${path}"]` });
+      } else await hands.tap({ css: `nav[aria-label="Main"] a[href="${path}"]` });
+      await until(() => window.location.pathname === path);
+      await wait(900);
+    },
+    /** Done in the very frame in which the next page comes. */
+    next: nextPage,
+    /** What pages need is taken away again: on its way, or not to be had. */
+    unload(tables: "coming" | "lost"): void {
+      change({ tables });
+      seed();
+    },
+    /** What the page shows when it is there: once more from the start, as when it opens. */
+    async arrive(): Promise<void> {
+      const { arrive: enter } = await loadLight();
+      const app = document.querySelector<HTMLElement>(".sp-app");
+      if (app) enter(app, 1);
     },
 
     /** The galaxy is there, to fly into. Without one the scene goes on after a moment. */

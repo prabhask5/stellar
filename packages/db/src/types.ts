@@ -150,6 +150,7 @@ export type Database = {
       sp_block_list_sites: {
         Row: {
           block_list_id: string
+          changed_by: string | null
           created_at: string
           id: string
           pattern: string
@@ -159,6 +160,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           block_list_id: string
+          changed_by?: string | null
           created_at?: string
           id?: string
           pattern: string
@@ -167,6 +169,7 @@ export type Database = {
         }
         Update: {
           block_list_id?: string
+          changed_by?: string | null
           created_at?: string
           id?: string
           pattern?: string
@@ -184,6 +187,7 @@ export type Database = {
       }
       sp_block_lists: {
         Row: {
+          changed_by: string | null
           created_at: string
           deleted_at: string | null
           emoji: string | null
@@ -195,6 +199,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          changed_by?: string | null
           created_at?: string
           deleted_at?: string | null
           emoji?: string | null
@@ -205,6 +210,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          changed_by?: string | null
           created_at?: string
           deleted_at?: string | null
           emoji?: string | null
@@ -344,6 +350,7 @@ export type Database = {
           active_block_list_ids: string[]
           auto_start_breaks: boolean
           auto_start_focus: boolean
+          changed_by: string | null
           created_at: string
           focus_min: number
           long_break_min: number
@@ -357,6 +364,7 @@ export type Database = {
           active_block_list_ids?: string[]
           auto_start_breaks?: boolean
           auto_start_focus?: boolean
+          changed_by?: string | null
           created_at?: string
           focus_min?: number
           long_break_min?: number
@@ -369,6 +377,7 @@ export type Database = {
           active_block_list_ids?: string[]
           auto_start_breaks?: boolean
           auto_start_focus?: boolean
+          changed_by?: string | null
           created_at?: string
           focus_min?: number
           long_break_min?: number
@@ -584,6 +593,7 @@ export type Database = {
       sp_quotes: {
         Row: {
           author: string
+          changed_by: string | null
           created_at: string
           id: string
           is_builtin: boolean
@@ -594,6 +604,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           author?: string
+          changed_by?: string | null
           created_at?: string
           id?: string
           is_builtin?: boolean
@@ -603,6 +614,7 @@ export type Database = {
         }
         Update: {
           author?: string
+          changed_by?: string | null
           created_at?: string
           id?: string
           is_builtin?: boolean
@@ -736,6 +748,7 @@ export type Database = {
       sp_settings: {
         Row: {
           birthdate: string | null
+          changed_by: string | null
           created_at: string
           lifespan_years: number
           lock_after_minutes: number | null
@@ -752,6 +765,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           birthdate?: string | null
+          changed_by?: string | null
           created_at?: string
           lifespan_years?: number
           lock_after_minutes?: number | null
@@ -767,6 +781,7 @@ export type Database = {
         }
         Update: {
           birthdate?: string | null
+          changed_by?: string | null
           created_at?: string
           lifespan_years?: number
           lock_after_minutes?: number | null
@@ -880,6 +895,7 @@ export type Database = {
       }
       sp_tombstones: {
         Row: {
+          changed_by: string | null
           deleted_at: string
           id: number
           row_id: string | null
@@ -889,6 +905,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          changed_by?: string | null
           deleted_at?: string
           id?: never
           row_id?: string | null
@@ -897,6 +914,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          changed_by?: string | null
           deleted_at?: string
           id?: never
           row_id?: string | null

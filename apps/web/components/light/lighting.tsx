@@ -20,9 +20,11 @@ const app = () => document.querySelector<HTMLElement>(".sp-app");
 const WAKES = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"] as const;
 
 /** For a goal reached, the page steps aside and you watch. Any touch brings it back. */
-const ASIDE_MS = 9000;
+const ASIDE_MS = 10_500;
 /** The tap that reached the goal, and what the hand does right after it, do not count. */
 const ASIDE_GRACE_MS = 900;
+/** Someone who has touched something this lately is in the middle of it. */
+const BUSY_MS = 4000;
 
 function useAside(wanted: boolean): void {
   useEffect(() => {
@@ -43,8 +45,13 @@ function useAside(wanted: boolean): void {
         if (page) light.arrive(page, 1, { title: false });
       });
     };
+    // Reached on another device, it is shown to whoever only looks on here.
+    let last = -Infinity;
+    const touched = () => void (last = performance.now());
+    const busy = () =>
+      performance.now() - last < BUSY_MS || document.querySelector("[role=dialog]") !== null;
     const off = onCosmic((event) => {
-      if (event.type !== "goal_completed" || event.device) return;
+      if (event.type !== "goal_completed" || (event.device && busy())) return;
       if (calm() || !skyPlace().drawn || document.hidden) return;
       if (timer) clearTimeout(timer);
       root().dataset.aside = "";
@@ -65,9 +72,11 @@ function useAside(wanted: boolean): void {
         window.addEventListener("keydown", back, true);
       }, ASIDE_GRACE_MS);
     });
+    for (const e of WAKES) window.addEventListener(e, touched, { passive: true, capture: true });
     return () => {
       off();
       back();
+      for (const e of WAKES) window.removeEventListener(e, touched, { capture: true });
     };
   }, [wanted]);
 }

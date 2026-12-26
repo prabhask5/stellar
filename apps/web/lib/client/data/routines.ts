@@ -1,6 +1,6 @@
 import type { Routine, RoutineLog } from "@stellar/db";
 import { dayCompletion, isScheduled, rankAtEnd, type RoutineSchedule } from "@stellar/shared";
-import { emitCosmic, type ScreenPoint } from "@stellar/universe/bus";
+import { emitCosmic, noticed, type ScreenPoint } from "@stellar/universe/bus";
 import { findRow, getRows, patchRow, removeRow, setRows, upsertRow } from "../cache";
 import { enqueue } from "../outbox";
 import { toast } from "../toast";
@@ -159,5 +159,5 @@ export function setRoutineLog(
       emitCosmic({ type: "routine_day_complete", date, origin });
       if (date === currentToday()) toast("Every routine is done.", { tone: "success" });
     } else emitCosmic({ type: "routine_checked", id: routineId, origin });
-  }
+  } else noticed(routineId, origin);
 }

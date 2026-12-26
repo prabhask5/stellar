@@ -16,6 +16,7 @@ import { keys, queryClient } from "@/lib/client/cache";
 import { toast, toastError } from "@/lib/client/toast";
 import { useUi } from "@/lib/client/ui-store";
 import type { Hands, What } from "./hands";
+import { launch, LONG_NAME, phone } from "./parts";
 
 export interface Scene {
   id: string;
@@ -28,8 +29,6 @@ export interface Scene {
   boot?: Boot;
   /** Where it is to be seen, when that is not everywhere. */
   on?: "phone" | "computer";
-  /** How long it is looked at in the film (film.ts), when its group's time is not right. */
-  hold?: number;
   play?: (h: Hands) => Promise<void> | undefined | void;
 }
 export interface Group {
@@ -62,18 +61,17 @@ const scrollTo = (css: string) => async (h: Hands) => {
   (await h.find({ css })).scrollIntoView({ block: "start", behavior: "instant" });
   window.scrollBy(0, -90);
 };
-const phone = () => window.innerWidth < 768;
 export const fits = ({ on }: Scene): boolean => !on || (on === "phone") === phone();
 const task = (name: string) => (t: { name: string }) => t.name === name;
 
 // ── opening ─────────────────────────────────────────────────────────────────
 const opening: Scene[] = [
   {
-    id: "launch-picture",
-    name: "The launch picture",
-    note: "What iOS shows for a moment when the installed app starts.",
+    id: "launch",
+    name: "Opening the installed app",
+    note: "iOS shows a still for a moment. It is a frame of your own galaxy: the sky takes over from the same place, and flies home.",
     at: "/",
-    play: (h) => h.show({ kind: "splash" }),
+    play: launch,
   },
   {
     id: "first-open",
@@ -515,7 +513,6 @@ const sky: Scene[] = [
     id: "goal-completed",
     name: "A goal is reached",
     note: "The page steps aside and you watch. Any touch brings it back.",
-    hold: 6500,
     at: "/goals",
     play: async (h) => {
       await h.sky();
@@ -593,7 +590,6 @@ const byHand: Scene[] = [
     name: "A swipe to the right does it",
     at: "/tasks",
     on: "phone",
-    hold: 2600,
     play: async (h) => (await settled(h), h.drag(row("Plan the week"), 150, 0)),
   },
   {
@@ -610,7 +606,6 @@ const byHand: Scene[] = [
     note: "Let go there and it is deleted. Undo brings it back.",
     at: "/tasks",
     on: "phone",
-    hold: 2600,
     play: async (h) => (await settled(h), h.drag(row("Plan the week"), -270, 0, { ms: 1000 })),
   },
   {
@@ -666,7 +661,6 @@ const byHand: Scene[] = [
     name: "The galaxy, turned by hand",
     note: "It goes on for a while when you let go.",
     at: "/",
-    hold: 2200,
     play: async (h) => {
       await h.sky();
       const sky = { css: "[data-universe-stage]" };
@@ -680,24 +674,7 @@ const byHand: Scene[] = [
     name: "Nearer, and farther",
     note: "Two fingers, or a wheel.",
     at: "/",
-    hold: 2200,
-    play: async (h) => {
-      await h.sky();
-      const sky = { css: "[data-universe-stage]" };
-      if (window.matchMedia("(pointer: coarse)").matches) {
-        await h.drag(sky, 55, 40, { pinch: 55, ms: 1100 });
-        await h.wait(900);
-        await h.drag(sky, -70, -30, { pinch: 125, ms: 1200 });
-        return;
-      }
-      const stage = await h.find(sky);
-      for (let i = 0; i < 40; i++) {
-        stage.dispatchEvent(
-          new WheelEvent("wheel", { deltaY: i < 24 ? -28 : 40, bubbles: true, cancelable: true }),
-        );
-        await h.wait(24);
-      }
-    },
+    play: async (h) => (await h.sky(), h.zoom()),
   },
 ];
 
@@ -729,6 +706,16 @@ const afar: Scene[] = [
       await h.sky();
       const like = h.rows("sp_tasks").find(task("Plan the week"))!;
       await h.made("sp_tasks", { ...like, name: "Bring the umbrella", description: null });
+    },
+  },
+  {
+    id: "afar-changed",
+    name: "Your iPhone gives a task another name",
+    note: "Whatever is done anywhere is answered: here, a star on an arm glints.",
+    at: "/tasks",
+    play: async (h) => {
+      await h.sky();
+      await h.afar("sp_tasks", task("Plan the week"), { name: "Plan next week" });
     },
   },
   {
@@ -807,6 +794,32 @@ const afar: Scene[] = [
       await h.sky();
       await h.afar("sp_routine_logs", mine, { completed: true });
     },
+  },
+  {
+    id: "afar-focus",
+    name: "The extension starts the timer",
+    at: "/focus",
+    play: async (h) => {
+      await h.sky();
+      h.timer({ left: 25 * 60, changed_by: "demo-2" });
+    },
+  },
+  {
+    id: "afar-focus-paused",
+    name: "Your iPhone pauses it",
+    at: "/focus",
+    play: async (h) => {
+      h.timer({ left: 14 * 60 });
+      await h.sky();
+      const paused_remaining_ms = 14 * 60_000;
+      h.timer({ status: "paused", phase_ends_at: null, paused_remaining_ms, changed_by: "demo-1" });
+    },
+  },
+  {
+    id: "afar-setting",
+    name: "Your iPhone changes a setting",
+    at: "/",
+    play: async (h) => (await h.sky(), h.elsewhere(1, "settings")),
   },
 ];
 
@@ -1015,7 +1028,7 @@ const sheets: Scene[] = [
       const again = row.querySelector<HTMLElement>('[aria-label^="Reschedule"]');
       if (again) again.click();
       else {
-        await menu(h, row);
+        await h.menu({ css: '[data-testid="task-row"][data-task="Plan the week"]' });
         await h.tap({ css: '[role="menu"] [role="menuitem"]:nth-of-type(3)' });
       }
     },
@@ -1026,9 +1039,7 @@ const sheets: Scene[] = [
     note: "A right click, where there is a mouse. On a phone the same is a swipe to the left.",
     on: "computer",
     at: "/tasks",
-    play: async (h) => {
-      await menu(h, await h.find({ css: '[data-testid="task-row"][data-task="Plan the week"]' }));
-    },
+    play: (h) => h.menu(row("Plan the week")),
   },
   {
     id: "sheet-list-new",
@@ -1103,15 +1114,7 @@ const sheets: Scene[] = [
     name: "A day of your routines",
     note: "A sheet on a phone; beside the month where there is room.",
     at: "/routines",
-    play: async (h) => {
-      const day = new Date(`${addDays(currentToday(), -1)}T12:00:00Z`).getUTCDate();
-      const cells = [...document.querySelectorAll<HTMLElement>('[role="gridcell"][aria-label]')];
-      const cell = cells.find((c) =>
-        new RegExp(`\\b${day}\\b`).test(c.getAttribute("aria-label")!),
-      );
-      (cell ?? cells[0])?.click();
-      await h.wait(600);
-    },
+    play: (h) => h.day(-1),
   },
   {
     id: "sheet-routines",
@@ -1178,16 +1181,13 @@ const sheets: Scene[] = [
   },
 ];
 
-/** A name that no phone has room for. */
-const LONG =
-  "Call the insurance company and ask whether the new policy covers the bike when it is parked outside overnight";
 const cutOff = (h: Hands) =>
   h.edit("sp_tasks", (rows) =>
     rows.map((t) =>
       t.name === "Call the dentist"
         ? {
             ...t,
-            name: LONG,
+            name: LONG_NAME,
             description: "Have the policy number at hand, and the photos of the lock.",
           }
         : t,
@@ -1200,7 +1200,6 @@ const readsOn: Scene[] = [
     note: "What ends in … shows in full while you hold it, or on a tap where a tap does nothing else.",
     on: "phone",
     at: "/tasks",
-    hold: 3600,
     play: async (h) => {
       cutOff(h);
       await h.wait(500);
@@ -1212,22 +1211,13 @@ const readsOn: Scene[] = [
     name: "A long name, under the mouse",
     on: "computer",
     at: "/tasks",
-    hold: 3600,
     play: async (h) => {
       cutOff(h);
-      const el = await h.find({ css: `[data-task^="Call the insurance"] .truncate` });
-      el.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+      await h.hover({ css: `[data-task^="Call the insurance"] .truncate` });
       await h.until(() => document.querySelector(".sp-tip") !== null);
     },
   },
 ];
-
-async function menu(h: Hands, row: HTMLElement): Promise<void> {
-  const r = row.getBoundingClientRect();
-  const at = { clientX: r.left + r.width / 3, clientY: r.top + r.height / 2 };
-  row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, ...at }));
-  await h.wait(400);
-}
 
 // ── nothing there ───────────────────────────────────────────────────────────
 const none = (h: Hands, ...tables: Parameters<Hands["rows"]>[0][]) => {
@@ -1666,17 +1656,7 @@ const settings: Scene[] = [
     id: "import",
     name: "Import a file?",
     at: "/settings",
-    play: async (h) => {
-      const input = (await h.bring({ css: "#data" })).querySelector<HTMLInputElement>(
-        'input[type="file"]',
-      )!;
-      const files = new DataTransfer();
-      const text = JSON.stringify({ format: "stellar-planner-export" });
-      files.items.add(new File([text], "stellar-planner.json", { type: "application/json" }));
-      input.files = files.files;
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-      await h.find("Cancel");
-    },
+    play: (h) => h.file(),
   },
 ];
 
@@ -1699,17 +1679,7 @@ const broken: Scene[] = [
     name: "The app hit a problem",
     note: "The last resort. Reload brings everything back.",
     at: "/",
-    play: async (h) => {
-      const bad = {};
-      Object.defineProperty(bad, "sky_neighbours", {
-        enumerable: true,
-        get() {
-          throw new Error("Made for the demo.");
-        },
-      });
-      queryClient.getQueryCache().find({ queryKey: keys.settings })?.setState({ data: bad });
-      await h.find("Reload");
-    },
+    play: (h) => h.breakApp(),
   },
   { id: "not-found", name: "An address that leads nowhere", at: "/nowhere" },
 ];
@@ -1787,14 +1757,8 @@ const extension: Scene[] = [
   {
     ...popup("settings", "Its settings", {}),
     play: async (h) => {
-      h.show({ kind: "extension", page: "popup" });
-      const inside = () =>
-        document
-          .querySelector<HTMLIFrameElement>('[data-testid="demo-extension"] iframe')
-          ?.contentDocument?.querySelector<HTMLElement>('[aria-label="Settings"]');
-      await h.until(() => Boolean(inside()));
-      inside()?.click();
-      await h.wait(400);
+      await h.popup({});
+      await h.inside('[aria-label="Settings"]');
     },
   },
   blocked("closed", "A blocked site", (h) => h.timer({ left: 14 * 60 })),

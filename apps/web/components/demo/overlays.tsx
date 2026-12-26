@@ -10,36 +10,39 @@ import { Extension, type ExtensionProps } from "./extension";
 
 /** What is not a page of the app, shown over it. */
 export type Overlay =
-  | { kind: "splash" }
+  | { kind: "splash"; going?: boolean }
   | { kind: "icons" }
   | { kind: "install" }
   | ({ kind: "extension" } & ExtensionProps);
 
 export function OverlayView({ overlay }: { overlay: Overlay }) {
-  if (overlay.kind === "splash") return <Splash />;
+  if (overlay.kind === "splash") return <Splash {...overlay} />;
   if (overlay.kind === "icons") return <Icons />;
   if (overlay.kind === "install") return <Install />;
   return <Extension {...overlay} />;
 }
 
-/** The picture iOS shows while the installed app starts: the one made for this screen. */
-function Splash() {
-  const mine = splash.find((s) => window.matchMedia(s.media).matches);
-  const image = mine ?? splash.find((s) => s.url.includes("393x852@3x")) ?? splash[0]!;
+/**
+ * The picture iOS shows while the installed app starts. On a phone it is the one that was made
+ * for this screen, or for the one most like it. A computer has none, and begins with the sky.
+ */
+function Splash({ going }: { going?: boolean }) {
+  const { innerWidth: w, innerHeight: h } = window;
+  if (w >= 768) return null;
+  const like = (s: { url: string }) => {
+    const [, sw, sh] = /-(\d+)x(\d+)@/.exec(s.url)!;
+    return Math.abs(Number(sw) / Number(sh) - w / h) + Math.abs(Number(sw) - w) / 1e4;
+  };
+  const image = splash.reduce((best, s) => (like(s) < like(best) ? s : best));
   return (
-    <div className="fixed inset-0 z-[80] grid place-items-center bg-[#070615]">
-      {/* The very file iOS is given: nothing may be made of it on the way. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={here(image.url)}
-        alt="The launch picture"
-        className={
-          mine
-            ? "size-full object-cover"
-            : "h-[min(760px,calc(100dvh-120px))] rounded-[44px] shadow-[0_0_0_1px_var(--sp-separator)]"
-        }
-      />
-    </div>
+    // The very file iOS is given: nothing may be made of it on the way.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={here(image.url)}
+      alt="The launch picture"
+      className="fixed inset-0 z-[80] size-full bg-[#070615] object-cover transition-opacity duration-500"
+      style={{ opacity: going ? 0 : 1 }}
+    />
   );
 }
 

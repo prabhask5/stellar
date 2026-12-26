@@ -34,6 +34,17 @@ function postponed(device: string): void {
   }, 160);
 }
 
+/** What another device did without a name of its own: its star still says so. */
+function changed(id: string, key: string, device: string): Meaning | null {
+  // A script that writes a hundred rows is one thing that happens.
+  const now = performance.now();
+  if (now - (lastChange.get(device) ?? -Infinity) < CHANGE_EVERY_MS) return null;
+  lastChange.set(device, now);
+  return { key, event: () => ({ type: "changed", id, device }) };
+}
+const lastChange = new Map<string, number>();
+const CHANGE_EVERY_MS = 500;
+
 function meaning(
   table: CollectionTable,
   before: Row | null,
@@ -53,35 +64,49 @@ function meaning(
     if (!was) return say("task_created");
     if (now.completed !== was.completed)
       return say(now.completed ? "task_completed" : "task_uncompleted");
-    return null;
+    return changed(now.id, `task:${now.id}`, device);
   }
   if (table === "sp_goals") {
     const was = before as unknown as Goal | null;
     const now = after as unknown as Goal;
-    if (!was || now.deleted_at) return null;
     const key = `goal:${now.id}`;
+    if (!was || now.deleted_at) return changed(now.id, key, device);
     if (isGoalComplete(now) && !isGoalComplete(was))
       return { key, event: () => ({ type: "goal_completed", id: now.id, device }) };
     const step = now.current_amount - was.current_amount;
-    if (now.type !== "progress" || step <= 0) return null;
+    if (now.type !== "progress" || step <= 0) return changed(now.id, key, device);
     const amount = now.total_amount ? step / now.total_amount : 0.1;
     return { key, event: () => ({ type: "goal_progress", id: now.id, amount, device }) };
   }
   if (table === "sp_routine_logs") {
     const was = before as unknown as RoutineLog | null;
     const now = after as unknown as RoutineLog;
-    if (!now.completed || was?.completed) return null;
     // Only the day that is showing has this row; the others have one of the same name.
     const shown = document.querySelector(`main [data-testid="day-panel"][data-date="${now.date}"]`);
+    const key = shown ? `routine:${now.routine_id}` : "";
+    if (!now.completed || was?.completed) return changed(now.routine_id, key, device);
     return {
-      key: shown ? `routine:${now.routine_id}` : "",
+      key,
       event: () =>
         (dayFraction(now.date) ?? 0) >= 1
           ? { type: "routine_day_complete", date: now.date, device }
           : { type: "routine_checked", id: now.routine_id, device },
     };
   }
-  return null;
+  // A list, a routine, a date to count down to.
+  return typeof after.id === "string" ? changed(after.id, `list:${after.id}`, device) : null;
+}
+
+/** Whether it was done on another device, and is to be seen. */
+const played = (device: unknown): device is string =>
+  typeof device === "string" &&
+  device !== readMeta()?.deviceId &&
+  queryClient.getQueryData<Settings>(keys.settings)?.sky_remote !== false;
+
+/** Something with no row of its own on any screen: a setting, a row that is gone. */
+export function elsewhere(device: unknown, id: string): void {
+  const what = played(device) ? changed(id, "", device) : null;
+  if (what) emitCosmic(what.event());
 }
 
 /**
@@ -95,8 +120,7 @@ export function fromAfar(
   apply: () => void,
 ): boolean {
   const device = after.changed_by;
-  if (typeof device !== "string" || device === readMeta()?.deviceId) return false;
-  if (queryClient.getQueryData<Settings>(keys.settings)?.sky_remote === false) return false;
+  if (!played(device)) return false;
   if (
     table === "sp_tasks" &&
     before &&

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COSMIC_EVENT_TYPES, type CosmicEvent, type CosmicEventType } from "@stellar/universe/bus";
 import { Camera } from "@stellar/universe/renderer/camera";
+import { Collision, COLLISION_S } from "@stellar/universe/renderer/collision";
 import { Devices } from "@stellar/universe/renderer/devices";
 import {
   CROWD_S,
@@ -37,6 +38,7 @@ function stage(): Stage {
     waves: new Waves(),
     devices,
     neighbour: new Neighbour(50),
+    collision: new Collision(),
     boost: 0,
     core: 0,
     pulse: -1,
@@ -56,8 +58,12 @@ const EVENTS: Record<CosmicEventType, CosmicEvent> = {
   routine_day_complete: { type: "routine_day_complete", date: "2026-11-25" },
   event_arrived: { type: "event_arrived", id: "e1" },
   focus_started: { type: "focus_started" },
+  focus_paused: { type: "focus_paused" },
+  focus_resumed: { type: "focus_resumed" },
   focus_break: { type: "focus_break" },
   focus_completed: { type: "focus_completed" },
+  focus_ended: { type: "focus_ended" },
+  changed: { type: "changed", id: "t1" },
   device_joined: { type: "device_joined", device: "phone" },
 };
 
@@ -135,22 +141,20 @@ describe("event catalog", () => {
     expect(first("unknown")).toEqual(first());
   });
 
-  it("calls the neighbouring galaxy past when a goal is reached", () => {
+  it("brings the neighbouring galaxy down on ours when a goal is reached", () => {
     const player = new EffectPlayer();
     const s = stage();
     offer(player, { type: "goal_completed", id: "g1" }, 0);
-    const far = s.neighbour!.distance;
-    let nearest = far;
-    for (let now = 0; now < 20_000; now += 40) {
+    let most = 0;
+    for (let now = 0; now < COLLISION_S * 1000 + 500; now += 40) {
       s.particles.count = 0;
       player.draw(s, now);
-      s.neighbour!.step(0.04);
-      nearest = Math.min(nearest, s.neighbour!.distance);
+      s.collision!.step(0.04);
+      most = Math.max(most, s.particles.count);
     }
-    expect(nearest).toBeLessThan(1);
-    // And it is back where it hangs.
-    expect(s.neighbour!.passing).toBe(false);
-    expect(s.neighbour!.distance).toBeCloseTo(far, 3);
+    expect(most).toBeGreaterThan(500);
+    expect(most).toBeLessThan(PARTICLE_CAP);
+    expect(s.collision!.on).toBe(false);
   });
 
   it("lands an item on the same arm star every time", () => {
@@ -299,7 +303,7 @@ describe("reduced motion", () => {
       // One soft point where the owner tapped; the camera stays where it is.
       expect(s.particles.count).toBe(1);
       expect(s.waves.count).toBe(0);
-      expect(s.neighbour!.passing).toBe(false);
+      expect(s.collision!.on).toBe(false);
       expect(player.draw(s, 401)).toBe(0);
     }
   });

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { type RunInput, runState, type Screen, scrolls, viewFor } from "@stellar/universe/modes";
+import {
+  type RunInput,
+  runState,
+  type Screen,
+  scrollShare,
+  viewFor,
+} from "@stellar/universe/modes";
 
 const base: RunInput = { visible: true, still: false, playing: false };
 
@@ -26,9 +32,11 @@ describe("where the camera stands", () => {
       const [x, y] = at(viewFor(path, phone));
       expect(x, path).toBeGreaterThan(0.75);
       expect(y, path).toBeLessThan(0.15);
-      expect(scrolls(viewFor(path, desk)), path).toBe(true);
+      expect(scrollShare(viewFor(path, desk)), path).toBeGreaterThan(0);
     }
-    expect(scrolls(viewFor("/", desk))).toBe(false);
+    expect(scrollShare(viewFor("/", desk))).toBe(0);
+    // The eclipse goes with the timer it is around.
+    expect(scrollShare(viewFor("/focus", desk))).toBe(1);
   });
 
   it("stands right behind the timer's ring on Focus", () => {

@@ -274,8 +274,8 @@ test.describe("universe", () => {
       page.getByRole("button", { name: "Move all to today" }).click(),
     );
 
-    // Edits, and changes that arrive from another device, emit nothing.
-    await act([], async () => {
+    // Anything else that is done is answered, too; what nobody did (the server's own work) is not.
+    await act(["changed"], async () => {
       await page.getByRole("button", { name: "Edit Brand new" }).click();
       const sheet = page.getByTestId("task-sheet");
       await sheet.getByLabel("Name").fill("Renamed");
@@ -344,8 +344,7 @@ test.describe("universe", () => {
     await act("sp_routine_logs", ["routine_day_complete"], () =>
       panel.getByRole("checkbox", { name: "Complete “Journal”" }).click(),
     );
-    // Unchecking is not in the catalog.
-    await act("sp_routine_logs", [], () =>
+    await act("sp_routine_logs", ["changed"], () =>
       panel.getByRole("checkbox", { name: /Journal/ }).click(),
     );
   });
@@ -379,20 +378,21 @@ test.describe("universe", () => {
       expect(await events(page)).toEqual(["focus_started"]);
       await expect.poll(() => events(other)).toEqual(["focus_started"]);
 
-      // Pausing and resuming are not events.
       await page.getByRole("button", { name: "Pause" }).click();
       await expect(focus).toHaveAttribute("data-status", "paused");
       await page.getByRole("button", { name: "Resume" }).click();
       await expect(focus).toHaveAttribute("data-status", "running");
-      expect(await events(page)).toEqual(["focus_started"]);
+      const held = ["focus_started", "focus_paused", "focus_resumed"];
+      expect(await events(page)).toEqual(held);
+      await expect.poll(() => events(other)).toEqual(held);
 
       // Skipped, not completed: with auto-start off the break waits, then begins.
       await page.getByRole("button", { name: "Skip phase" }).click();
       await expect(focus).toHaveAttribute("data-status", "awaiting");
       await page.getByRole("button", { name: "Start short break" }).click();
       await expect(focus).toHaveAttribute("data-status", "running");
-      expect(await events(page)).toEqual(["focus_started", "focus_break"]);
-      await expect.poll(() => events(other)).toEqual(["focus_started", "focus_break"]);
+      expect(await events(page)).toEqual([...held, "focus_break"]);
+      await expect.poll(() => events(other)).toEqual([...held, "focus_break"]);
 
       // A focus phase that runs to its end is completed, on both devices, exactly once.
       await page.getByRole("button", { name: "End session" }).click();
@@ -402,8 +402,9 @@ test.describe("universe", () => {
         `select sp__timer_apply(${OWNER}, 'start', (select version from sp_focus_state where user_id = ${OWNER}), now() - interval '24 minutes 57 seconds')`,
       );
       const full = [
-        "focus_started",
+        ...held,
         "focus_break",
+        "focus_ended",
         "focus_started",
         "focus_completed",
         "focus_break",

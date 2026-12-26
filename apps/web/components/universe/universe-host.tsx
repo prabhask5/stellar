@@ -2,11 +2,13 @@
 
 import { cosmicLog } from "@stellar/universe/bus";
 import type { UniverseLayerProps } from "@stellar/universe/react";
-import { getUniverseState, onUniverseState } from "@stellar/universe/state";
+import { getUniverseState, onUniverseState, setUniverseState } from "@stellar/universe/state";
 import { Component, type ComponentType, type ReactNode, useEffect, useState } from "react";
 import { useSyncExternalStore } from "react";
 import { here, isDemo } from "@/lib/client/demo";
+import { isStandalone } from "@/lib/client/device";
 import { whenIdle } from "@/lib/client/idle";
+import { calm } from "@/lib/client/motion";
 
 /**
  * The galaxy is decoration. If it fails (a lost context, a driver bug, an old GPU), the
@@ -51,6 +53,8 @@ export function UniverseHost() {
     (window as Window & { __stellarUniverse?: object }).__stellarUniverse ??= {
       events: cosmicLog,
     };
+    // An installed app begins as its launch picture (components/sky/launch.tsx).
+    if (isStandalone() && !calm()) setUniverseState({ launch: true });
   }, []);
 
   useEffect(() => {

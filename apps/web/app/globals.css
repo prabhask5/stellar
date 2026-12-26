@@ -26,9 +26,11 @@
   /* Space a scroll container must leave free below its content. */
   --bottom-clearance: calc(var(--tabbar-h) + var(--tabbar-bottom) + 44px);
   /* Above the title: clear of the status bar and its blur, and never tight. */
-  --page-top: max(60px, calc(var(--sat) + max(8px, var(--edge))));
+  /* The demo's caption, while it plays by itself, has a line of its own over every page. */
+  --strip: 0px;
+  --page-top: calc(max(60px, calc(var(--sat) + max(8px, var(--edge)))) + var(--strip));
   /* The bar with the small title, on phones, once the large one is scrolled away. */
-  --bar-h: calc(max(8px, calc(var(--sat) + var(--edge) / 2)) + 44px);
+  --bar-h: calc(max(8px, calc(var(--sat) + var(--edge) / 2)) + 44px + var(--strip));
   --nav-w: 0px;
   color-scheme: dark;
 }
@@ -38,7 +40,7 @@
     --page-pad: 44px;
     --nav-w: 72px;
     --bottom-clearance: max(40px, var(--sab));
-    --page-top: max(36px, calc(var(--sat) + max(12px, var(--edge))));
+    --page-top: calc(max(36px, calc(var(--sat) + max(12px, var(--edge)))) + var(--strip));
     --bar-h: 0px;
   }
 }
@@ -391,7 +393,7 @@ html[data-tier="low"] .sp-tabbar {
 
 /* Page padding helpers that include the safe areas. */
 @utility pt-safe {
-  padding-top: max(16px, calc(var(--sat) + var(--edge)));
+  padding-top: calc(max(16px, calc(var(--sat) + var(--edge))) + var(--strip));
 }
 @utility pb-safe {
   padding-bottom: max(16px, var(--sab));
@@ -446,6 +448,19 @@ html[data-tier="low"] .sp-tabbar {
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg, rgba(7, 6, 21, 0.1), rgba(7, 6, 21, 0.45));
+}
+
+/* The launch picture (components/sky/launch.tsx). A sky that cannot be drawn lets go of it. */
+.sp-launch {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 1s ease-out;
+}
+html[data-sky="css"] .sp-launch {
+  opacity: 0;
 }
 
 @keyframes sp-drift {

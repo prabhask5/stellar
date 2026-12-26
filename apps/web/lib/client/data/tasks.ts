@@ -1,6 +1,6 @@
 import type { Task, TaskList } from "@stellar/db";
 import { isOverdue, rankAtEnd, rankBetween } from "@stellar/shared";
-import { emitCosmic, type ScreenPoint } from "@stellar/universe/bus";
+import { emitCosmic, noticed, type ScreenPoint } from "@stellar/universe/bus";
 import { findRow, getRows, patchRow, removeRow, setRows, upsertRow } from "../cache";
 import { enqueue } from "../outbox";
 import { toast } from "../toast";
@@ -141,6 +141,7 @@ export function postponeOverdue(origin?: ScreenPoint): number {
       for (const m of moved)
         patchRow("sp_tasks", m.id, { due_date: m.due_date, updated_at: nowIso() });
       enqueue({ kind: "rpc", fn: "sp_restore_due_dates", args: { p_moved: moved }, rowKeys });
+      noticed(moved[0]!.id);
     },
   });
   return overdue.length;

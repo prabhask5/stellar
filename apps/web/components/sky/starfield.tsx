@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { LaunchPicture } from "./launch";
 
 /**
  * Zero-JS starfield. Rendered on the server so it is part of first paint; the
@@ -62,6 +63,7 @@ export function Starfield() {
       <div className="sp-sky__stars sp-sky__stars--twinkle" style={STYLES[1]} />
       <div className="sp-sky__stars" style={STYLES[2]} />
       <div className="sp-sky__veil" />
+      <LaunchPicture />
     </div>
   );
 }

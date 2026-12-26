@@ -357,7 +357,7 @@ export function BlockListsSheet({
         onOpenChange={onOpenChange}
         title="Block lists"
         description="Sites in the lists you switch on are blocked by the browser extension while a focus phase runs. Switch a list off to keep it without blocking it."
-        detent="large"
+        detent={lists.length > 0 ? "large" : undefined}
         width={520}
       >
         <div className="flex flex-col gap-3" data-testid="block-lists">

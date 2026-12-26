@@ -1,4 +1,5 @@
 /** Plays the scenes of the demo, one at a time, each from the same beginning. */
+import { setUniverseState } from "@stellar/universe/state";
 import { create } from "zustand";
 import { bootWith, begin, change, reset, seed } from "@/lib/client/demo-server";
 import { applyLook } from "@/lib/client/demo-look";
@@ -7,7 +8,7 @@ import { forgetPlayed } from "@/lib/client/prefs";
 import { useSync } from "@/lib/client/sync-store";
 import { useToasts } from "@/lib/client/toast";
 import { useUi } from "@/lib/client/ui-store";
-import { makeHands, Stopped } from "./hands";
+import { goesBy, makeHands, Stopped } from "./hands";
 import type { Overlay } from "./overlays";
 import { fits, type Scene, SCENES } from "./scenes";
 
@@ -15,14 +16,24 @@ interface Stage {
   scene: Scene | null;
   state: "playing" | "shown" | "failed";
   overlay: Overlay | null;
-  /** The scenes play one after the other (film.ts). */
-  film: boolean;
+  /** The journeys play (film.ts). */
+  film: Film | null;
+}
+export interface Film {
+  journey: string;
+  step: number;
+  of: number;
+  /** What is being done. */
+  caption: string;
+  paused: boolean;
+  /** Between two journeys: what comes next. */
+  chapter: boolean;
 }
 export const useStage = create<Stage>(() => ({
   scene: null,
   state: "shown",
   overlay: null,
-  film: false,
+  film: null,
 }));
 
 const KEY = "sp-demo-scene";
@@ -43,6 +54,8 @@ const frame = () => new Promise((r) => setTimeout(r, 60));
 async function clear(): Promise<void> {
   running?.abort();
   useStage.setState({ overlay: null });
+  setUniverseState({ launch: false });
+  delete document.documentElement.dataset.away;
   useUi.setState({ locked: false, commandOpen: false, openRow: null, lingering: new Set() });
   // Ends a flight, a page that has stepped aside, and a menu.
   document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
@@ -72,16 +85,13 @@ async function clear(): Promise<void> {
 async function perform(scene: Scene): Promise<void> {
   running?.abort();
   const mine = (running = new AbortController());
-  const film = () => useStage.getState().film;
-  const hands = makeHands(mine.signal, (overlay) => useStage.setState({ overlay }), film);
+  const hands = makeHands(mine.signal, (overlay) => useStage.setState({ overlay }));
   useStage.setState({ scene, state: "playing" });
   try {
     const at = new URL(here(scene.at), window.location.href).pathname;
     await hands.until(() => window.location.pathname === at, 15_000);
     await hands.find({ css: "main" });
     await hands.wait(350);
-    // Time to read what it is.
-    if (film()) await hands.wait(scene.note ? 1500 : 450);
     if (fits(scene)) await scene.play?.(hands);
     if (!mine.signal.aborted) useStage.setState({ state: "shown" });
   } catch (err) {
@@ -104,6 +114,12 @@ export async function show(scene: Scene): Promise<void> {
   }
   remember(scene.id);
   useStage.setState({ scene, state: "playing" });
+  await stand(scene);
+  await perform(scene);
+}
+
+/** The app at the beginning of something: everything closed, fresh data, the page it is on. */
+export async function stand(scene: Pick<Scene, "at" | "world">): Promise<void> {
   await clear();
   reset(scene.world);
   const url = new URL(here(scene.at), window.location.href);
@@ -116,7 +132,6 @@ export async function show(scene: Scene): Promise<void> {
   useUi.setState((s) => ({ take: s.take + 1 }));
   // Whether notifications are on is asked again when the app is looked at again.
   document.dispatchEvent(new Event("visibilitychange"));
-  await perform(scene);
 }
 
 async function waitFor(path: string): Promise<void> {
@@ -146,8 +161,9 @@ export async function finish(): Promise<void> {
 }
 
 /** When the demo opens: the scene it was opened for, or the one that was on. */
-export async function start(navigate: (path: string) => void): Promise<Scene | null> {
+export async function start(navigate: (path: string) => void, film = false): Promise<Scene | null> {
   push = navigate;
+  goesBy(navigate);
   there = true;
   applyLook();
   let was: { id?: string; opening?: boolean } = {};
@@ -158,7 +174,7 @@ export async function start(navigate: (path: string) => void): Promise<Scene | n
   }
   begin();
   const scene = SCENES.find((s) => s.id === was.id);
-  if (!scene) return null;
+  if (!scene || film) return null;
   if (was.opening) {
     remember(scene.id);
     await perform(scene);

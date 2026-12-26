@@ -520,6 +520,7 @@ const BRINGS: Record<string, string> = {
   every_device: "A star for every device",
   api_tokens: "API tokens",
   live: "An app of your own, at once",
+  every_action: "Every action in the sky",
 };
 const brings = (name: string): string => {
   const plain = name.replace(/_/g, " ");
@@ -563,14 +564,18 @@ function Migrations({ rows, failed }: { rows: MigrationRow[]; failed: boolean })
                   className={cx(
                     "shrink-0",
                     r.status === "running"
-                      ? "text-accent"
+                      ? failed
+                        ? "text-fg-2"
+                        : "text-accent"
                       : r.status === "failed"
                         ? "text-danger"
                         : "text-mint",
                   )}
                 >
                   {r.status === "running"
-                    ? "Now"
+                    ? failed
+                      ? "Stopped"
+                      : "Now"
                     : r.status === "failed"
                       ? "Failed"
                       : r.status === "pending"
@@ -578,7 +583,11 @@ function Migrations({ rows, failed }: { rows: MigrationRow[]; failed: boolean })
                         : "Done"}
                 </span>
               </span>
-              {r.error && <p className="mt-0.5 break-words text-footnote text-danger">{r.error}</p>}
+              {r.error && (
+                <p className="mt-0.5 break-words text-footnote text-danger" role="alert">
+                  {r.error}
+                </p>
+              )}
             </li>
           ))}
         </ul>
@@ -760,7 +769,8 @@ function Database({ onBack, onNext }: { onBack: () => void; onNext: () => void }
         </div>
       )}
 
-      {message && (
+      {/* What went wrong with one table is said beside it. */}
+      {message && !(phase === "failed" && rows.some((r) => r.error === message)) && (
         <p className="mt-4 break-words text-footnote text-danger" role="alert">
           {message}
         </p>

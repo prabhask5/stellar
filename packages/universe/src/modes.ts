@@ -82,6 +82,19 @@ export function viewAt(
   };
 }
 
+/**
+ * Where the installed app begins: straight above the galaxy, which fills the screen. The launch
+ * pictures are taken from here, so the still that iOS shows is the sky's own first frame.
+ */
+export const LAUNCH: PageView = viewAt("home", 0.5, 0.48, {
+  pitch: 1.25,
+  fill: 1.5,
+  yaw: 0.3,
+  ms: 0,
+});
+/** From there to where the page has it. */
+export const LAUNCH_MS = 2600;
+
 export const isPhone = (s: Screen): boolean => s.nav === 0;
 
 /** Page → where the camera stands. */
@@ -109,9 +122,13 @@ export function viewFor(pathname: string, s: Screen, reach: Reach = "home"): Pag
   return viewAt("page", x, y, { fill, pitch: 0.42, exposure: 0.95, yaw });
 }
 
-/** Behind content the galaxy rises with the page, slower than what is written on it. */
-export const SCROLL_SHARE = 0.7;
-export const scrolls = (view: PageView): boolean => view.framing === "page";
+/**
+ * How much of a page's scroll the galaxy takes part in. Behind content it rises with the page,
+ * slower than what is written on it; around the timer it stays with the timer. On Home it is held
+ * by hand and stands still.
+ */
+export const scrollShare = (view: PageView): number =>
+  view.framing === "page" ? 0.7 : view.framing === "focus" ? 1 : 0;
 
 /**
  * What the engine is doing:

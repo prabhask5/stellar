@@ -154,6 +154,9 @@ export const zApiTokenCreated = zApiToken.extend({
 export type ApiTokenCreated = z.infer<typeof zApiTokenCreated>;
 
 // ── settings ────────────────────────────────────────────────────────────────
+/** The device that made the row's last change (see `GET /devices`). Null for the server itself. */
+const zChangedBy = zId.nullable().optional();
+
 export const zSettings = z.object({
   timezone: zTimeZone,
   week_start: z.union([z.literal(0), z.literal(1)]),
@@ -166,16 +169,14 @@ export const zSettings = z.object({
   sky_remote: z.boolean().describe("Play what happens on other devices"),
   sky_aside: z.boolean().describe("The page steps aside when a goal is reached"),
   updated_at: zTimestamp.optional(),
+  changed_by: zChangedBy,
 });
-export const zSettingsUpdate = zSettings.omit({ updated_at: true }).partial();
+export const zSettingsUpdate = zSettings.omit({ updated_at: true, changed_by: true }).partial();
 export type SettingsUpdate = z.infer<typeof zSettingsUpdate>;
 
 // ── tasks ───────────────────────────────────────────────────────────────────
 const zName = (max: number) => z.string().trim().min(1, "Give it a name.").max(max);
 const zDescription = z.string().trim().max(5000).nullable();
-
-/** The device that made the row's last change (see `GET /devices`). Null for the server itself. */
-const zChangedBy = zId.nullable().optional();
 
 export const zTaskList = z.object({
   id: zId,
@@ -488,8 +489,11 @@ export const zFocusSettings = z.object({
   auto_start_focus: z.boolean(),
   active_block_list_ids: z.array(zId),
   updated_at: zTimestamp.optional(),
+  changed_by: zChangedBy,
 });
-export const zFocusSettingsUpdate = zFocusSettings.omit({ updated_at: true }).partial();
+export const zFocusSettingsUpdate = zFocusSettings
+  .omit({ updated_at: true, changed_by: true })
+  .partial();
 
 export const zFocusState = z.object({
   status: zTimerStatus,
@@ -570,6 +574,7 @@ export const zBlockList = z.object({
   deleted_at: zTimestamp.nullable(),
   created_at: zTimestamp,
   updated_at: zTimestamp,
+  changed_by: zChangedBy,
   sites: z.array(z.object({ id: zId, pattern: z.string() })).optional(),
 });
 export const zBlockListCreate = z.object({
@@ -602,6 +607,7 @@ export const zQuote = z.object({
   author: z.string(),
   is_builtin: z.boolean(),
   created_at: zTimestamp.optional(),
+  changed_by: zChangedBy,
 });
 export const zQuoteCreate = z.object({
   id: zId.optional(),

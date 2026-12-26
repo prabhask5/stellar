@@ -77,7 +77,7 @@ export interface ProbeResult {
   /** Device stars in the sky. */
   devices: number;
   /** The neighbouring galaxy is on its way past. */
-  passing: boolean;
+  colliding: boolean;
   /** Where the galaxy's centre is, in parts of the viewport. */
   core: [number, number];
   /** Of 1024 pixels sampled around the galaxy's centre, how many are not black. */

@@ -12,6 +12,8 @@ export interface DeviceStar {
   star: number;
   /** Connected right now. The others stay, dimmer. */
   online: boolean;
+  /** The one this sky is on. */
+  current?: boolean;
 }
 
 /** Where each star stands on the circle, in radians. docs/iphone-app.md lists the same table. */
@@ -38,6 +40,9 @@ export interface Star {
   online: boolean;
   /** Eased towards `online`. */
   level: number;
+  current: boolean;
+  /** Something is being done on it: 1, and fading. */
+  flare: number;
 }
 
 export class Devices {
@@ -50,8 +55,10 @@ export class Devices {
       if (!list.some((d) => d.id === this.stars[i]!.id)) this.stars.splice(i, 1);
     for (const d of list.slice(0, MAX_DEVICES)) {
       const known = this.stars.find((s) => s.id === d.id);
-      if (known) known.online = d.online;
-      else
+      if (known) {
+        known.online = d.online;
+        known.current = d.current ?? false;
+      } else
         this.stars.push({
           id: d.id,
           angle: starAngle(d.star),
@@ -59,6 +66,8 @@ export class Devices {
           born: this.seen ? now : -99,
           online: d.online,
           level: d.online ? 1 : DIM,
+          current: d.current ?? false,
+          flare: 0,
         });
     }
     if (list.length > 0) this.seen = true;
@@ -70,9 +79,18 @@ export class Devices {
     return null;
   }
 
+  /** Its star answers for what is done on it; without an id, that is this device. */
+  act(id: string | null): void {
+    for (let i = 0; i < this.stars.length; i++) {
+      const s = this.stars[i]!;
+      if (id === null ? s.current : s.id === id) s.flare = 1;
+    }
+  }
+
   step(dt: number): void {
     for (let i = 0; i < this.stars.length; i++) {
       const s = this.stars[i]!;
+      s.flare *= Math.exp(-1.6 * dt);
       s.level = lerp(s.level, s.online ? 1 : DIM, 1 - Math.exp(-2.5 * dt));
     }
   }

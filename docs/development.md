@@ -20,27 +20,28 @@ Open the app and finish `/setup` with the dev-only keys in [`dev/supabase/dev.en
 
 ## Commands
 
-| Command                                        | What it does                                                                           |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `pnpm stack:up` / `pnpm stack:down`            | Start / stop and wipe the local Supabase stack (`dev/supabase`, gateway on :54321)     |
-| `pnpm dev`                                     | Web app on :3000                                                                       |
-| `pnpm dev:seed [--keep]`                       | Fill the local instance with a realistic data set (after setup)                        |
-| `pnpm build`                                   | Extension for both browsers, zips into `apps/web/public/extension/`, then the web app  |
-| `pnpm budgets`                                 | Initial-JavaScript budget check, after a build                                         |
-| `pnpm typecheck` / `pnpm lint` / `pnpm format` | Types (apps, packages, tests), ESLint, Prettier                                        |
-| `pnpm test`                                    | Unit tests (no services)                                                               |
-| `pnpm test:db`                                 | SQL behaviour, migrations and parity (needs the stack)                                 |
-| `pnpm test:e2e [--project=<name>]`             | Playwright against the standalone build (needs the stack and a build)                  |
-| `pnpm test:firefox`                            | Real-Firefox extension smoke test (needs the stack, a build and Firefox)               |
-| `pnpm test:all`                                | All four suites                                                                        |
-| `standards run image`                          | Builds the Docker image and checks a fresh instance (needs Docker)                     |
-| `pnpm tokens`                                  | Regenerate the CSS from `tokens.json`                                                  |
-| `pnpm screenshots`                             | Regenerate the README images in `.github/assets/screenshots/` from demo mode           |
-| `pnpm --filter @stellar/db bundle`             | Re-embed the migrations after adding one                                               |
-| `pnpm --filter @stellar/db gen-types`          | Regenerate `src/types.ts` from the migrated dev stack                                  |
-| `pnpm --filter @stellar/web pwa:assets`        | Regenerate icons and iPhone splash screens from `apps/web/assets/icon.svg` (committed) |
-| `node apps/web/scripts/copy-emoji.mjs`         | Refresh the self-hosted emoji data after upgrading `emojibase-data` (committed)        |
-| `pnpm --filter @stellar/extension dev`         | Extension dev mode in Chrome (`dev:firefox` for Firefox)                               |
+| Command                                        | What it does                                                                          |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `pnpm stack:up` / `pnpm stack:down`            | Start / stop and wipe the local Supabase stack (`dev/supabase`, gateway on :54321)    |
+| `pnpm dev`                                     | Web app on :3000                                                                      |
+| `pnpm dev:seed [--keep]`                       | Fill the local instance with a realistic data set (after setup)                       |
+| `pnpm build`                                   | Extension for both browsers, zips into `apps/web/public/extension/`, then the web app |
+| `pnpm budgets`                                 | Initial-JavaScript budget check, after a build                                        |
+| `pnpm typecheck` / `pnpm lint` / `pnpm format` | Types (apps, packages, tests), ESLint, Prettier                                       |
+| `pnpm test`                                    | Unit tests (no services)                                                              |
+| `pnpm test:db`                                 | SQL behaviour, migrations and parity (needs the stack)                                |
+| `pnpm test:e2e [--project=<name>]`             | Playwright against the standalone build (needs the stack and a build)                 |
+| `pnpm test:firefox`                            | Real-Firefox extension smoke test (needs the stack, a build and Firefox)              |
+| `pnpm test:all`                                | All four suites                                                                       |
+| `standards run image`                          | Builds the Docker image and checks a fresh instance (needs Docker)                    |
+| `pnpm tokens`                                  | Regenerate the CSS from `tokens.json`                                                 |
+| `pnpm screenshots`                             | Regenerate the README images in `.github/assets/screenshots/` from demo mode          |
+| `pnpm --filter @stellar/db bundle`             | Re-embed the migrations after adding one                                              |
+| `pnpm --filter @stellar/db gen-types`          | Regenerate `src/types.ts` from the migrated dev stack                                 |
+| `pnpm --filter @stellar/web pwa:assets`        | Regenerate the icons from `apps/web/assets/icon.svg` (committed)                      |
+| `node apps/web/scripts/generate-launch.mjs`    | Take the iPhone launch pictures from the galaxy, with a Chrome (committed)            |
+| `node apps/web/scripts/copy-emoji.mjs`         | Refresh the self-hosted emoji data after upgrading `emojibase-data` (committed)       |
+| `pnpm --filter @stellar/extension dev`         | Extension dev mode in Chrome (`dev:firefox` for Firefox)                              |
 
 For the end-to-end suites, install the browsers once: `pnpm exec playwright install chromium webkit firefox`. On Linux, run the Firefox project under a virtual display: `xvfb-run -a pnpm test:e2e --project=firefox-desktop`. How the tests are laid out, and their prerequisites, is in [tests/README.md](../tests/README.md).
 

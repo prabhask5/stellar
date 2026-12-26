@@ -10,8 +10,9 @@
  *
  * The frame loop allocates nothing: every array it touches exists before the first frame.
  */
-import { type PageView, runState, SCROLL_SHARE, scrolls } from "../modes.ts";
+import { type PageView, runState, scrollShare } from "../modes.ts";
 import type { FromEngine, ProbeResult, ToEngine } from "../protocol.ts";
+import { Collision } from "./collision.ts";
 import { Camera, FOV, nearestTurn } from "./camera.ts";
 import { Devices, MAX_DEVICES, starPosition } from "./devices.ts";
 import { drawDevices, EffectPlayer, Particles, type Stage } from "./effects.ts";
@@ -29,7 +30,7 @@ import {
   type Target,
 } from "./gl.ts";
 import { Frost, STAYS } from "./frost.ts";
-import { bell, clamp, clamp01, easeInOut, lerp, rng } from "./math.ts";
+import { clamp, clamp01, easeInOut, lerp, rng } from "./math.ts";
 import { PALETTE, type Rgb } from "./palette.ts";
 import {
   bufferSize,
@@ -87,6 +88,7 @@ const RESTING_MS = 1000 / 30 - 4;
 const BUSY_MS = 900;
 const BLACK: Rgb = [0, 0, 0];
 const CENTRE = new Float32Array(3);
+const UPRIGHT = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 const NO_WAVES = new Float32Array(16);
 /** Radii of the two blur rounds of the bloom, in its own pixels. */
 const BLOOM_ROUNDS = [1, 2.4] as const;
@@ -267,6 +269,7 @@ export class Engine {
       waves: this.waves,
       devices: this.devices,
       neighbour: null,
+      collision: null,
       now: 0,
       boost: 0,
       core: 0,
@@ -331,9 +334,9 @@ export class Engine {
         return;
       case "scroll":
         this.frost.scrollTo(message.y);
-        this.scrolled = message.by * 2 * SCROLL_SHARE;
+        this.scrolled = message.by * 2 * scrollShare(this.page);
         // While the camera is on its way, it arrives at the place for no scroll at all.
-        if (this.camera.busy || !scrolls(this.page)) return;
+        if (this.camera.busy || !scrollShare(this.page)) return;
         this.camera.shiftY = this.page.shiftY + this.scrolled;
         // A still sky does not follow: it would have to be drawn again on every step.
         if (!this.still) this.wake();
@@ -427,7 +430,8 @@ export class Engine {
     const from = this.page;
     this.page = next;
     this.scrolled = 0;
-    if (next.ms <= 0 && next.framing === from.framing && this.plan.waiting === null) {
+    const sameView = next.framing === from.framing && next.pitch === from.pitch;
+    if (next.ms <= 0 && sameView && this.plan.waiting === null) {
       // Only the layout moved (a resize): the galaxy follows, and what the owner did with
       // their own hand stays.
       if (this.still) this.beginFade();
@@ -611,6 +615,7 @@ export class Engine {
     }
     this.around = null;
     this.stage.neighbour = null;
+    this.stage.collision = null;
     this.captured = false;
     if (!this.surroundings) return;
     const tier = TIERS[this.plan.current];
@@ -626,6 +631,7 @@ export class Engine {
     const neighbour = new Neighbour(tier.bodies);
     neighbour.step(0);
     this.stage.neighbour = neighbour;
+    this.stage.collision = new Collision();
     this.around = {
       galaxies: createInstances(gl, galaxies, GALAXY_STRIDE, [3, 3, 3, 4, 3]),
       web: layer(points),
@@ -746,7 +752,7 @@ export class Engine {
       this.fadeStart < 0 &&
       this.player.idle &&
       this.stage.pulse < 0 &&
-      !this.stage.neighbour?.passing &&
+      !this.stage.collision?.on &&
       this.focusLevel === this.focusTarget;
     return resting ? RESTING_MS : FASTEST_MS;
   }
@@ -782,23 +788,22 @@ export class Engine {
     this.lastTick = now;
 
     const stage = this.stage;
-    const neighbour = stage.neighbour;
+    const { neighbour, collision } = stage;
     if (live) {
       if (this.focusLevel !== this.focusTarget) {
         const next = lerp(this.focusLevel, this.focusTarget, 1 - Math.exp(-FOCUS_RATE * dt));
         this.focusLevel = Math.abs(next - this.focusTarget) < 0.002 ? this.focusTarget : next;
       }
-      // A focus phase turns the galaxy at half speed. A neighbour on its way past turns
-      // time itself faster, or nobody could wait for gravity.
-      const passing = neighbour?.passing ? 1 + 9 * bell(neighbour.progress) : 1;
-      this.time += dt * lerp(1, 0.5, this.focusLevel) * passing;
+      // A focus phase turns the galaxy at half speed. One that is pulled at turns faster.
+      this.time += dt * lerp(1, 0.5, this.focusLevel) * (1 + 4 * (collision?.pull ?? 0));
       stage.now += dt;
       stage.boost *= Math.exp(-BOOST_RATE * dt);
       if (stage.pulse >= 0) {
         stage.pulse += dt;
         if (stage.pulse > 9) stage.pulse = -1;
       }
-      neighbour?.step(Math.min(dt, 0.25)); // (gravity in longer steps throws its stars out)
+      neighbour?.step(dt);
+      collision?.step(dt);
       this.devices.step(dt);
     }
     this.camera.push = stage.boost * 0.12;
@@ -819,8 +824,9 @@ export class Engine {
       const x = neighbour.core[0]!;
       const y = neighbour.core[1]!;
       const z = neighbour.core[2]!;
-      this.particles.add(x, y, z, PALETTE.bulge, 0.75, 0.16);
-      this.particles.add(x, y, z, PALETTE.cream, 1.2, 0.05);
+      const there = collision?.standing ?? 1;
+      this.particles.add(x, y, z, PALETTE.bulge, 0.75 * there, 0.16);
+      this.particles.add(x, y, z, PALETTE.cream, 1.2 * there, 0.05);
     }
     drawDevices(stage);
     this.standing = this.particles.count;
@@ -984,6 +990,7 @@ export class Engine {
     this.colour(u.uLil, PALETTE.lilac);
     // From far out the stars of our own sky give way to the web.
     const out = clamp01((this.camera.distance - 3.4) / 5);
+    this.stand(null);
     gl.uniform4fv(u.uW ?? null, NO_WAVES);
     gl.uniform4fv(u.uWc ?? null, this.waves.look);
     this.drawLayer(this.sky, g.sky.count, 0.5 * (1 - out), 0);
@@ -991,7 +998,19 @@ export class Engine {
       this.drawLayer(around.web, around.webCount, 0.55 * out, 0, null, 0.62, 11);
       this.drawLayer(around.webGlow, around.webGlowCount, 0.017 * out, 0, PALETTE.lilac, 0, 15);
     }
+    const collision = this.stage.collision?.on ? this.stage.collision : null;
+    if (collision && collision.light > 0.01) this.drawIntruder(collision, tier.starLight);
     gl.uniform4fv(u.uW ?? null, this.waves.shape);
+    if (collision) {
+      gl.uniform4f(
+        u.uPull ?? null,
+        collision.towards[0]!,
+        collision.towards[1]!,
+        collision.towards[2]!,
+        Math.max(1e-4, collision.pull * 0.62),
+      );
+      gl.uniform1f(u.uTwist ?? null, collision.twist);
+    }
     const haze = 0.03 * Math.sqrt(22_000 / g.haze.count);
     this.drawLayer(this.haze, g.haze.count, haze, this.time, null, 0.62);
     this.drawLayer(this.stars, g.stars.count, tier.starLight, this.time, null, 0.12);
@@ -1003,10 +1022,7 @@ export class Engine {
     if (around && neighbour) {
       const fx = this.programs.fx;
       this.setView(fx);
-      gl.uniform1f(
-        fx.uniforms.uGain ?? null,
-        neighbour.passing ? 1 + 1.3 * bell(neighbour.progress) : 1,
-      );
+      gl.uniform1f(fx.uniforms.uGain ?? null, this.stage.collision?.standing ?? 1);
       gl.bindVertexArray(around.bodies.vao);
       if (neighbour.moved) {
         neighbour.moved = false;
@@ -1020,6 +1036,57 @@ export class Engine {
     }
     this.drawParticles(0, particles);
     gl.disable(gl.BLEND);
+  }
+
+  /** Where the disk that is drawn next lies: ours, or the one that comes in. */
+  private stand(other: Collision | null): void {
+    const gl = this.gl;
+    const u = this.programs.star.uniforms;
+    gl.uniformMatrix3fv(u.uM ?? null, false, other ? other.turned : UPRIGHT);
+    if (other) {
+      const { core, towards, pull } = other;
+      gl.uniform4f(u.uAt ?? null, core[0]!, core[1]!, core[2]!, other.scale);
+      // Ours is that way, and the heavier of the two.
+      gl.uniform4f(
+        u.uPull ?? null,
+        -towards[0]!,
+        -towards[1]!,
+        -towards[2]!,
+        Math.max(1e-4, pull * 1.4),
+      );
+      gl.uniform1f(u.uTwist ?? null, other.twist * 1.2);
+    } else {
+      gl.uniform4f(u.uAt ?? null, 0, 0, 0, 1);
+      gl.uniform4f(u.uPull ?? null, 0, 0, 0, 0);
+      gl.uniform1f(u.uTwist ?? null, 0);
+    }
+  }
+
+  /** The other galaxy of a collision: some of our own stars again, in cooler colours. */
+  private drawIntruder(other: Collision, starLight: number): void {
+    const g = this.galaxy;
+    if (!g || !this.stars || !this.haze || !this.knots) return;
+    const u = this.programs.star.uniforms;
+    this.stand(other);
+    this.colour(u.uYoung, PALETTE.sky);
+    this.colour(u.uDisk, PALETTE.lilac);
+    this.colour(u.uLil, PALETTE.rose);
+    const light = other.light;
+    const haze = 0.04 * Math.sqrt(22_000 / g.haze.count);
+    this.drawLayer(this.haze, Math.floor(g.haze.count * 0.9), haze * light, this.time, null, 0.5);
+    this.drawLayer(
+      this.stars,
+      Math.floor(g.stars.count * 0.4),
+      starLight * light * 1.7,
+      this.time,
+      null,
+      0.35,
+    );
+    this.drawLayer(this.knots, g.knots.count, 0.16 * light, this.time, PALETTE.sea);
+    this.stand(null);
+    this.colour(u.uYoung, PALETTE.young);
+    this.colour(u.uDisk, PALETTE.disk);
+    this.colour(u.uLil, PALETTE.lilac);
   }
 
   private renderGas(into: Target): void {
@@ -1341,7 +1408,7 @@ export class Engine {
       effects: this.player.effects().length,
       taken: this.player.taken,
       devices: this.devices.stars.length,
-      passing: this.stage.neighbour?.passing ?? false,
+      colliding: this.stage.collision?.on ?? false,
       core: [this.place[0]!, this.place[1]!],
       lit,
       frameMs: this.frameMs,
