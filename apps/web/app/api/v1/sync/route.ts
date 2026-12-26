@@ -1,5 +1,6 @@
 import { zListQuery } from "@stellar/shared";
 import { ApiError, api, json, preflight } from "@/lib/server/http";
+import { withOnline } from "@/lib/server/live";
 import { guard, rpc } from "@/lib/server/resource";
 
 export const dynamic = "force-dynamic";
@@ -15,5 +16,8 @@ export const GET = api(async (req) => {
     throw new ApiError("bad_request", "updated_since must be an ISO 8601 timestamp.");
   // The owner's singleton rows exist from the first call on.
   await rpc(auth, "sp_bootstrap");
-  return json(await rpc(auth, "sp_sync", { p_since: updated_since ?? null }));
+  const sync = await rpc<{ devices: { id: string }[] }>(auth, "sp_sync", {
+    p_since: updated_since ?? null,
+  });
+  return json({ ...sync, devices: withOnline(sync.devices) });
 });

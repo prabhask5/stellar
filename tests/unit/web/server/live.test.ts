@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 function world() {
   let mark = "a";
   let broken = false;
-  const upstreams: { on: Upstream; stopped: boolean }[] = [];
+  const upstreams: { on: Upstream; stopped: boolean; told: string[][] }[] = [];
   const read = vi.fn(async (): Promise<Cursor> => {
     if (broken) throw new Error("not now");
     return { server_time: new Date(Date.now()).toISOString(), mark };
@@ -13,9 +13,12 @@ function world() {
   const hub = createHub({
     read,
     listen(on) {
-      const one = { on, stopped: false };
+      const one = { on, stopped: false, told: [] as string[][] };
       upstreams.push(one);
-      return () => (one.stopped = true);
+      return {
+        tell: (devices) => void one.told.push([...devices]),
+        stop: () => void (one.stopped = true),
+      };
     },
   });
   const join = (over: Partial<Listener> = {}) => {
@@ -167,6 +170,75 @@ describe("GET /live, on the server's side", () => {
     await pass(LIVE.allowedMs);
     expect([phone.ended(), unsure.ended(), lost.ended()]).toEqual([true, false, true]);
     expect(w.hub.size()).toBe(1);
+  });
+
+  it("says who is here, both ways, and that this has changed", async () => {
+    const w = world();
+    expect(w.hub.online()).toBeNull();
+    const phone = w.join({ tokenId: "p", deviceId: "phone" });
+    w.realtime().here(["mac"]);
+    w.realtime().up();
+    await pass(1);
+    expect(phone.events()).toEqual(["ready"]);
+    expect([...w.hub.online()!].sort()).toEqual(["mac", "phone"]);
+    expect(w.upstreams[0]!.told).toEqual([["phone"]]);
+
+    // Another device listens. A second stream of one that is here already is no news.
+    const tablet = w.join({ tokenId: "t", deviceId: "tablet" });
+    await pass(1);
+    expect([phone.events(), tablet.events()]).toEqual([["ready", "change"], ["ready"]]);
+    const twice = w.join({ tokenId: "t", deviceId: "tablet" });
+    await pass(1);
+    twice.leave();
+    await pass(LIVE.lookMs * 2);
+    expect(phone.events()).toHaveLength(2);
+    expect(w.upstreams[0]!.told).toEqual([["phone"], ["phone", "tablet"]]);
+
+    // The web app is closed, the same is said twice, the tablet goes.
+    w.realtime().here([]);
+    w.realtime().here([]);
+    await pass(1);
+    expect(phone.events()).toHaveLength(3);
+    tablet.leave();
+    await pass(1);
+    expect(phone.events()).toHaveLength(4);
+    expect([...w.hub.online()!]).toEqual(["phone"]);
+
+    // It registers its device, and takes it away, while it listens.
+    const late = w.join({ tokenId: "l" });
+    await pass(1);
+    expect(phone.events()).toHaveLength(4);
+    w.hub.isOn("l", "late");
+    await pass(1);
+    expect(phone.events()).toHaveLength(5);
+    expect(w.hub.online()!.has("late")).toBe(true);
+    w.hub.isOn("l", null);
+    await pass(1);
+    expect(w.hub.online()!.has("late")).toBe(false);
+    late.leave();
+    phone.leave();
+    expect(w.hub.online()).toBeNull();
+  });
+
+  it("does not miss who comes while it asks", async () => {
+    const w = world();
+    const phone = w.join({ deviceId: "phone" });
+    w.realtime().up();
+    await pass(1);
+    let answer = () => {};
+    w.read.mockImplementationOnce(async () => {
+      const server_time = new Date(Date.now()).toISOString();
+      await new Promise<void>((done) => (answer = done));
+      return { server_time, mark: "a" };
+    });
+    w.realtime().look();
+    await pass(20);
+    w.realtime().here(["mac"]);
+    answer();
+    await pass(1);
+    // With the cursor of a question that was asked after, or the phone would pass it over.
+    const [said] = phone.heard.filter((t) => t.startsWith("event: change"));
+    expect(said).toContain("2026-12-25T10:00:00.021Z");
   });
 
   it("ends a revoked token's streams at once, holds only so many, and stops", async () => {

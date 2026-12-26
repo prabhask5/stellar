@@ -2,6 +2,7 @@ import { zId } from "@stellar/shared";
 import { forgetDevice, revokeToken, tokenOf } from "@/lib/server/api-tokens";
 import { logAuthEvent, revokeDevice } from "@/lib/server/auth";
 import { ApiError, api, clientIp, json, preflight } from "@/lib/server/http";
+import { streamsAreOn } from "@/lib/server/live";
 import { authenticate } from "@/lib/server/supabase";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ export const DELETE = api<{ id: string }>(async (req, params) => {
   if (auth.via === "token") {
     if (auth.deviceId !== id) throw new ApiError("not_found", "That is not this token's device.");
     await forgetDevice(id);
+    if (auth.tokenId) streamsAreOn(auth.tokenId, null);
     return json({ ok: true });
   }
   const token = await tokenOf(id);

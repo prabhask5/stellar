@@ -8,6 +8,7 @@ import {
   ensureConfigured,
   expect,
   PIN,
+  signIn,
   sql,
   test,
   uniqueIp,
@@ -104,6 +105,7 @@ test.describe("an app with an address and a token", () => {
     test.skip(info.project.name !== "desktop", "the API is exercised once");
     await wipeData();
     await sql("delete from sp_api_tokens");
+    await sql("delete from sp_devices where kind = 'ios'");
     clearLockout();
   });
 
@@ -238,6 +240,49 @@ test.describe("an app with an address and a token", () => {
     expect((await (await a.listen()).res).status).toBe(401);
     expect(await sql(`select id from sp_devices where id = '${device.id}'`)).toEqual([]);
     expect(await sql("select id from sp_apple_tokens")).toEqual([]);
+  });
+
+  test("it is here for the web app, and the web app for it", async ({
+    request,
+    page,
+    context,
+    baseURL,
+  }) => {
+    test.setTimeout(90_000);
+    const a = phone(baseURL!, (await token(request, "iPhone")).token);
+    const device = (await a.ask("POST", "/devices", { name: "Pocket phone" })).data;
+    // Nobody listens, so nobody can tell.
+    expect((await a.sync()).devices.map((d) => d.online)).not.toContain(true);
+
+    await signIn(context);
+    await page.goto("/settings");
+    const row = page.getByRole("listitem").filter({ hasText: "Pocket phone" });
+    const now = row.getByText("Now", { exact: true });
+    await expect(row).toBeVisible();
+    await expect(now).toHaveCount(0);
+
+    const live = await a.listen();
+    await live.ready();
+    await expect(now).toBeVisible();
+    const here = async () => {
+      const { devices } = await a.sync();
+      return devices
+        .filter((d) => d.online)
+        .map((d) => (d.id === device.id ? "phone" : d.kind))
+        .sort();
+    };
+    await expect.poll(here).toEqual(["phone", "web"]);
+
+    // It is told when the browser goes, and then the sync has it.
+    const before = live.changes().length;
+    await page.goto("about:blank");
+    await expect.poll(() => live.changes().length, { timeout: 15_000 }).toBeGreaterThan(before);
+    await expect.poll(here).toEqual(["phone"]);
+
+    await page.goto("/settings");
+    await expect(now).toBeVisible();
+    live.close();
+    await expect(now).toHaveCount(0, { timeout: 15_000 });
   });
 
   test("its device is the token's: signed out in Settings it is over too, everywhere it is not", async ({

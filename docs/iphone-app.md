@@ -43,7 +43,7 @@ data: {"server_time":"2026-12-25T10:00:07.120000+00:00"}
 ```
 
 - `ready` comes once the server really is listening, so nothing after it is missed.
-- `change` comes when anything a sync answers with has changed: made, edited or deleted, on any device or by the server. Changes close together become one event.
+- `change` comes when anything a sync answers with has changed: made, edited or deleted, on any device or by the server, or a device that came or went. Changes close together become one event.
 - Both carry only the newest cursor. What changed is for `/sync` to say.
 - `: beat` comes every 20 seconds and means nothing but that the line is alive.
 
@@ -55,6 +55,8 @@ The rules for the phone:
 4. Nothing for 45 seconds, not even a beat, means the line is dead. Close it and go to 3.
 5. If `/live` is missing (`404`, an older server) or keeps failing, sync every 2 seconds while the app is open.
 6. In the background, close the stream. On coming back, connect and sync.
+
+**Who is here.** While its stream is open, the phone is here: its star is lit in the web app's sky, and goes dim when the stream closes. The other way round, `devices` in a sync says of each device whether it is `online`, and a device that comes or goes is a `change` like any other. Read it only while the stream is open; without anyone listening the server cannot tell, and answers `null`.
 
 Turn off anything that waits for a whole answer: with `URLSession`, read `bytes(for:)` line by line, and set `timeoutIntervalForRequest` above 45 seconds. A server keeps 20 streams open at a time and answers `429` to the next.
 

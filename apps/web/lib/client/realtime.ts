@@ -22,6 +22,7 @@ import { recordRealtimeEvent, recordRealtimeStatus } from "./diagnostics";
 import { rememberTimeZone } from "./data/core";
 import { withLight } from "./light";
 import { hasPending } from "./outbox";
+import { type Present, presentDevices } from "../presence";
 import { readMeta, type SessionMeta } from "./session";
 import { type Db, getSupabase } from "./supabase";
 import { useSync } from "./sync-store";
@@ -181,15 +182,10 @@ function subscribe(db: Db, meta: SessionMeta, deviceKind: "web" | "pwa"): () => 
   }
 
   const countDevices = () => {
-    const state = ch.presenceState<{ device?: string }>();
-    const devices = new Set<string>();
-    for (const [key, metas] of Object.entries(state)) {
-      for (const m of metas) devices.add(m.device ?? key);
-    }
-    // "web:<id>" → the device's id, which is also its star in the sky.
-    const here = [...devices].map((d) => d.slice(d.indexOf(":") + 1)).sort();
+    const metas = Object.values(ch.presenceState<Present>()).flat();
+    const here = [...new Set(metas.flatMap((meta) => presentDevices(meta)))].sort();
     useSync.setState((s) => ({
-      devices: Math.max(1, devices.size),
+      devices: Math.max(1, here.length),
       here: here.join() === s.here.join() ? s.here : here,
     }));
     meet(here);

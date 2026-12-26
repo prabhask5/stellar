@@ -5,6 +5,9 @@
  * However many listen, the server listens once: one Realtime subscription (live-upstream.ts),
  * opened for the first and closed after the last. Realtime is a hint and no promise, so while
  * somebody listens the database is also asked every three seconds whether anything is new.
+ *
+ * It is also how such an app is here for the owner's other devices, and they for it: a device
+ * whose stream is open is online, and who is online is one of the things that change.
  */
 export interface Cursor {
   server_time: string;
@@ -15,6 +18,8 @@ export interface Cursor {
 export interface Listener {
   /** The API token it came with. */
   tokenId: string | null;
+  /** The device that token has registered. */
+  deviceId?: string | null;
   /** Writes to it. False when it has gone, or takes nothing any more. */
   send(text: string): boolean;
   end(): void;
@@ -29,12 +34,20 @@ export interface Upstream {
   change(at: number | null): void;
   /** Something may have changed. */
   look(): void;
+  /** The devices that are here some other way: the web app, open somewhere. */
+  here(deviceIds: readonly string[]): void;
+}
+
+export interface Listening {
+  /** Tells the others which devices listen on this server. */
+  tell(deviceIds: readonly string[]): void;
+  stop(): void;
 }
 
 export interface LiveDeps {
   read(): Promise<Cursor>;
-  /** Starts listening, and goes on trying. Returns how to stop. */
-  listen(on: Upstream): () => void;
+  /** Starts listening, and goes on trying. */
+  listen(on: Upstream): Listening;
 }
 
 export const LIVE = {
@@ -58,7 +71,10 @@ const say = (event: string, { server_time }: Cursor) =>
 export function createHub(deps: LiveDeps) {
   /** Those who listen, and whether they have been told that the server does. */
   const listeners = new Map<Listener, { ready: boolean }>();
-  let stopUpstream: (() => void) | null = null;
+  let upstream: Listening | null = null;
+  /** Here by the web app, as far as Realtime says. */
+  let elsewhere: readonly string[] = [];
+  let toldOf = "";
   let timers: ReturnType<typeof setInterval>[] = [];
   let join: { timer: ReturnType<typeof setTimeout>; since: number } | null = null;
   let last: Cursor | null = null;
@@ -68,10 +84,23 @@ export function createHub(deps: LiveDeps) {
   let looking: Promise<void> | null = null;
   let again = false;
 
+  const ours = () =>
+    [...new Set([...listeners.keys()].flatMap(({ deviceId }) => deviceId ?? []))].sort();
+  const online = () => new Set([...ours(), ...elsewhere]);
+  /** Somebody came, went, or got another device. */
+  const met = () => {
+    const now = ours();
+    if (now.join() === toldOf) return;
+    toldOf = now.join();
+    upstream?.tell(now);
+    if (listening) look();
+  };
+
   const drop = (listener: Listener) => {
     if (!listeners.delete(listener)) return;
     listener.end();
     if (listeners.size === 0) rest();
+    else met();
   };
   const tell = (text: string, to = [...listeners.keys()]) => {
     for (const listener of to) if (!listener.send(text)) drop(listener);
@@ -81,8 +110,11 @@ export function createHub(deps: LiveDeps) {
     const force = owed;
     owed = false;
     try {
-      const now = await deps.read();
+      // Before the cursor is taken: whoever comes meanwhile is still to be told of.
+      const here = [...online()].sort();
+      const read = await deps.read();
       if (listeners.size === 0) return;
+      const now = { ...read, mark: [read.mark, ...here].join() };
       const news = last !== null && (force || now.mark !== last.mark);
       last = now;
       const waiting: Listener[] = [];
@@ -139,7 +171,7 @@ export function createHub(deps: LiveDeps) {
 
   function wake(): void {
     let wasUp = false;
-    stopUpstream = deps.listen({
+    upstream = deps.listen({
       up() {
         // What happened while it was away has been missed.
         if (wasUp || listening) soon();
@@ -152,6 +184,12 @@ export function createHub(deps: LiveDeps) {
         soon();
       },
       look,
+      here(deviceIds) {
+        const now = [...deviceIds].sort();
+        if (now.join() === elsewhere.join()) return;
+        elsewhere = now;
+        if (listening) look();
+      },
     });
     const patience = setTimeout(nowListening, LIVE.patienceMs);
     timers = [
@@ -163,8 +201,10 @@ export function createHub(deps: LiveDeps) {
   }
   /** Nobody listens any more: nothing is left running. */
   function rest(): void {
-    stopUpstream?.();
-    stopUpstream = null;
+    upstream?.stop();
+    upstream = null;
+    elsewhere = [];
+    toldOf = "";
     for (const timer of timers) clearInterval(timer);
     timers = [];
     if (join) clearTimeout(join.timer);
@@ -189,6 +229,7 @@ export function createHub(deps: LiveDeps) {
       listeners.set(listener, { ready: false });
       if (listeners.size === 1) wake();
       else if (listening) look();
+      met();
       return () => drop(listener);
     },
     /** Ends the streams of a token that was just revoked. */
@@ -196,6 +237,14 @@ export function createHub(deps: LiveDeps) {
       for (const listener of [...listeners.keys()])
         if (listener.tokenId === tokenId) drop(listener);
     },
+    /** A token has registered its device, or taken it away, while its stream is open. */
+    isOn(tokenId: string, deviceId: string | null): void {
+      for (const listener of listeners.keys())
+        if (listener.tokenId === tokenId) listener.deviceId = deviceId;
+      met();
+    },
+    /** The devices that are here now, or null when nobody listens and nobody can tell. */
+    online: (): ReadonlySet<string> | null => (listeners.size > 0 ? online() : null),
     stop(): void {
       for (const listener of [...listeners.keys()]) drop(listener);
     },
@@ -218,3 +267,13 @@ export function hub(deps: () => LiveDeps): Hub {
 }
 
 export const endStreams = (tokenId: string): void => globalThis.__stellarLive?.end(tokenId);
+export const streamsAreOn = (tokenId: string, deviceId: string | null): void =>
+  globalThis.__stellarLive?.isOn(tokenId, deviceId);
+
+/** Says of each device whether it is here now: null when this server cannot tell. */
+export function withOnline<T extends { id: string }>(
+  devices: readonly T[],
+): (T & { online: boolean | null })[] {
+  const online = globalThis.__stellarLive?.online() ?? null;
+  return devices.map((device) => ({ ...device, online: online && online.has(device.id) }));
+}

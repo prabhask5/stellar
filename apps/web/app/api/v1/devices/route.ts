@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { registerDevice } from "@/lib/server/api-tokens";
 import { canRevokeDevices } from "@/lib/server/auth";
 import { ApiError, api, json, preflight, readJson } from "@/lib/server/http";
+import { withOnline } from "@/lib/server/live";
 import { guard } from "@/lib/server/resource";
 import { adminClient, authenticate, DEVICE_COOKIE } from "@/lib/server/supabase";
 
@@ -32,7 +33,7 @@ export const GET = api(async (req) => {
       d.id === (auth.via === "token" ? auth.deviceId : cookieDevice),
   }));
   return json({
-    data: devices,
+    data: withOnline(devices),
     can_revoke: canRevokeDevices(),
     server_time: new Date().toISOString(),
   });

@@ -1,8 +1,10 @@
 import { type Database, REALTIME_TABLES } from "@stellar/db";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
+import { randomUUID } from "node:crypto";
 import { ownerAccessToken } from "./api-tokens";
 import { requireConfig } from "./config";
 import type { LiveDeps } from "./live";
+import { presentDevices } from "../presence";
 import { adminClient } from "./supabase";
 
 /** Their deletions cannot be filtered by owner, so they are only a reason to look. */
@@ -15,6 +17,8 @@ const HARD_DELETES = [
 ];
 const FIRST_WAIT_MS = 1_000;
 const LONGEST_WAIT_MS = 30_000;
+/** Lost for longer than this, it no longer knows who is here. */
+const FORGET_MS = 10_000;
 
 type Change = { commit_timestamp?: string };
 
@@ -33,15 +37,28 @@ export const liveDeps = (): LiveDeps => ({
     let wait = FIRST_WAIT_MS;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let db: SupabaseClient<Database> | null = null;
+    let forget: ReturnType<typeof setTimeout> | undefined;
+    /** Joined, so that it can say who listens here. */
+    let joined: RealtimeChannel | null = null;
+    let devices: readonly string[] = [];
+    const self = `live:${randomUUID()}`;
+
+    const say = () => {
+      if (!joined) return;
+      void (devices.length ? joined.track({ devices, kind: "live" }) : joined.untrack()).catch(
+        () => {},
+      );
+    };
 
     const close = () => {
       const was = db;
-      db = null;
+      db = joined = null;
       if (was) void was.removeAllChannels().finally(() => was.realtime.disconnect());
     };
     const later = () => {
       if (stopped || !db) return;
       close();
+      forget ??= setTimeout(() => on.here([]), FORGET_MS);
       retry = setTimeout(() => void open(), wait);
       wait = Math.min(wait * 2, LONGEST_WAIT_MS);
     };
@@ -62,7 +79,16 @@ export const liveDeps = (): LiveDeps => ({
         return;
       }
       if (!current()) return;
-      let channel = mine.channel(`sp-live:${config.ownerUserId}`);
+      // The web app's own channel, where its devices say that they are here.
+      let channel = mine.channel(`sp:${config.ownerUserId}`, {
+        config: { presence: { key: self } },
+      });
+      const here = () =>
+        on.here(
+          Object.entries(channel.presenceState<{ device?: string; devices?: string[] }>())
+            .filter(([key]) => key !== self)
+            .flatMap(([, metas]) => metas.flatMap((meta) => presentDevices(meta))),
+        );
       for (const table of REALTIME_TABLES)
         channel = channel.on(
           "postgres_changes",
@@ -85,6 +111,12 @@ export const liveDeps = (): LiveDeps => ({
           () => current() && on.look(),
         );
       channel
+        .on("presence", { event: "sync" }, () => {
+          if (!current()) return;
+          clearTimeout(forget);
+          forget = undefined;
+          here();
+        })
         // Joined is not listening yet: the database's feed says for itself when it is there.
         .on("system", {}, (said: { extension?: string; status?: string }) => {
           if (!current() || said.extension !== "postgres_changes") return;
@@ -93,14 +125,24 @@ export const liveDeps = (): LiveDeps => ({
           on.up();
         })
         .subscribe((status) => {
-          if (current() && status !== "SUBSCRIBED") later();
+          if (!current()) return;
+          if (status !== "SUBSCRIBED") return later();
+          joined = channel;
+          say();
         });
     }
     void open();
-    return () => {
-      stopped = true;
-      clearTimeout(retry);
-      close();
+    return {
+      tell(now) {
+        devices = now;
+        say();
+      },
+      stop() {
+        stopped = true;
+        clearTimeout(retry);
+        clearTimeout(forget);
+        close();
+      },
     };
   },
 });
