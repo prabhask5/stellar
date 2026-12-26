@@ -1435,6 +1435,9 @@ const devices: Journey = {
       covers: ["afar-goal"],
       go: async (h) => {
         await shut(h);
+        // The page steps aside for whoever only looks on, not for a hand that was just here.
+        const left = performance.now();
+        await h.until(() => performance.now() - left > 4200);
         await h.afar("sp_goals", named("Give a talk"), { completed: true, completed_at: now() });
       },
       hold: 12_500,
