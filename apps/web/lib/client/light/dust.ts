@@ -71,7 +71,10 @@ function bones(ink: Element, origin: DOMRect): Bone[] {
       else if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
         const line = document.createRange();
         line.selectNodeContents(node);
-        for (const r of line.getClientRects()) text(r);
+        // What is cut off with … is as long as the room it has.
+        const cut = node.parentElement?.closest(".truncate")?.getBoundingClientRect().right;
+        for (const r of line.getClientRects())
+          text(cut && r.right > cut ? new DOMRect(r.x, r.y, cut - r.x, r.height) : r);
       }
     }
   };

@@ -98,7 +98,7 @@ function Tiles({ c }: { c: Countdown }) {
             data-bone="box"
             className={cx(
               "sp-count flex h-[74px] min-w-0 flex-1 flex-col items-center justify-center gap-1 md:h-[84px] md:w-[76px] md:flex-none",
-              i === 4 && "max-md:hidden",
+              i === 4 && "max-lg:hidden",
             )}
           >
             <span
