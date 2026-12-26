@@ -114,6 +114,13 @@ test.describe("PWA", () => {
     expect(await splash.count()).toBeGreaterThanOrEqual(12);
     const first = await splash.first().getAttribute("href");
     expect((await request.get(first!)).ok()).toBe(true);
+    // The installed app paints the same pictures first, and nowhere else is one loaded.
+    const again = page.locator(".sp-sky picture source");
+    expect(await again.evaluateAll((all) => all.map((s) => s.getAttribute("srcset")))).toEqual(
+      await splash.evaluateAll((all) => all.map((l) => l.getAttribute("href"))),
+    );
+    await expect(again.first()).toHaveAttribute("media", /^\(display-mode: standalone\) and /);
+    await expect(page.locator(".sp-launch")).toHaveJSProperty("naturalWidth", 1);
     // The "Add to Home Screen" hint is for iOS Safari only, and stays gone once dismissed.
     const hint = page.getByTestId("install-hint");
     if (isTouch(info.project.name)) {

@@ -9,7 +9,7 @@
  */
 import { type CosmicEvent, onCosmic } from "./bus.ts";
 import type { EngineInfo, FromEngine, HostSignals, ProbeResult, ToEngine } from "./protocol.ts";
-import { type PageView, scrolls } from "./modes.ts";
+import { type PageView, scrollShare } from "./modes.ts";
 import type { DeviceStar } from "./renderer/devices.ts";
 import type { Engine } from "./renderer/engine.ts";
 import type { QualitySetting, QualityTier } from "./renderer/quality.ts";
@@ -328,7 +328,7 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
   // The galaxy rises with the page. One message a frame at most, and none where it does not.
   let scrollFrame = 0;
   const onScroll = () => {
-    if (scrollFrame || !(scrolls(page) || panes)) return;
+    if (scrollFrame || !(scrollShare(page) || panes)) return;
     scrollFrame = requestAnimationFrame(() => {
       scrollFrame = 0;
       send?.({

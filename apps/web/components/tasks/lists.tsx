@@ -68,11 +68,17 @@ export function ListCard({
         type="button"
         onClick={onOpen}
         className={cx(
-          "no-hit flex size-full flex-col items-start rounded-[inherit] p-4 text-left",
-          kind === "goal" ? "min-h-[150px]" : "min-h-[132px] justify-center",
+          "no-hit block size-full rounded-[inherit] text-left",
+          kind === "goal" ? "min-h-[150px]" : "min-h-[132px]",
         )}
       >
-        <span className="sp-ink block w-full">
+        {/* All of the tile: what is lit up when the data comes reaches as far as this does. */}
+        <span
+          className={cx(
+            "sp-ink flex size-full min-h-[inherit] flex-col items-stretch p-4",
+            kind !== "goal" && "justify-center",
+          )}
+        >
           {/* Named by its content ("Open Groceries 3 left"), so what is heard contains what is seen. */}
           <span className="sr-only">Open </span>
           <span className="block text-[26px] leading-8" aria-hidden="true">
@@ -81,7 +87,7 @@ export function ListCard({
             </span>
           </span>
           {corner}
-          <span className="mt-5 block truncate text-[15px] font-semibold leading-5 text-fg">
+          <span className="mt-5 line-clamp-2 text-[15px] font-semibold leading-5 text-fg">
             {name}
           </span>
           {children}

@@ -177,7 +177,7 @@ export function FocusPage() {
           </div>
           <div className="sp-fade mt-[30px]">
             <BlockingCard state={state} settings={focus.settings} lists={lists} sites={sites} />
-            <div className="mt-3 flex justify-center gap-2">
+            <div className="sp-on-sky mt-3 flex justify-center gap-2">
               <Chip icon={<SlidersIcon size={16} />} onClick={() => setSettingsOpen(true)}>
                 Timer settings
               </Chip>
@@ -189,7 +189,7 @@ export function FocusPage() {
               <Button
                 variant="tinted"
                 block
-                className="mt-3"
+                className="sp-on-sky mt-3"
                 icon={<BellIcon size={18} />}
                 loading={push.busy}
                 onClick={() => void push.toggle(true)}
@@ -240,7 +240,7 @@ export function FocusPage() {
             <IconButton
               label="Exit fullscreen"
               onClick={exitFullscreen}
-              className="!absolute right-[max(20px,var(--sar))] top-[max(20px,var(--sat))]"
+              className="!absolute right-[max(20px,var(--sar))] top-[max(20px,calc(var(--sat)+var(--edge)))]"
             >
               <ExitFullscreenIcon size={20} />
             </IconButton>

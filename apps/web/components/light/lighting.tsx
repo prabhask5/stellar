@@ -5,7 +5,7 @@ import { eventInstant, isBlockingActive } from "@stellar/shared";
 import { emitCosmic, onCosmic } from "@stellar/universe/bus";
 import { viewAt } from "@stellar/universe/modes";
 import { setUniverseState, skyPlace } from "@stellar/universe/state";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { usePath } from "@/lib/client/path";
 import { useCollection, useFocus, useSettings, useTimeZone } from "@/lib/client/data/hooks";
 import { loadLight, withLight } from "@/lib/client/light";
@@ -20,9 +20,11 @@ const app = () => document.querySelector<HTMLElement>(".sp-app");
 const WAKES = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"] as const;
 
 /** For a goal reached, the page steps aside and you watch. Any touch brings it back. */
-const ASIDE_MS = 9000;
+const ASIDE_MS = 10_500;
 /** The tap that reached the goal, and what the hand does right after it, do not count. */
 const ASIDE_GRACE_MS = 900;
+/** Someone who has touched something this lately is in the middle of it. */
+const BUSY_MS = 4000;
 
 function useAside(wanted: boolean): void {
   useEffect(() => {
@@ -43,8 +45,13 @@ function useAside(wanted: boolean): void {
         if (page) light.arrive(page, 1, { title: false });
       });
     };
+    // Reached on another device, it is shown to whoever only looks on here.
+    let last = -Infinity;
+    const touched = () => void (last = performance.now());
+    const busy = () =>
+      performance.now() - last < BUSY_MS || document.querySelector("[role=dialog]") !== null;
     const off = onCosmic((event) => {
-      if (event.type !== "goal_completed" || event.device) return;
+      if (event.type !== "goal_completed" || (event.device && busy())) return;
       if (calm() || !skyPlace().drawn || document.hidden) return;
       if (timer) clearTimeout(timer);
       root().dataset.aside = "";
@@ -65,21 +72,47 @@ function useAside(wanted: boolean): void {
         window.addEventListener("keydown", back, true);
       }, ASIDE_GRACE_MS);
     });
+    for (const e of WAKES) window.addEventListener(e, touched, { passive: true, capture: true });
     return () => {
       off();
       back();
+      for (const e of WAKES) window.removeEventListener(e, touched, { capture: true });
     };
   }, [wanted]);
 }
 
 /** A running timer that is left alone: everything but the eclipse goes away. */
 const CINEMA_AFTER_MS = 5000;
+/** The timer itself; Space works it too (focus-page.tsx). */
+const TIMER = '.sp-stage :is([data-universe-ring], [data-testid="timer-controls"])';
+/** How long a mouse on its way to the timer has to get there. */
+const REACH_MS = 700;
 
-function useCinema(active: boolean): void {
+const onTimer = (e: Event): boolean =>
+  e instanceof KeyboardEvent
+    ? e.key === " " || (e.key === "Enter" && onTimerAt(e.target))
+    : onTimerAt(e.target);
+const onTimerAt = (at: EventTarget | null): boolean =>
+  at instanceof Element && at.closest(TIMER) !== null;
+
+/**
+ * It is entered while the timer runs, and stays for whoever pauses, resumes, skips or ends it
+ * there. Everything else that is touched brings the page back.
+ */
+function useCinema(here: boolean, running: boolean): void {
+  const runs = useRef(running);
+  const wait = useRef(() => {});
   useEffect(() => {
-    if (!active) return;
+    runs.current = running;
+    if (running) wait.current();
+  }, [running]);
+  useEffect(() => {
+    if (!here) return;
     let timer: ReturnType<typeof setTimeout>;
+    let reach: ReturnType<typeof setTimeout> | null = null;
+    const inside = () => root().hasAttribute("data-cinema");
     const enter = () => {
+      if (!runs.current || inside()) return;
       const stage = document.querySelector<HTMLElement>(".sp-stage");
       const ring = stage?.querySelector("[data-universe-ring]");
       // Someone reading a sheet, or with the keyboard in a field, is not away.
@@ -103,8 +136,13 @@ function useCinema(active: boolean): void {
         },
       });
     };
+    const stay = () => {
+      if (reach) clearTimeout(reach);
+      reach = null;
+    };
     const leave = () => {
-      if (!root().hasAttribute("data-cinema")) return;
+      stay();
+      if (!inside()) return;
       delete root().dataset.cinema;
       const stage = document.querySelector<HTMLElement>(".sp-stage");
       if (stage) stage.style.transform = "";
@@ -114,18 +152,30 @@ function useCinema(active: boolean): void {
       clearTimeout(timer);
       timer = setTimeout(enter, CINEMA_AFTER_MS);
     };
-    const stir = () => {
-      leave();
+    wait.current = again;
+    const stir = (e: Event) => {
+      if (inside()) {
+        if (onTimer(e)) return stay();
+        if (e.type === "pointermove") {
+          reach ??= setTimeout(() => {
+            leave();
+            again();
+          }, REACH_MS);
+          return;
+        }
+        leave();
+      }
       again();
     };
     again();
     for (const e of WAKES) window.addEventListener(e, stir, { passive: true, capture: true });
     return () => {
+      wait.current = () => {};
       clearTimeout(timer);
       leave();
       for (const e of WAKES) window.removeEventListener(e, stir, { capture: true });
     };
-  }, [active]);
+  }, [here]);
 }
 
 /** Longest delay a timer can take; later dates are looked at again the next time the app opens. */
@@ -154,9 +204,7 @@ export function Lighting() {
   const pathname = usePath();
   const focus = useFocus()?.state;
   const { rows: events } = useCollection("sp_events");
-  const running = Boolean(
-    focus && isBlockingActive(focus) && focus.status === "running" && pathname === "/focus",
-  );
+  const running = Boolean(focus && isBlockingActive(focus) && focus.status === "running");
 
   useEffect(() => {
     let stop = () => {};
@@ -179,7 +227,7 @@ export function Lighting() {
   }, []);
 
   useAside(settings?.sky_aside ?? true);
-  useCinema(running && (settings?.sky_aside ?? true));
+  useCinema(pathname === "/focus" && (settings?.sky_aside ?? true), running);
   useArrivals(events, useTimeZone());
   return null;
 }

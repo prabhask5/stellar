@@ -75,12 +75,12 @@ export function Page({
     if (!h1 || h1 === watched.current) return;
     observer.current?.disconnect();
     watched.current = h1;
-    const inset =
-      parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sat")) || 0;
+    // Where the small title stands: the large one is gone once it is above that.
+    const inset = (titleEl.current?.parentElement?.offsetHeight ?? 44) - 38;
     observer.current = new IntersectionObserver(
       ([entry]) =>
-        setCompact(Boolean(entry) && !entry!.isIntersecting && entry!.boundingClientRect.top < 80),
-      { rootMargin: `-${Math.round(inset) + 6}px 0px 0px 0px`, threshold: 0 },
+        setCompact(Boolean(entry) && !entry!.isIntersecting && entry!.boundingClientRect.top < 100),
+      { rootMargin: `-${Math.round(inset)}px 0px 0px 0px`, threshold: 0 },
     );
     observer.current.observe(h1);
   });
@@ -99,7 +99,7 @@ export function Page({
           compact ? "visible translate-y-0 opacity-100" : "invisible -translate-y-1 opacity-0",
         )}
         style={{
-          height: "calc(max(8px, var(--sat)) + 44px)",
+          height: "var(--bar-h)",
           paddingLeft: "max(56px, var(--sal))",
           paddingRight: "max(56px, var(--sar))",
         }}

@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cosmicLog, emitCosmic } from "./bus.ts";
 import { createUniverseHost, type EnginePath, type UniverseHost } from "./host.ts";
-import { type PageView, REACH_MS, type Screen, viewFor } from "./modes.ts";
+import { LAUNCH, LAUNCH_MS, type PageView, REACH_MS, type Screen, viewFor } from "./modes.ts";
 import {
   getUniverseState,
   onSkyPanes,
@@ -19,6 +19,7 @@ import {
   setSkyDrawn,
   setSkyHeading,
   setSkyPlace,
+  setUniverseState,
   type UniverseAppState,
 } from "./state.ts";
 
@@ -50,7 +51,9 @@ function screenNow(pathname: string): Screen {
 }
 
 function viewNow(state: UniverseAppState): PageView {
-  return state.view ?? viewFor(state.pathname, screenNow(state.pathname), state.reach);
+  if (state.view) return state.view;
+  if (state.launch) return LAUNCH;
+  return viewFor(state.pathname, screenNow(state.pathname), state.reach);
 }
 
 interface Hook {
@@ -72,7 +75,7 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
   const container = useRef<HTMLDivElement>(null);
   const host = useRef<UniverseHost | null>(null);
   const [ready, setReady] = useState<{ path: EnginePath } | null>(null);
-  const { active, pathname, setting, focusing, reach, view, devices, surroundings } = state;
+  const { active, pathname, setting, focusing, reach, view, launch, devices, surroundings } = state;
 
   // One host for as long as the app is signed in. It never remounts on navigation.
   useEffect(() => {
@@ -96,6 +99,7 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
         document.documentElement.dataset.tier = info.tier;
         setReady({ path: info.path });
         setSkyDrawn(true);
+        setUniverseState({ launch: false });
         hook.firstFrameMs ??= performance.now() - (startedAt ?? performance.now());
         // The starfield stays until the canvas has faded in over it.
         settle = setTimeout(() => {
@@ -134,14 +138,24 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
   // Which page is showing, and where its free spot is. The layout of a page that was just
   // navigated to is only measurable once it is there.
   const lastReach = useRef(reach);
+  const launched = useRef(launch);
+  /** Kept until the camera is really sent there: a launch ends as the galaxy becomes ready. */
+  const leaves = useRef(false);
   useEffect(() => {
     if (!active) return;
     const far = lastReach.current !== reach;
     lastReach.current = reach;
+    if (launched.current && !launch && !view) leaves.current = true;
+    launched.current = launch;
     let frame = requestAnimationFrame(() => {
       const view = viewNow(getUniverseState());
-      const next = far ? { ...view, ms: REACH_MS } : view;
       if (!host.current) return;
+      const next = leaves.current
+        ? { ...view, ms: LAUNCH_MS }
+        : far
+          ? { ...view, ms: REACH_MS }
+          : view;
+      leaves.current = false;
       host.current.setPage(next);
       setSkyHeading((next.shiftX + 1) / 2, (1 - next.shiftY) / 2, next.ms);
     });
@@ -156,7 +170,7 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", onResize);
     };
-  }, [active, pathname, reach, view, ready]);
+  }, [active, pathname, reach, view, launch, ready]);
 
   useEffect(() => {
     host.current?.setDevices(devices);

@@ -179,12 +179,15 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
     );
   }
 
+  const length = found.instance.pinLength ?? null;
   const press = (key: string) => {
     if (busy) return;
     if (key === "back") return setPin((p) => p.slice(0, -1));
     if (pin.length >= 12) return;
     setError(null);
-    setPin(pin + key);
+    const next = pin + key;
+    setPin(next);
+    if (next.length === length) void connect(next);
   };
   return (
     <div className="pin">
@@ -193,7 +196,7 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
         Found your planner at {new URL(found.appUrl).host}
       </p>
       <div className="pin__dots" role="status" aria-label={`${pin.length} digits entered`}>
-        {Array.from({ length: Math.max(6, pin.length) }, (_, i) => (
+        {Array.from({ length: Math.max(length ?? 6, pin.length) }, (_, i) => (
           <i
             key={i}
             className="sp-pin-dot"
@@ -208,14 +211,17 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
         {error}
       </p>
       <div className="grow" />
-      <button
-        type="button"
-        className="btn btn--primary btn--block"
-        disabled={busy || pin.length < 6}
-        onClick={() => void connect(pin)}
-      >
-        {busy ? "Connecting" : "Connect"}
-      </button>
+      {/* Its last digit sends a PIN whose length is known. */}
+      {length === null && (
+        <button
+          type="button"
+          className="btn btn--primary btn--block"
+          disabled={busy || pin.length < 6}
+          onClick={() => void connect(pin)}
+        >
+          {busy ? "Connecting" : "Connect"}
+        </button>
+      )}
       {reconnect ? (
         <DisconnectButton disabled={busy} />
       ) : (

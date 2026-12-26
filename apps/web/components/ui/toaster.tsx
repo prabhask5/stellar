@@ -4,6 +4,7 @@ import { AnimatePresence, usePresence } from "motion/react";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { calm, OUT, play, SPRING } from "@/lib/client/motion";
+import { useUi } from "@/lib/client/ui-store";
 import { type Toast, type ToastTone, useToasts } from "@/lib/client/toast";
 
 const LIGHT: Record<ToastTone, string> = {
@@ -13,17 +14,25 @@ const LIGHT: Record<ToastTone, string> = {
   error: "var(--sp-danger)",
 };
 
-function ToastItem({ toast }: { toast: Toast }) {
+function ToastItem({ toast, waits }: { toast: Toast; waits: boolean }) {
   const dismiss = useToasts((s) => s.dismiss);
   const [present, remove] = usePresence();
   const ref = useRef<HTMLDivElement>(null);
 
+  // `shownAt` changes when the same toast is replaced ("2 tasks completed" → "3 tasks
+  // completed"), which must give its Undo the full time again. Behind a sheet its time stands
+  // still: what it offers is still there when the sheet is gone.
+  const left = useRef({ of: toast.shownAt, ms: toast.duration });
   useEffect(() => {
-    const t = setTimeout(() => dismiss(toast.id), toast.duration);
-    return () => clearTimeout(t);
-    // `shownAt` changes when the same toast is replaced ("2 tasks completed" → "3 tasks
-    // completed"), which must give its Undo the full time again.
-  }, [toast.id, toast.duration, toast.shownAt, dismiss]);
+    if (left.current.of !== toast.shownAt) left.current = { of: toast.shownAt, ms: toast.duration };
+    if (waits) return;
+    const since = Date.now();
+    const t = setTimeout(() => dismiss(toast.id), left.current.ms);
+    return () => {
+      clearTimeout(t);
+      left.current.ms = Math.max(1500, left.current.ms - (Date.now() - since));
+    };
+  }, [toast.id, toast.duration, toast.shownAt, waits, dismiss]);
 
   // It springs up from below the edge, and sinks back.
   useLayoutEffect(() => {
@@ -87,20 +96,22 @@ function ToastItem({ toast }: { toast: Toast }) {
 /** What just happened, and its Undo, above the tab bar and the home indicator. */
 export function Toaster() {
   const toasts = useToasts((s) => s.toasts);
-  // Beside the sheets, not under them: what was done in a sheet can be undone from there.
+  const waits = useUi((s) => s.sheets > 0 || s.commandOpen);
   return createPortal(
     <div
       role="region"
       aria-label="Notifications"
-      // Stays readable, and its Undo within reach, while a sheet is open.
       aria-live="polite"
       data-toasts
-      className="pointer-events-none fixed right-0 z-[80] flex flex-col items-center gap-2 px-4"
+      // They belong to the page: a sheet over it has the screen, and its keyboard, to itself.
+      data-waits={waits || undefined}
+      inert={waits}
+      className="pointer-events-none fixed right-0 z-[59] flex flex-col items-center gap-2 px-4 transition-[opacity,translate] duration-200 data-[waits]:translate-y-6 data-[waits]:opacity-0"
       style={{ left: "var(--nav-w)", bottom: "calc(var(--toast-bottom) + var(--kb))" }}
     >
       <AnimatePresence initial={false}>
         {toasts.map((t) => (
-          <ToastItem key={t.id} toast={t} />
+          <ToastItem key={t.id} toast={t} waits={waits} />
         ))}
       </AnimatePresence>
     </div>,

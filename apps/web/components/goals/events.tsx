@@ -95,10 +95,10 @@ function Tiles({ c }: { c: Countdown }) {
           <div
             key={u}
             data-lead={i === 0 || undefined}
-            data-bone="tile"
+            data-bone="box"
             className={cx(
               "sp-count flex h-[74px] min-w-0 flex-1 flex-col items-center justify-center gap-1 md:h-[84px] md:w-[76px] md:flex-none",
-              i === 4 && "max-md:hidden",
+              i === 4 && "max-lg:hidden",
             )}
           >
             <span
@@ -154,7 +154,7 @@ function Featured({
           <span className="block truncate text-[24px] font-semibold leading-[30px] tracking-[-0.014em] text-fg">
             {event.name}
           </span>
-          <span className="block truncate text-[14px] leading-[18px] text-[#cbc6e6]">
+          <span className="block text-[14px] leading-[18px] text-[#cbc6e6]">
             {when(event, today)}
           </span>
         </span>
@@ -201,9 +201,7 @@ function Lesser({
         </span>
         <span className="sp-ink min-w-0 flex-1">
           <span className="block truncate text-fg">{event.name}</span>
-          <span className="block truncate text-[13px] leading-[18px] text-fg-2">
-            {when(event, today)}
-          </span>
+          <span className="block text-[13px] leading-[18px] text-fg-2">{when(event, today)}</span>
         </span>
         <span
           className={cx(

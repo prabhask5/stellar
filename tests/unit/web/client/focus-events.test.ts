@@ -30,8 +30,8 @@ describe("focus events from timer changes", () => {
     expect(events({ ...breaking, status: "awaiting", phase: "focus" }, focusing)).toEqual([
       "focus_started",
     ]);
-    expect(events(focusing, paused)).toEqual([]);
-    expect(events(paused, focusing)).toEqual([]);
+    expect(events(focusing, paused)).toEqual(["focus_paused"]);
+    expect(events(paused, focusing)).toEqual(["focus_resumed"]);
   });
 
   it("completes when a focus phase runs to its end, then the break begins", () => {
@@ -45,13 +45,14 @@ describe("focus events from timer changes", () => {
 
   it("does not celebrate a skipped or ended phase", () => {
     expect(events(focusing, breaking)).toEqual(["focus_break"]);
-    expect(events(focusing, idle)).toEqual([]);
+    expect(events(focusing, idle)).toEqual(["focus_ended"]);
+    expect(events(paused, idle)).toEqual(["focus_ended"]);
   });
 
-  it("starts the break only once, and nothing when a break is paused or resumed", () => {
+  it("starts the break only once, however often it is paused", () => {
     expect(events({ ...breaking, status: "awaiting" }, breaking)).toEqual(["focus_break"]);
-    expect(events(breaking, { ...breaking, status: "paused" })).toEqual([]);
-    expect(events({ ...breaking, status: "paused" }, breaking)).toEqual([]);
+    expect(events(breaking, { ...breaking, status: "paused" })).toEqual(["focus_paused"]);
+    expect(events({ ...breaking, status: "paused" }, breaking)).toEqual(["focus_resumed"]);
   });
 
   it("starts focus again after a break that ran out", () => {

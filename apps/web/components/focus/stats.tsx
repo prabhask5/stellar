@@ -24,7 +24,7 @@ function Tile({ label, value }: { label: string; value: string }) {
   return (
     <div className="sp-stat min-w-0 !rounded-[15px] px-2.5 py-3 md:px-3.5">
       <p className="text-[13px] text-fg-2">{label}</p>
-      <p className="mt-0.5 truncate text-[17px] font-semibold leading-[26px] tracking-tight text-fg tnum md:text-[20px] md:tracking-normal">
+      <p className="mt-0.5 text-[17px] font-semibold leading-[26px] tracking-tight text-fg tnum md:text-[20px] md:tracking-normal">
         {value}
       </p>
     </div>
@@ -180,7 +180,7 @@ export function FocusStats({ state, sessions: known, days, waiting }: FocusStats
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block text-fg">{phaseLabel(s.phase)}</span>
-                    <span className="block truncate text-[13px] leading-[18px] text-fg-2 tnum">
+                    <span className="block text-[13px] leading-[18px] text-fg-2 tnum">
                       {day === today
                         ? "Today"
                         : day === addDays(today, -1)

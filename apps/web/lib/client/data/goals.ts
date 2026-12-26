@@ -1,6 +1,6 @@
 import type { Goal, GoalList } from "@stellar/db";
 import { isGoalComplete, rankAtEnd, rankBetween } from "@stellar/shared";
-import { emitCosmic, type ScreenPoint } from "@stellar/universe/bus";
+import { emitCosmic, noticed, type ScreenPoint } from "@stellar/universe/bus";
 import { findRow, getRows, patchRow, setRows, upsertRow } from "../cache";
 import { enqueue } from "../outbox";
 import { toast } from "../toast";
@@ -113,7 +113,7 @@ function celebrate(before: Goal, after: Goal, origin?: ScreenPoint): void {
     const step = after.current_amount - before.current_amount;
     const amount = after.total_amount ? step / after.total_amount : 0.1;
     emitCosmic({ type: "goal_progress", id: after.id, amount, origin });
-  }
+  } else noticed(after.id, origin);
 }
 
 export function setGoalCompleted(id: string, completed: boolean, origin?: ScreenPoint): void {

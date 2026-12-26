@@ -4,6 +4,7 @@ import {
   COSMIC_EVENT_TYPES,
   cosmicLog,
   emitCosmic,
+  noticed,
   onCosmic,
   resetCosmicBus,
   setConductor,
@@ -25,6 +26,18 @@ describe("event bus", () => {
     expect(seen).toHaveLength(2);
   });
 
+  it("answers a change that says nothing more about itself, and only that one", async () => {
+    noticed("t1");
+    noticed("t1");
+    await Promise.resolve();
+    expect(cosmicLog()).toEqual(["changed"]);
+    // A task that is completed is changed, too.
+    noticed("t1");
+    emitCosmic({ type: "task_completed", id: "t1" });
+    await Promise.resolve();
+    expect(cosmicLog()).toEqual(["changed", "task_completed"]);
+  });
+
   it("keeps only a short backlog", () => {
     for (let i = 0; i < 60; i++) emitCosmic({ type: "task_created", id: String(i) });
     const seen: string[] = [];
@@ -39,9 +52,9 @@ describe("event bus", () => {
     expect(cosmicLog()).toEqual(["task_completed", "task_uncompleted"]);
   });
 
-  it("knows the fifteen events of the catalog", () => {
-    expect(COSMIC_EVENT_TYPES).toHaveLength(15);
-    expect(new Set(COSMIC_EVENT_TYPES).size).toBe(15);
+  it("knows the nineteen events of the catalog", () => {
+    expect(COSMIC_EVENT_TYPES).toHaveLength(19);
+    expect(new Set(COSMIC_EVENT_TYPES).size).toBe(19);
   });
 
   it("imports nothing at run time, so emitting never pulls in the renderer", () => {

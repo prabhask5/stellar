@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Collision, COLLISION_S, MERGE_S } from "@stellar/universe/renderer/collision";
 import { Devices, starAngle, starPosition } from "@stellar/universe/renderer/devices";
 import { rng } from "@stellar/universe/renderer/math";
 import {
@@ -6,7 +7,6 @@ import {
   makeGalaxies,
   makeWeb,
   Neighbour,
-  neighbourAt,
 } from "@stellar/universe/renderer/surroundings";
 import { MAX_WAVES, Waves } from "@stellar/universe/renderer/waves";
 
@@ -27,32 +27,6 @@ describe("what is around the galaxy", () => {
 });
 
 describe("the neighbour", () => {
-  it("goes round one closed orbit that passes close by", () => {
-    const [start, middle, end] = [0, 0.5, 1].map((s) => {
-      const p = new Float32Array(3);
-      neighbourAt(s, p);
-      return p;
-    }) as [Float32Array, Float32Array, Float32Array];
-    for (let i = 0; i < 3; i++) expect(end[i]).toBeCloseTo(start[i]!, 4);
-    expect(Math.hypot(...middle)).toBeLessThan(1);
-    expect(Math.hypot(...start)).toBeGreaterThan(3);
-  });
-
-  it("is called once at a time, and never loses a star to infinity", () => {
-    const n = new Neighbour(300);
-    n.step(0.04);
-    expect(n.passing).toBe(false);
-    n.pass();
-    for (let i = 0; i < 100; i++) n.step(0.04);
-    const before = n.progress;
-    expect(before).toBeGreaterThan(0);
-    n.pass();
-    expect(n.progress).toBe(before);
-    for (let i = 0; i < 800; i++) n.step(0.04);
-    expect(n.passing).toBe(false);
-    expect(n.position.every((v) => Math.abs(v) < 60)).toBe(true);
-  });
-
   it("does not upload anything while nothing moved enough to see", () => {
     const n = new Neighbour(20);
     n.step(0.016);
@@ -61,6 +35,44 @@ describe("the neighbour", () => {
     expect(n.moved).toBe(false);
     for (let i = 0; i < 5; i++) n.step(0.016);
     expect(n.moved).toBe(true);
+  });
+});
+
+describe("two galaxies that collide", () => {
+  it("begin where the neighbour hangs, meet twice, and are one in the end", () => {
+    const c = new Collision();
+    const far = Math.hypot(...c.core);
+    expect(c.on).toBe(false);
+    c.step(1);
+    expect(c.on).toBe(false);
+    c.begin();
+    const apart: number[] = [];
+    for (let i = 0; i < MERGE_S / 0.04; i++) {
+      c.step(0.04);
+      if (i === 50) c.begin(); // One at a time: this changes nothing.
+      apart.push(Math.hypot(...c.core));
+    }
+    expect(apart[0]).toBeCloseTo(far, 1);
+    const near = apart.filter(
+      (d, i) => i > 0 && d > 0.1 && d < apart[i - 1]! && d <= (apart[i + 1] ?? 0),
+    );
+    expect(near).toHaveLength(2);
+    expect(apart.at(-1)).toBeLessThan(0.02);
+    expect(c.pull).toBeGreaterThan(0.9);
+  });
+
+  it("leave everything as it was", () => {
+    const c = new Collision();
+    c.begin();
+    for (let i = 0; i < (COLLISION_S - 0.3) / 0.04; i++) c.step(0.04);
+    // Just before the end nothing is left that could be seen to jump.
+    expect(c.pull).toBeLessThan(0.01);
+    expect(c.twist).toBeLessThan(0.06);
+    expect(c.light).toBe(0);
+    expect(c.standing).toBeGreaterThan(0.85);
+    for (let i = 0; i < 20; i++) c.step(0.04);
+    expect(c.on).toBe(false);
+    expect(c.standing).toBe(1);
   });
 });
 
@@ -92,6 +104,24 @@ describe("device stars", () => {
     d.set([{ id: "mac", star: 0, online: false }], 0);
     for (let i = 0; i < 100; i++) d.step(0.05);
     expect(d.find("mac")!.level).toBeCloseTo(0.3, 2);
+  });
+
+  it("flare for what is done on them, and this device for what is done here", () => {
+    const d = new Devices();
+    d.set(
+      [
+        { id: "mac", star: 0, online: true, current: true },
+        { id: "phone", star: 1, online: true },
+      ],
+      0,
+    );
+    const flares = () => [d.find("mac")!.flare, d.find("phone")!.flare];
+    d.act("phone");
+    expect(flares()).toEqual([0, 1]);
+    for (let i = 0; i < 100; i++) d.step(0.05);
+    expect(d.find("phone")!.flare).toBeLessThan(0.01);
+    d.act(null);
+    expect(d.find("mac")!.flare).toBe(1);
   });
 
   it("stand apart, however many there are", () => {

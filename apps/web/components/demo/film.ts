@@ -1,36 +1,30 @@
 /**
- * The scenes one after the other, with nobody touching anything: a film of the whole app. It
- * leaves out what this screen does not have, gives each scene time to be seen, and goes slowly
- * down whatever is longer than the screen. A touch stops it, and it goes on from there.
+ * The journeys, played: somebody uses the app and you watch. Nothing has to be touched. A
+ * journey begins once, and everything in it follows from what came before, so the app is never
+ * put back to an earlier page in the middle of it; between two journeys the sky has the screen
+ * for a moment. A touch pauses it.
  */
 import { bootWith } from "@/lib/client/demo-server";
 import { here } from "@/lib/client/demo";
-import { toast } from "@/lib/client/toast";
-import { finish, isThere, remember, show, start, useStage } from "./runner";
-import { fits, GROUPS, type Scene, SCENES } from "./scenes";
+import { type Ghost, makeGhost } from "./ghost";
+import { makeHands, Stopped } from "./hands";
+import { chapters, type Journey, stepsOf } from "./journeys";
+import { finish, isThere, start, stand, useStage } from "./runner";
 
 const KEY = "sp-demo-film";
-/** How long a finished scene stays, by its group. The sky takes longer than a sheet. */
-const HOLD: Record<string, number> = {
-  "What you do": 2800,
-  "Your other devices": 2600,
-  "By hand": 1300,
-  "Waiting for data": 1700,
-  Focus: 1600,
-  Connection: 2200,
-  Messages: 2000,
-  Extension: 1500,
-};
-const HOLD_MS = 1100;
-/** What may be longer than the screen, and is not shown further down by a scene of its own. */
-const LONG = /^(page|setup|sheet|empty|focus-(settings|stats)|block)/;
-const PIXELS_A_SECOND = 620;
+const SPEED = "sp-demo-speed";
+/** How long what a step came to is looked at, unless the step says otherwise. */
+const HOLD_MS = 1500;
+const CHAPTER_MS = 2600;
 
-const groupOf = new Map(GROUPS.flatMap((g) => g.scenes.map((s) => [s.id, g.name] as const)));
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** Only the tests are in a hurry. */
+const speed = (): number => Number(sessionStorage.getItem(SPEED)) || 1;
 
-/** The showing that is on. Another number, and that one is over. */
-let reel = 0;
+let showing: AbortController | null = null;
+let ghost: Ghost | null = null;
 let lock: WakeLockSentinel | null = null;
+let goOn: (() => void)[] = [];
 
 /** A phone that is not touched goes dark, unless it is asked not to. */
 async function stayAwake(): Promise<void> {
@@ -38,104 +32,167 @@ async function stayAwake(): Promise<void> {
   lock = (await navigator.wakeLock?.request("screen").catch(() => null)) ?? null;
 }
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const seen = async () => {
+const film = () => useStage.getState().film;
+const say = (how: Partial<NonNullable<ReturnType<typeof film>>>) =>
+  useStage.setState((s) => ({ film: s.film && { ...s.film, ...how } }));
+
+/** Settles when the film may go on: not paused, and looked at. */
+async function gate(): Promise<void> {
   while (document.hidden) await sleep(300);
-};
+  if (film()?.paused) await new Promise<void>((r) => goOn.push(r));
+}
 
-/** Until what moves for a while has come to rest. What never stops is not waited for. */
-async function rest(on: () => boolean): Promise<void> {
-  for (let i = 0; i < 12 && on(); i++) {
-    const moving = document.getAnimations().some((a) => {
-      const end = Number(a.effect?.getComputedTiming().endTime ?? 0);
-      return a.playState === "running" && Number.isFinite(end) && end < 10_000;
-    });
-    if (!moving) return;
-    await sleep(100);
+export function pauseFilm(paused: boolean): void {
+  say({ paused });
+  if (paused) return;
+  const waiting = goOn;
+  goOn = [];
+  for (const go of waiting) go();
+}
+
+/** The sky alone, and what comes next. The journey's page is made ready behind it. */
+async function chapter(journey: Journey, mine: AbortController): Promise<void> {
+  say({ chapter: true, caption: "" });
+  document.documentElement.dataset.chapter = "";
+  await sleep(500 / speed());
+  if (mine.signal.aborted) return;
+  if (journey.boot) {
+    // This one opens the app anew: the card is seen before that.
+    await sleep(CHAPTER_MS / speed());
+    if (!mine.signal.aborted) await leap(journey, 0, journey.boot, journey.at);
+    return;
   }
+  await Promise.all([stand(journey), sleep(CHAPTER_MS / speed())]);
 }
 
-/** What scrolls: the inside of the sheet on top, or the page. */
-function scroller(): Element | null {
-  const sheet = [...document.querySelectorAll('[role="dialog"]')].at(-1);
-  if (!sheet) return document.scrollingElement;
-  return (
-    [sheet, ...sheet.querySelectorAll("*")].find(
-      (el) =>
-        el.scrollHeight > el.clientHeight + 40 &&
-        /auto|scroll/.test(getComputedStyle(el).overflowY) &&
-        // Not the wheel of a time, which would be set by it.
-        !el.closest('[data-testid="time-wheel"]'),
-    ) ?? null
-  );
-}
-async function goDown(on: () => boolean): Promise<void> {
-  const el = scroller();
-  if (!el) return;
-  const from = el.scrollTop;
-  const way = el.scrollHeight - el.clientHeight - from;
-  if (way < 40) return;
-  const ms = Math.min(9000, 500 + (way / PIXELS_A_SECOND) * 1000);
-  const began = performance.now();
-  for (let t = 0; t < 1 && on();) {
-    await new Promise(requestAnimationFrame);
-    t = Math.min(1, (performance.now() - began) / ms);
-    el.scrollTo({ top: from + way * t * t * (3 - 2 * t), behavior: "instant" });
-  }
-  await sleep(700);
-}
-
-/** Opens the app anew at a scene: the last one took the whole page with it. */
-async function leap(scene: Scene): Promise<never> {
-  bootWith(scene.boot ?? { world: scene.world });
-  remember(scene.id, true);
-  window.location.assign(here(scene.at));
+/** Opens the app anew, and goes on there with step `step`. */
+async function leap(
+  journey: Journey,
+  step: number,
+  boot: NonNullable<Journey["boot"]>,
+  at: string,
+): Promise<never> {
+  sessionStorage.setItem(KEY, JSON.stringify({ journey: journey.id, step, opened: true }));
+  bootWith(boot);
+  const to = here(at);
+  if (window.location.pathname + window.location.search === to) window.location.reload();
+  else window.location.assign(to);
   return new Promise(() => {});
 }
 
-async function roll(at: number, shown = false): Promise<void> {
-  const mine = ++reel;
-  const on = () => mine === reel;
-  useStage.setState({ film: true });
-  sessionStorage.setItem(KEY, "1");
-  for (const scene of SCENES.slice(at)) {
-    if (!shown) {
-      if (!fits(scene)) continue;
-      await seen();
-      void stayAwake();
-      if (!on()) return;
-      if (!isThere()) await leap(scene);
-      await show(scene);
+async function roll(from: string, step = 0, opened = false): Promise<void> {
+  const mine = new AbortController();
+  showing?.abort();
+  showing = mine;
+  goOn = [];
+  ghost ??= makeGhost(speed());
+  useStage.setState({ scene: null, state: "playing" });
+  const all = chapters();
+  for (
+    let n = Math.max(
+      0,
+      all.findIndex((j) => j.id === from),
+    );
+    n < all.length;
+    n++
+  ) {
+    const journey = all[n]!;
+    const steps = stepsOf(journey);
+    useStage.setState({
+      film: {
+        journey: journey.id,
+        step,
+        of: steps.length,
+        caption: "",
+        paused: false,
+        chapter: false,
+      },
+    });
+    sessionStorage.setItem(KEY, JSON.stringify({ journey: journey.id, step }));
+    void stayAwake();
+    if (!isThere()) await leap(journey, step, journey.boot ?? { world: journey.world }, journey.at);
+    if (step === 0 && !opened) {
+      await chapter(journey, mine);
+      if (mine.signal.aborted) return;
     }
-    shown = false;
-    if (on()) await sleep(scene.hold ?? HOLD[groupOf.get(scene.id)!] ?? HOLD_MS);
-    if (on()) await rest(on);
-    if (on() && LONG.test(scene.id)) await goDown(on);
-    if (!on()) return;
+    opened = false;
+    if (!journey.dark || step > 0) delete document.documentElement.dataset.chapter;
+    say({ chapter: false });
+    const hands = makeHands(mine.signal, (overlay) => useStage.setState({ overlay }), {
+      ghost,
+      speed: speed(),
+      gate,
+    });
+    try {
+      await hands.wait(500);
+      for (; step < steps.length; step++) {
+        const now = steps[step]!;
+        say({ step, caption: now.say });
+        // A step that ends with the page itself is not begun again after it.
+        // Any other way of opening the app anew begins the journey again.
+        const next = now.leaves ? { step: step + 1, opened: true } : {};
+        sessionStorage.setItem(KEY, JSON.stringify({ journey: journey.id, ...next }));
+        if (now.leaves) bootWith(now.leaves);
+        await hands.wait(now.before ?? 500);
+        try {
+          await now.go?.(hands);
+        } catch (err) {
+          if (err instanceof Stopped || mine.signal.aborted) return;
+          console.error(`[demo] ${journey.id}, ${step + 1} (${now.say})`, err);
+        }
+        // The page is on its way out: what comes after it comes in the next one.
+        if (now.leaves) await new Promise(() => {});
+        await hands.wait(now.hold ?? HOLD_MS);
+      }
+    } catch {
+      return; // It was stopped.
+    }
+    useStage.setState({ overlay: null });
+    step = 0;
   }
-  stopFilm();
-  await finish();
-  toast("That was everything.");
+  await end(mine);
 }
 
-/** From this scene to the last one, or all of it. */
-export const playFilm = (from?: Scene): void =>
-  void roll(from ? Math.max(0, SCENES.indexOf(from)) : 0);
+async function end(mine: AbortController): Promise<void> {
+  say({ chapter: true, caption: "", journey: "" });
+  document.documentElement.dataset.chapter = "";
+  await Promise.all([finish(), sleep(CHAPTER_MS / speed())]);
+  if (!mine.signal.aborted) stopFilm();
+}
 
+/** From this journey to the last one, or all of them. */
+export const playFilm = (from?: string): void => void roll(from ?? chapters()[0]!.id);
+
+/** The journey after this one, or the one before it. */
+export function skip(by: 1 | -1): void {
+  const all = chapters();
+  const at = all.findIndex((j) => j.id === film()?.journey);
+  const next = all[at + by];
+  if (next) void roll(next.id);
+}
+
+/** Leaves the app as it is right now, to be used by whoever stopped it. */
 export function stopFilm(): void {
-  reel++;
+  showing?.abort();
+  showing = null;
+  goOn = [];
+  ghost?.gone();
+  ghost = null;
   sessionStorage.removeItem(KEY);
-  useStage.setState({ film: false });
+  delete document.documentElement.dataset.chapter;
+  useStage.setState({ film: null, state: "shown" });
   void lock?.release().catch(() => {});
   lock = null;
 }
 
-/** When the demo opens. Some scenes open the app anew, and the film goes on after that. */
+/** When the demo opens. Some steps open the app anew, and the film goes on after that. */
 export async function open(navigate: (path: string) => void): Promise<void> {
-  const on = sessionStorage.getItem(KEY) !== null;
-  useStage.setState({ film: on });
-  const mine = reel;
-  const scene = await start(navigate);
-  // Unless it was stopped meanwhile, whatever has begun since.
-  if (on && scene && mine === reel) await roll(SCENES.indexOf(scene), true);
+  let was: { journey?: string; step?: number; opened?: boolean } = {};
+  try {
+    was = JSON.parse(sessionStorage.getItem(KEY) ?? "{}") as typeof was;
+  } catch {
+    // ignored
+  }
+  await start(navigate, was.journey !== undefined);
+  if (was.journey) await roll(was.journey, was.step, was.opened);
 }

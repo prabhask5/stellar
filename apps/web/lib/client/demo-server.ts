@@ -20,6 +20,8 @@ export const DEMO_PIN = "123456";
 export interface World {
   /** What is not in memory yet: answered at once, still on its way, or not coming. */
   tables: "here" | "coming" | "lost";
+  /** A planner nobody has used yet. */
+  empty: boolean;
   /** How long an answer takes. */
   ms: number;
   /** The server does not answer at all. */
@@ -43,12 +45,15 @@ export interface World {
   connection: "good" | "behind" | "gone";
   apple: boolean;
   tokens: boolean;
+  /** Signed in long ago, and not here now. */
+  oldDevices: boolean;
   /** A Postgres connection string is saved: devices can be signed out one by one. */
   database: boolean;
 }
 
 const GOOD_DAY: World = {
   tables: "here",
+  empty: false,
   ms: 260,
   silent: false,
   setup: "new",
@@ -65,6 +70,7 @@ const GOOD_DAY: World = {
   apple: false,
   tokens: true,
   database: true,
+  oldDevices: false,
 };
 
 export const world: World = { ...GOOD_DAY };
@@ -101,11 +107,46 @@ const token = (id: string, name: string, hint: string, used: number | null): Api
 export function reset(change: Partial<World> = {}): void {
   Object.assign(world, GOOD_DAY, change);
   made = 0;
-  sample = new Map(sampleData().map(([key, data]) => [JSON.stringify(key), data]));
+  sample = new Map(
+    sampleData().map(([key, data]) => [
+      JSON.stringify(key),
+      world.empty ? unused(key, data) : data,
+    ]),
+  );
+  accounts();
+  release();
+}
+
+/** What a planner has before its first day: settings, quotes, and a timer that stands still. */
+function unused(key: QueryKey, data: unknown): unknown {
+  if (Array.isArray(data)) return key.includes("sp_quotes") ? data : [];
+  if (key[0] === keys.settings[0]) return { ...(data as object), birthdate: null };
+  if (key[0] !== keys.focusStats(30)[0]) return data;
+  const stats = data as { days: object[] };
+  const days = stats.days.map((d) => ({ ...d, minutes: 0 }));
+  return { ...stats, today_minutes: 0, total_minutes: 0, streak_days: 0, days };
+}
+
+/** Another list of devices or of tokens, while everything else stays as it is. */
+export function remake(how: Pick<Partial<World>, "oldDevices" | "tokens">): void {
+  Object.assign(world, how);
+  accounts();
+}
+
+function accounts(): void {
   devices = [
     device("This browser", "web", 0),
     device("iPhone", "pwa", 1),
     device("Stellar Focus in Chrome", "extension", 2),
+    ...(world.oldDevices
+      ? [
+          device("Firefox extension", "extension", 3, 60 * 5),
+          device("My planner app", "ios", 4, 60 * 24 * 2),
+          device("Safari on iPad", "pwa", 5, 60 * 24 * 20),
+          device("Firefox on Mac", "web", 6, 60 * 24 * 33),
+          device("Chrome on Windows", "web", 7, 60 * 24 * 36),
+        ]
+      : []),
   ];
   tokens = world.tokens
     ? [
@@ -113,7 +154,6 @@ export function reset(change: Partial<World> = {}): void {
         token("demo-token-2", "Backup script", "sp_9tLm", null),
       ]
     : [];
-  release();
 }
 
 /** Those who asked for a table are answered, or told that there is no answer. */
@@ -262,7 +302,7 @@ const setupState = () => ({
 });
 
 /** What the real check says, for the same three outcomes (lib/server/probe.ts). */
-function checks() {
+function checks(url: string) {
   const check = (id: string, label: string, ok: boolean, message: string, hint?: string) => ({
     id,
     label,
@@ -276,13 +316,13 @@ function checks() {
         "url",
         "Supabase URL",
         false,
-        `Could not reach ${URL_SHOWN} (ECONNREFUSED).`,
+        `Could not reach ${url} (ECONNREFUSED).`,
         "Check the address, and that this server can reach it. If Supabase runs on the same host, use its public URL rather than localhost.",
       ),
     ];
   const wrong = world.keys === "wrong";
   return [
-    check("url", "Supabase URL", true, `Reached ${URL_SHOWN}.`),
+    check("url", "Supabase URL", true, `Reached ${url}.`),
     check("auth", "Auth service", true, "Auth is healthy."),
     check("rest", "Database API (anon key)", true, "The database API accepted the anon key."),
     wrong
@@ -315,6 +355,7 @@ export const MIGRATIONS = [
   "every_device",
   "api_tokens",
   "live",
+  "every_action",
 ];
 
 /** The making of the tables, told line by line as it happens. */
@@ -433,10 +474,12 @@ type Body = Record<string, unknown>;
 
 function route(method: string, path: string, body: Body): Response {
   switch (`${method} ${path}`) {
+    case "GET /api/v1/instance":
+      return json({ name: "Stellar Planner", pinLength: DEMO_PIN.length });
     case "GET /api/setup/state":
       return json(setupState());
     case "POST /api/setup/connect": {
-      const all = checks();
+      const all = checks(String(body.url || URL_SHOWN));
       const ok = all.every((c) => c.ok);
       if (ok && !body.dryRun) world.setup = "connected";
       return json({ ok, url: URL_SHOWN, saved: ok, checks: all });

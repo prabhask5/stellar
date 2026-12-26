@@ -1,13 +1,10 @@
 /**
  * Everything around the galaxy, generated once from fixed seeds: other galaxies, two
  * satellites with the streams the galaxy pulled out of them, the cosmic web you see from far
- * out, the beacon at the core, and the neighbour. No GL here; the engine uploads the arrays.
- *
- * The neighbour is the one part that is really simulated. It hangs far out, and a finished
- * goal brings it past on one closed orbit, while its stars and our own outer gas move under
- * the gravity of both. Its frame loop allocates nothing.
+ * out, the beacon at the core, and the neighbour, which a finished goal brings down on us
+ * (collision.ts). No GL here; the engine uploads the arrays.
  */
-import { clamp01, easeInOut, gauss, lerp, rng, TAU } from "./math.ts";
+import { gauss, lerp, rng, TAU } from "./math.ts";
 import { PALETTE, type Rgb } from "./palette.ts";
 
 type V3 = [number, number, number];
@@ -258,33 +255,13 @@ export function makeJet(): Float32Array {
 
 // ── the neighbour ─────────────────────────────────────────────────────────────
 
-/** Where it hangs when nothing has called it. */
-const FAR_AT: V3 = [0.2, -0.24, -3.05];
-const NEAREST = 0.92;
-/** One pass, there and back, in seconds. */
-export const PASS_S = 17;
+/** Where it hangs, and how it is tilted. */
+export const NEIGHBOUR_AT: V3 = [0.2, -0.24, -3.05];
+export const NEIGHBOUR_NORMAL: V3 = [0.3, 0.8, 0.52];
+/** What sets the pace of its stars and of our outer gas. */
 const SOFTENING = 0.1;
-const P = norm(FAR_AT);
-const Q = norm(cross([-0.3, 1, 0.5], P));
-const R0 = Math.hypot(FAR_AT[0], FAR_AT[1], FAR_AT[2]);
-const AXIS = (R0 + NEAREST) / 2;
-const ECCENTRICITY = (R0 - NEAREST) / (2 * AXIS);
-/** The mass that makes the orbit take exactly `PASS_S`, and the neighbour's share of it. */
-const MASS = (4 * Math.PI ** 2 * AXIS ** 3) / PASS_S ** 2;
+const MASS = 1.07;
 const MASS_NEIGHBOUR = MASS * 0.32;
-
-/** Its centre at `s` (0…1) of one orbit, from Kepler's equation. */
-export function neighbourAt(s: number, out: Float32Array): void {
-  const M = Math.PI + TAU * s;
-  let E = M;
-  for (let i = 0; i < 6; i++)
-    E -= (E - ECCENTRICITY * Math.sin(E) - M) / (1 - ECCENTRICITY * Math.cos(E));
-  const x = -AXIS * (Math.cos(E) - ECCENTRICITY);
-  const y = -AXIS * Math.sqrt(1 - ECCENTRICITY * ECCENTRICITY) * Math.sin(E);
-  out[0] = P[0] * x + Q[0] * y;
-  out[1] = P[1] * x + Q[1] * y;
-  out[2] = P[2] * x + Q[2] * y;
-}
 
 const circular = (r: number, mass: number): number =>
   Math.sqrt((mass * r * r) / (r * r + SOFTENING * SOFTENING) ** 1.5);
@@ -298,39 +275,27 @@ export class Neighbour {
   readonly position: Float32Array;
   readonly color: Float32Array;
   readonly size: Float32Array;
-  readonly core = new Float32Array(FAR_AT);
+  readonly core = new Float32Array(NEIGHBOUR_AT);
   /** The positions changed since the engine last uploaded them. */
   moved = true;
 
   private readonly stars: number;
-  private readonly velocity: Float32Array;
   /** Radius, phase, height and angular speed of each body's own circle. */
   private readonly home: Float32Array;
   private readonly nu: V3;
   private readonly nw: V3;
-  private readonly coreVelocity = new Float32Array(3);
-  private readonly previous = new Float32Array(3);
-  private readonly at = new Float32Array(3);
-  private readonly speed = new Float32Array(3);
   private time = 0;
   private waited = Infinity;
-  /** Seconds since a pass began, or -1. */
-  private since = -1;
-  /** How far along the orbit, 0…1. */
-  private along = 0;
-  /** After a pass everything drifts back to its own circle; 1 = it has. */
-  private settled = 1;
 
   constructor(stars: number) {
     this.stars = stars;
     const gas = Math.round(stars * 0.45);
     const n = (this.count = stars + gas);
     this.position = new Float32Array(n * 3);
-    this.velocity = new Float32Array(n * 3);
     this.home = new Float32Array(n * 4);
     this.color = new Float32Array(n * 4);
     this.size = new Float32Array(n);
-    [this.nu, this.nw] = basis([0.3, 0.8, 0.52]);
+    [this.nu, this.nw] = basis(NEIGHBOUR_NORMAL);
     const { lilac, rose, sky, bulge, hii, cream } = PALETTE;
     const q = rng(909);
     for (let i = 0; i < n; i++) {
@@ -367,138 +332,26 @@ export class Neighbour {
     }
   }
 
-  get passing(): boolean {
-    return this.since >= 0;
-  }
-
-  /** How far through a pass, 0…1. */
-  get progress(): number {
-    return this.along;
-  }
-
-  /** The core's distance from ours. */
-  get distance(): number {
-    return Math.hypot(this.core[0]!, this.core[1]!, this.core[2]!);
-  }
-
-  /** Call it past. Nothing happens while it is already on its way. */
-  pass(): void {
-    if (this.since >= 0) return;
-    this.since = 0;
-    this.along = 0;
-    this.settled = 1;
-  }
-
-  /** Where body `i` belongs on its own circle, and how fast it goes there. */
-  private place(i: number): void {
-    const k = i * 4;
-    const r = this.home[k]!;
-    const w = this.home[k + 3]!;
-    const th = this.home[k + 1]! + w * this.time;
-    const h = this.home[k + 2]!;
-    const c = Math.cos(th);
-    const s = Math.sin(th);
-    const v = r * w;
-    if (i >= this.stars) {
-      this.at[0] = r * c;
-      this.at[1] = h;
-      this.at[2] = r * s;
-      this.speed[0] = -v * s;
-      this.speed[1] = 0;
-      this.speed[2] = v * c;
-      return;
-    }
-    for (let a = 0; a < 3; a++) {
-      this.at[a] = this.core[a]! + (this.nu[a]! * c + this.nw[a]! * s) * r;
-      this.speed[a] = this.coreVelocity[a]! + (-this.nu[a]! * s + this.nw[a]! * c) * v;
-    }
-  }
-
   step(dt: number): void {
-    if (this.since >= 0) this.gravity(dt);
-    else if (this.settled < 1) this.settle(dt);
-    else {
-      this.time += dt * 0.05;
-      this.waited += dt;
-      if (this.waited < IDLE_STEP_S) return;
-      this.waited = 0;
-      const p = this.position;
-      for (let i = 0; i < this.count; i++) {
-        this.place(i);
-        p[i * 3] = this.at[0]!;
-        p[i * 3 + 1] = this.at[1]!;
-        p[i * 3 + 2] = this.at[2]!;
-      }
-    }
-    this.moved = true;
-  }
-
-  private gravity(dt: number): void {
-    const { position: p, velocity: v, core, previous, coreVelocity } = this;
-    if (this.since === 0) {
-      for (let i = 0; i < this.count; i++) {
-        this.place(i);
-        for (let a = 0; a < 3; a++) {
-          p[i * 3 + a] = this.at[a]!;
-          v[i * 3 + a] = this.speed[a]!;
-        }
-      }
-    }
-    const steps = Math.max(1, Math.ceil(dt / 0.017));
-    const h = dt / steps;
-    const soft = SOFTENING * SOFTENING;
-    for (let s = 0; s < steps; s++) {
-      // It starts from almost standing still, as everything out there seems to.
-      const rate = 0.05 + 0.95 * easeInOut(clamp01(this.since * 1.1));
-      previous.set(core);
-      this.since += h;
-      this.along = Math.min(1, this.along + (h * rate) / PASS_S);
-      neighbourAt(this.along, core);
-      const d = h * rate;
-      this.time += d;
-      if (d > 0) for (let a = 0; a < 3; a++) coreVelocity[a] = (core[a]! - previous[a]!) / d;
-      const cx = core[0]!;
-      const cy = core[1]!;
-      const cz = core[2]!;
-      for (let i = 0, k = 0; i < this.count; i++, k += 3) {
-        const x = p[k]!;
-        const y = p[k + 1]!;
-        const z = p[k + 2]!;
-        const r2 = x * x + y * y + z * z + soft;
-        const ours = -MASS / (r2 * Math.sqrt(r2));
-        const a = x - cx;
-        const b = y - cy;
-        const c = z - cz;
-        const q2 = a * a + b * b + c * c + soft;
-        const theirs = -MASS_NEIGHBOUR / (q2 * Math.sqrt(q2));
-        const vx = v[k]! + (x * ours + a * theirs) * d;
-        const vy = v[k + 1]! + (y * ours + b * theirs) * d;
-        const vz = v[k + 2]! + (z * ours + c * theirs) * d;
-        v[k] = vx;
-        v[k + 1] = vy;
-        v[k + 2] = vz;
-        p[k] = x + vx * d;
-        p[k + 1] = y + vy * d;
-        p[k + 2] = z + vz * d;
-      }
-      if (this.along >= 1) {
-        this.since = -1;
-        this.settled = 0;
-        coreVelocity.fill(0);
-        neighbourAt(0, core);
-        return;
-      }
-    }
-  }
-
-  private settle(dt: number): void {
-    this.settled = Math.min(1, this.settled + dt / 9);
     this.time += dt * 0.05;
-    const k = this.settled >= 1 ? 1 : 1 - Math.exp(-dt * (0.25 + this.settled * 3.2));
+    this.waited += dt;
+    if (this.waited < IDLE_STEP_S) return;
+    this.waited = 0;
     const p = this.position;
     for (let i = 0; i < this.count; i++) {
-      this.place(i);
-      for (let a = 0; a < 3; a++) p[i * 3 + a]! += (this.at[a]! - p[i * 3 + a]!) * k;
+      const k = i * 4;
+      const r = this.home[k]!;
+      const th = this.home[k + 1]! + this.home[k + 3]! * this.time;
+      const c = Math.cos(th);
+      const s = Math.sin(th);
+      if (i >= this.stars) {
+        p[i * 3] = r * c;
+        p[i * 3 + 1] = this.home[k + 2]!;
+        p[i * 3 + 2] = r * s;
+      } else
+        for (let a = 0; a < 3; a++)
+          p[i * 3 + a] = this.core[a]! + (this.nu[a]! * c + this.nw[a]! * s) * r;
     }
+    this.moved = true;
   }
 }

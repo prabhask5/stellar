@@ -185,7 +185,7 @@ function DayCell({
           {day}
         </span>
         {!desktop && (
-          <span className="flex h-1.5 items-center gap-[3px]" aria-hidden="true">
+          <span className="sp-known flex h-1.5 items-center gap-[3px]" aria-hidden="true">
             {tasks.slice(0, 3).map((t) => (
               <span
                 key={t.id}
@@ -196,7 +196,7 @@ function DayCell({
         )}
       </button>
       {desktop && (
-        <div className="flex flex-1 flex-col gap-1 px-1.5 pb-1.5">
+        <div className="sp-known flex flex-1 flex-col gap-1 px-1.5 pb-1.5">
           {tasks.slice(0, max).map((t) => (
             <Pill key={t.id} task={t} onOpen={onOpen} draggable={!t.completed} />
           ))}
@@ -389,7 +389,8 @@ export function CalendarTab({
 
       <section aria-label="Agenda" className="mt-6">
         <SectionHeader>
-          {formatLongDate(selected)} · <span className="tnum">{agenda.length}</span>
+          {formatLongDate(selected)}
+          <span className="sp-known tnum"> · {agenda.length}</span>
         </SectionHeader>
         {agenda.length === 0 ? (
           <div className="glass rounded-list">

@@ -204,6 +204,29 @@ describe.skipIf(!available)("devices: who changed what, and sp_sync", () => {
     expect(revoked[0]!.changed_by).toBeNull();
   });
 
+  it("says who changed a setting, a quote or a block list, and who deleted a row for good", async () => {
+    const u = await newUser();
+    const phone = await addDevice(u);
+    const out = await as(u, phone.session, async (q) => {
+      await q("select sp_bootstrap()");
+      type By = { changed_by: string };
+      const rows = [
+        await q<By>("update sp_settings set week_start = 0 returning changed_by"),
+        await q<By>("update sp_focus_settings set focus_min = 30 returning changed_by"),
+        await q<By>("insert into sp_quotes (text) values ('Look up') returning changed_by"),
+        await q<By>("insert into sp_block_lists (name) values ('News') returning changed_by"),
+      ];
+      await q("delete from sp_quotes where user_id = $1", [u]);
+      rows.push(await q<By>("select changed_by from sp_tombstones where table_name = 'sp_quotes'"));
+      return rows.map((r) => r[0]!.changed_by);
+    });
+    expect(out).toEqual(Array(5).fill(phone.id));
+    const { rows } = await db.query(
+      "select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'sp_tombstones'",
+    );
+    expect(rows).toHaveLength(1);
+  });
+
   it("stamps the changes made through functions: the timer, goal steps, routine days", async () => {
     const u = await newUser();
     const d = await addDevice(u, "extension");

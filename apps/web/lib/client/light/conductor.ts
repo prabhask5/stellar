@@ -26,8 +26,12 @@ const LIGHT: Record<CosmicEventType, [color: string, power: number, delay: numbe
   routine_day_complete: ["var(--sp-mint)", 1.4, 60],
   event_arrived: ["var(--sp-champagne)", 1.4, 300],
   focus_started: ["var(--sp-star-0)", 1.2, 250],
+  focus_paused: ["var(--sp-lilac)", 0.6, 120],
+  focus_resumed: ["var(--sp-star-0)", 0.7, 120],
   focus_break: ["var(--sp-lilac)", 0, 0],
   focus_completed: ["var(--sp-champagne)", 1.5, 0],
+  focus_ended: ["var(--sp-peach)", 0.6, 120],
+  changed: ["var(--sp-champagne)", 0.45, 60],
   device_joined: ["var(--sp-lilac)", 0, 0],
 };
 
@@ -36,8 +40,11 @@ const IN_THE_SKY: ReadonlySet<CosmicEventType> = new Set([
   "tasks_cleared",
   "event_arrived",
   "focus_started",
+  "focus_paused",
+  "focus_resumed",
   "focus_break",
   "focus_completed",
+  "focus_ended",
   "device_joined",
 ]);
 

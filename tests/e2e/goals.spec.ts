@@ -165,7 +165,10 @@ test.describe("goals", () => {
     await page.getByRole("button", { name: "Edit Run this year" }).click();
     await sheet.getByRole("button", { name: "Delete" }).click();
     await expect(page.getByTestId("goal-row")).toHaveCount(0);
+    // The way back waits on the page, behind the list.
+    await page.getByTestId("goal-list-detail").getByRole("button", { name: "Close" }).click();
     await page.getByRole("button", { name: "Undo" }).click();
+    await page.getByRole("button", { name: "Open Health" }).click();
     await expect(page.getByTestId("goal-row")).toHaveCount(1);
     await expect
       .poll(async () => (await sql(`select deleted_at is null as live from sp_goals`))[0]?.live)

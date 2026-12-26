@@ -34,9 +34,15 @@ export type CosmicEvent =
   | ({ type: "routine_day_complete"; date: string; origin?: ScreenPoint } & Elsewhere)
   /** A date the owner was counting down to is here. */
   | { type: "event_arrived"; id: string }
-  | { type: "focus_started" }
-  | { type: "focus_break" }
-  | { type: "focus_completed" }
+  | ({ type: "focus_started" } & Elsewhere)
+  | ({ type: "focus_paused" } & Elsewhere)
+  | ({ type: "focus_resumed" } & Elsewhere)
+  | ({ type: "focus_break" } & Elsewhere)
+  | ({ type: "focus_completed" } & Elsewhere)
+  /** Stopped before it was over. */
+  | ({ type: "focus_ended" } & Elsewhere)
+  /** Anything else the owner did: a name, a date, an order, a new list, a setting. */
+  | ({ type: "changed" } & Item)
   /** Another device came into the sky. */
   | { type: "device_joined"; device: string };
 
@@ -56,8 +62,12 @@ export const COSMIC_EVENT_TYPES: readonly CosmicEventType[] = [
   "routine_day_complete",
   "event_arrived",
   "focus_started",
+  "focus_paused",
+  "focus_resumed",
   "focus_break",
   "focus_completed",
+  "focus_ended",
+  "changed",
   "device_joined",
 ];
 
@@ -82,7 +92,22 @@ export function setConductor(next: Conductor | null): void {
   conductor = next;
 }
 
+/** How many events there have been: whoever is about to say `changed` sees if more was said. */
+let said = 0;
+
+/**
+ * Something was changed. Unless what was done says more about itself in the same breath (a task
+ * that is completed is changed, too), the sky answers with a glint.
+ */
+export function noticed(id: string, origin?: ScreenPoint): void {
+  const before = said;
+  queueMicrotask(() => {
+    if (said === before) emitCosmic({ type: "changed", id, origin });
+  });
+}
+
 export function emitCosmic(event: CosmicEvent): void {
+  said++;
   log.push(event.type);
   if (log.length > LOG_MAX) log.shift();
   if (conductor) conductor(event, deliver);

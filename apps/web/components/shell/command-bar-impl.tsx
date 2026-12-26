@@ -167,7 +167,7 @@ export function CommandBar() {
         <Dialog.Content
           aria-describedby={undefined}
           onKeyDown={onKeyDown}
-          className="glass-strong fixed left-1/2 top-[max(12dvh,calc(var(--sat)+16px))] z-[91] w-[min(560px,calc(100vw-32px))] -translate-x-1/2 overflow-hidden rounded-card shadow-[0_24px_70px_rgba(0,0,0,0.55)] outline-none animate-fade"
+          className="glass-strong fixed left-1/2 top-[max(12dvh,calc(var(--sat)+max(16px,var(--edge))))] z-[91] w-[min(560px,calc(100vw-32px))] -translate-x-1/2 overflow-hidden rounded-card shadow-[0_24px_70px_rgba(0,0,0,0.55)] outline-none animate-fade"
         >
           <Dialog.Title className="sr-only">Command bar</Dialog.Title>
           <div className="flex items-center gap-3 border-b border-separator px-4">

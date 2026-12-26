@@ -25,6 +25,8 @@ export interface StoredConfig {
   ownerPassword: string | null;
   /** argon2id hash of the PIN. Null until the PIN step, or after RESET_PIN. */
   pinHash: string | null;
+  /** How many digits it has, so that every PIN screen can send it on the last one. */
+  pinLength: number | null;
   vapid: { publicKey: string; privateKey: string } | null;
   /** Signs notifications to an iPhone app. Null until the owner adds their Apple key. */
   applePush: ApplePushKey | null;
@@ -64,6 +66,7 @@ export function emptyConfig(): StoredConfig {
     ownerUserId: null,
     ownerPassword: null,
     pinHash: null,
+    pinLength: null,
     vapid: null,
     applePush: null,
     setupCompletedAt: null,
@@ -201,7 +204,7 @@ export function applyPinReset(): boolean {
   if (!resetPinRequested()) return false;
   const stored = readStoredConfig();
   if (!stored?.pinHash) return false;
-  writeStoredConfig({ ...stored, pinHash: null });
+  writeStoredConfig({ ...stored, pinHash: null, pinLength: null });
   return true;
 }
 

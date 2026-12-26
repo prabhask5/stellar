@@ -141,7 +141,7 @@ export async function signIn(context: BrowserContext): Promise<void> {
   });
 }
 
-export type Insets = "island" | "notch" | "landscape" | "none";
+export type Insets = "island" | "notch" | "installed" | "landscape" | "none";
 
 export function insetsFor(projectName: string): Insets {
   if (projectName.includes("landscape")) return "landscape";

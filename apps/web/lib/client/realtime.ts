@@ -66,6 +66,15 @@ function applyChange(table: RealtimeTable, payload: RealtimePostgresChangesPaylo
     queryClient.setQueryData<FocusCache>(keys.focus, (prev) =>
       prev ? { ...prev, settings: payload.new as unknown as FocusSettings } : prev,
     );
+    withLight((light) => light.elsewhere(payload.new.changed_by, "focus-settings"));
+    return;
+  }
+
+  // Who deleted a row for good. The row itself is taken away by its own change.
+  if (table === "sp_tombstones") {
+    if (payload.eventType !== "INSERT") return;
+    const { changed_by, row_id } = payload.new;
+    withLight((light) => light.elsewhere(changed_by, String(row_id)));
     return;
   }
 
@@ -74,6 +83,7 @@ function applyChange(table: RealtimeTable, payload: RealtimePostgresChangesPaylo
     const next = payload.new as unknown as Settings;
     queryClient.setQueryData<Settings>(keys.settings, (prev) => (prev ? next : prev));
     rememberTimeZone(next.timezone);
+    withLight((light) => light.elsewhere(next.changed_by, "settings"));
     return;
   }
 

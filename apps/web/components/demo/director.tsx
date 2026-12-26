@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   type MouseEvent,
   type PointerEvent,
@@ -24,8 +24,10 @@ import { exitDemo } from "@/lib/client/demo";
 import { type Look, readLook, setLook } from "@/lib/client/demo-look";
 import { play, SPRING } from "@/lib/client/motion";
 import { OverlayView } from "./overlays";
-import { open, playFilm, stopFilm } from "./film";
-import { finish, show, step, stop, useStage } from "./runner";
+import { open, pauseFilm, playFilm, skip, stopFilm } from "./film";
+import { pageCame } from "./hands";
+import { chapters } from "./journeys";
+import { type Film, finish, show, step, stop, useStage } from "./runner";
 import { GROUPS, SCENES } from "./scenes";
 
 /**
@@ -55,29 +57,38 @@ export function Director() {
       ],
       { duration: 420, easing: SPRING },
     );
-  }, [small, film]);
+  }, [small, film === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const at = scene ? SCENES.indexOf(scene) + 1 : 0;
   const choose = (next: (typeof SCENES)[number]) => {
     setListed(false);
     void show(next);
   };
-  const roll = (from?: (typeof SCENES)[number]) => {
+  const roll = (from?: string) => {
     setListed(false);
     playFilm(from);
   };
+  // What is to happen in the frame a page comes in, before it is painted.
+  const path = usePathname();
+  useLayoutEffect(pageCame, [path]);
 
   return (
     <div data-demo-tools="">
-      {overlay && <OverlayView key={scene?.id} overlay={overlay} />}
+      {overlay && (
+        <OverlayView
+          // The extension's pages are opened anew for another state; a picture that goes is not.
+          key={overlay.kind === "extension" ? JSON.stringify(overlay) : overlay.kind}
+          overlay={overlay}
+        />
+      )}
       {film ? (
-        <Film scene={scene} state={state} at={at} />
+        <Playing film={film} onList={() => (stopFilm(), setListed(true))} />
       ) : (
         <div
           ref={drag.ref}
           data-demo-bar=""
           className="pointer-events-none fixed inset-x-0 z-[120] flex justify-center px-3"
-          style={{ top: "max(8px, var(--sat))" }}
+          style={{ top: "max(8px, calc(var(--sat) + var(--edge)))" }}
           {...drag.on}
         >
           <div
@@ -114,9 +125,6 @@ export function Director() {
                   </button>
                   <Tool label="Next scene" onClick={() => step(1)}>
                     <ChevronRightIcon size={18} />
-                  </Tool>
-                  <Tool label="Play on from here" onClick={() => roll(scene)}>
-                    <PlayIcon size={16} />
                   </Tool>
                   <Tool label="Again" onClick={() => void show(scene)}>
                     <UndoIcon size={18} />
@@ -183,52 +191,107 @@ export function Director() {
 }
 
 /**
- * While the scenes play by themselves: only which one it is, small and beside the title of the
- * page. A touch anywhere stops it, and brings the controls back.
+ * While a journey plays: one line over the page that says what is being done. A touch anywhere
+ * pauses it, and brings up what else can be done.
  */
-function Film({
-  scene,
-  state,
-  at,
-}: {
-  scene: (typeof SCENES)[number] | null;
-  state: string;
-  at: number;
-}) {
+function Playing({ film, onList }: { film: Film; onList: () => void }) {
+  const all = chapters();
+  const at = all.findIndex((j) => j.id === film.journey);
+  const journey = all[at];
+  useLayoutEffect(() => {
+    document.documentElement.dataset.film = "";
+    return () => void delete document.documentElement.dataset.film;
+  }, []);
   return (
     <>
       <button
         type="button"
-        aria-label="Stop here"
-        onClick={stopFilm}
-        className="fixed inset-0 z-[119] cursor-default"
+        aria-label="Pause"
+        onClick={() => pauseFilm(true)}
+        className="fixed inset-0 z-[119] cursor-default touch-none"
       />
       <div
         role="region"
         aria-label="Demo"
         data-testid="demo-banner"
-        data-scene={scene?.id}
-        data-state={state}
-        data-film=""
-        className="pointer-events-none fixed right-3 z-[121] flex max-w-[62vw] flex-col items-end text-[12px] leading-4 text-fg md:inset-x-0 md:mx-auto md:w-fit md:max-w-[420px] md:items-center"
-        style={{ top: "calc(var(--sat) + 4px)" }}
+        data-journey={film.journey}
+        data-step={film.step}
+        data-paused={film.paused || undefined}
+        className="pointer-events-none fixed inset-x-0 z-[121] flex justify-center px-3"
+        style={{ top: "max(6px, calc(var(--sat) + var(--edge)))" }}
       >
-        <p className="flex h-6 max-w-full items-center gap-1.5 rounded-full bg-[rgb(22,18,50)] px-2.5 shadow-[0_0_0_1px_var(--sp-accent-line)]">
-          <span className="text-accent tnum">{at}</span>
-          <span className="truncate">{scene?.name}</span>
-        </p>
-        {scene?.note && (
-          <p
-            key={scene.id}
-            className="sp-film-note mt-1 text-balance rounded-[12px] bg-[rgb(22,18,50)] px-2.5 py-1.5 text-right text-fg-2 md:text-center"
-          >
-            {scene.note}
+        {!film.chapter && film.caption && (
+          <p className="flex h-7 max-w-full items-center gap-2 overflow-hidden rounded-full bg-[rgb(22,18,50)] pl-2.5 pr-3 text-[13px] leading-5 text-fg shadow-[0_0_0_1px_var(--sp-accent-line)]">
+            <span
+              className="size-3 shrink-0 rounded-full"
+              aria-hidden="true"
+              style={{
+                background: `conic-gradient(var(--sp-accent) ${((film.step + 1) / film.of) * 360}deg, rgba(255,255,255,0.16) 0)`,
+              }}
+            />
+            <span key={film.caption} className="sp-caption truncate">
+              {film.caption}
+            </span>
           </p>
         )}
       </div>
+      {film.chapter && (
+        <div className="sp-caption pointer-events-none fixed inset-0 z-[120] grid content-center justify-items-center px-8 text-center">
+          <p className="text-[13px] font-semibold uppercase leading-5 tracking-[0.08em] text-accent">
+            {journey ? `${at + 1} of ${all.length}` : "The end"}
+          </p>
+          <h2 className="mt-2 text-balance text-[30px] font-semibold leading-9 tracking-[-0.014em]">
+            {journey?.name ?? "That was everything"}
+          </h2>
+          <p className="mt-2 max-w-[320px] text-balance text-[15px] leading-[22px] text-fg-2">
+            {journey?.about ?? "The rest of the demo is yours to use."}
+          </p>
+        </div>
+      )}
+      {film.paused && (
+        <div
+          role="group"
+          aria-label="Paused"
+          className="fixed inset-x-3 z-[122] mx-auto max-w-[400px] rounded-[24px] border border-accent-line bg-[rgb(22,18,50)] p-3 text-fg shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
+          style={{ bottom: "max(16px, calc(var(--sab) + 8px))" }}
+        >
+          <p className="px-1 text-center text-footnote text-fg-2">
+            <span className="font-semibold text-fg">{journey?.name}</span>
+            {" · "}
+            <span className="tnum">
+              {at + 1} of {all.length}
+            </span>
+          </p>
+          <div className="mt-1 flex items-center justify-center gap-2">
+            <Tool label="Previous journey" onClick={() => skip(-1)} disabled={at <= 0}>
+              <ChevronLeftIcon size={20} />
+            </Tool>
+            <button
+              type="button"
+              onClick={() => pauseFilm(false)}
+              className="flex h-11 items-center gap-2 rounded-full bg-accent px-6 font-semibold text-accent-ink"
+            >
+              <PlayIcon size={14} />
+              Go on
+            </button>
+            <Tool label="Next journey" onClick={() => skip(1)} disabled={at === all.length - 1}>
+              <ChevronRightIcon size={20} />
+            </Tool>
+          </div>
+          <div className="mt-1 flex justify-center gap-2">
+            <button type="button" onClick={onList} className={QUIET}>
+              All journeys
+            </button>
+            <button type="button" onClick={stopFilm} className={QUIET}>
+              Stop here
+            </button>
+          </div>
+        </div>
+      )}
     </>
   );
 }
+const QUIET = "h-11 rounded-full px-4 text-[15px] font-medium text-fg-2 hover:bg-fill-hover";
 
 /** The controls are always in the way of something: they go where they are dragged. */
 function useDrag() {
@@ -275,10 +338,12 @@ function useDrag() {
 function Tool({
   label,
   onClick,
+  disabled,
   children,
 }: {
   label: string;
   onClick: () => void;
+  disabled?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -286,8 +351,9 @@ function Tool({
       type="button"
       aria-label={label}
       title={label}
+      disabled={disabled}
       onClick={onClick}
-      className="grid size-11 shrink-0 place-items-center rounded-full text-fg-2 hover:bg-fill-hover hover:text-fg max-[400px]:w-9"
+      className="grid size-11 shrink-0 place-items-center rounded-full text-fg-2 hover:bg-fill-hover hover:text-fg disabled:opacity-30 max-[400px]:w-9"
     >
       {children}
     </button>
@@ -299,7 +365,10 @@ const LOOKS: [keyof Look, string][] = [
   ["flat", "No 3D graphics"],
 ];
 
-/** Everything there is to see, by where it belongs. */
+const HEADING =
+  "sticky top-0 flex min-h-9 items-center bg-[rgb(22,18,50)] px-2 text-[13px] font-semibold text-accent";
+
+/** The journeys, and everything there is to see by where it belongs. */
 function List({
   at,
   onChoose,
@@ -307,7 +376,7 @@ function List({
 }: {
   at?: string;
   onChoose: (s: (typeof SCENES)[number]) => void;
-  onPlay: (from?: (typeof SCENES)[number]) => void;
+  onPlay: (from?: string) => void;
 }) {
   const [wanted, setWanted] = useState("");
   const [look] = useState(readLook);
@@ -342,14 +411,35 @@ function List({
         className="max-h-[min(58dvh,520px)] overflow-y-auto overscroll-contain px-2 pb-2"
         data-testid="demo-scenes"
       >
+        {!wanted && (
+          <section aria-label="Journeys">
+            <h2 className={HEADING}>Journeys</h2>
+            <ul>
+              {chapters().map((j) => (
+                <li key={j.id}>
+                  <button
+                    type="button"
+                    data-journey-id={j.id}
+                    onClick={() => onPlay(j.id)}
+                    className="flex min-h-12 w-full items-center gap-3 rounded-chip px-2 py-2 text-left hover:bg-fill-hover"
+                  >
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-accent">
+                      <PlayIcon size={11} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[15px] leading-5">{j.name}</span>
+                      <span className="block text-[12px] leading-4 text-fg-2">{j.about}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {!wanted && <h2 className="px-2 pb-1 pt-4 text-fg-2">Or one thing at a time</h2>}
         {groups.map((g) => (
           <section key={g.name} aria-label={g.name}>
-            <div className="sticky top-0 flex items-center justify-between bg-[rgb(22,18,50)] pl-2">
-              <h2 className="text-[13px] font-semibold text-accent">{g.name}</h2>
-              <Tool label={`Play on from ${g.name}`} onClick={() => onPlay(g.scenes[0])}>
-                <PlayIcon size={13} />
-              </Tool>
-            </div>
+            <h2 className={HEADING}>{g.name}</h2>
             <ul>
               {g.scenes.map((s) => (
                 <li key={s.id}>

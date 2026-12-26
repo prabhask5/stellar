@@ -1,5 +1,6 @@
 import type { FocusSettings, FocusState, Goal, RoutineLog, Settings } from "@stellar/db";
 import { addDays, todayIn } from "@stellar/shared";
+import { noticed, originOf, type ScreenPoint } from "@stellar/universe/bus";
 import type { QueryKey } from "@tanstack/react-query";
 import {
   type Collections,
@@ -15,6 +16,7 @@ import {
 } from "../cache";
 import { isDemo } from "../demo";
 import { configureOutbox, enqueue, hasPending, type QueuedOp } from "../outbox";
+import { pressed } from "../pressed";
 import { readMeta, serverNow, setServerSkew } from "../session";
 import { describeError, getSupabase } from "../supabase";
 import { toastError } from "../toast";
@@ -309,6 +311,9 @@ export async function fetchFocus(): Promise<FocusCache> {
 
 // ── optimistic writes ───────────────────────────────────────────────────────
 
+/** The control that was pressed for what is happening now, for a light to rise from. */
+export const touched = (): ScreenPoint | undefined => originOf(pressed());
+
 /** Adds a row locally and queues the insert. The row carries a client-generated id. */
 export function insertRow<T extends CollectionTable>(
   table: T,
@@ -317,6 +322,7 @@ export function insertRow<T extends CollectionTable>(
 ): void {
   upsertRow(table, row);
   enqueue({ kind: "insert", table, row: send });
+  noticed(rowId(table, row as Record<string, unknown>), touched());
 }
 
 /** Patches a row locally and queues the update. Returns the row as it was, for Undo. */
@@ -328,6 +334,7 @@ export function updateRow<T extends CollectionTable>(
   const before = patchRow(table, id, { ...patch, updated_at: nowIso() } as Partial<Collections[T]>);
   if (!before) return null;
   enqueue({ kind: "update", table, id, patch: patch as Record<string, unknown> });
+  noticed(id, touched());
   return before;
 }
 
@@ -339,18 +346,16 @@ export function softDeleteRow<T extends CollectionTable>(
   const removed = removeRow(table, id);
   if (!removed) return null;
   enqueue({ kind: "update", table, id, patch: { deleted_at: nowIso() } });
+  noticed(id, touched());
   return removed;
 }
 
 /** Undo for softDeleteRow. */
 export function restoreRow<T extends CollectionTable>(table: T, row: Collections[T]): void {
   upsertRow(table, { ...row, deleted_at: null } as Collections[T]);
-  enqueue({
-    kind: "update",
-    table,
-    id: rowId(table, row as Record<string, unknown>),
-    patch: { deleted_at: null },
-  });
+  const id = rowId(table, row as Record<string, unknown>);
+  enqueue({ kind: "update", table, id, patch: { deleted_at: null } });
+  noticed(id, touched());
 }
 
 export function hardDeleteRow<T extends CollectionTable>(
@@ -360,6 +365,7 @@ export function hardDeleteRow<T extends CollectionTable>(
   const removed = removeRow(table, id);
   if (!removed) return null;
   enqueue({ kind: "delete", table, id });
+  noticed(id, touched());
   return removed;
 }
 

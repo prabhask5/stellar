@@ -45,6 +45,8 @@ function radius(el: Element, r: DOMRect): number {
 
 /** Under this many pixels nobody can tell, and a pane that is not touched is not painted again. */
 const STEP = 6;
+/** And how much a pane has grown or shrunk before its rim is told. */
+const SIZE_STEP = 2;
 /**
  * While the page scrolls the light follows a few times a second, and exactly once it has stopped:
  * a long list would be painted again in every frame, for a difference nobody sees in passing.
@@ -94,13 +96,15 @@ function relight(): void {
   tellSky(seen);
   const step = scrolling ? SCROLL_STEP : STEP;
   const radii = new Map(seen.map(([el, now]) => [el, radius(el, resting?.get(el) ?? now)]));
+  // As they are laid out: on its way in a card is drawn a little smaller than it is.
+  const sizes = new Map(seen.map(([el]) => [el, [el.offsetWidth, el.offsetHeight] as const]));
   for (const [el, now] of seen) {
     const rect = resting?.get(el) ?? now;
-    const { width: w, height: h } = rect;
+    const [w, h] = sizes.get(el)!;
     const at: [number, number] = [Math.round(x - rect.left), Math.round(y - rect.top)];
     const was = lit.get(el);
     const moved = !was || Math.abs(was[0] - at[0]) >= step || Math.abs(was[1] - at[1]) >= step;
-    const sized = !was || Math.abs(was[2] - w) >= STEP || Math.abs(was[3] - h) >= STEP;
+    const sized = !was || Math.abs(was[2] - w) >= SIZE_STEP || Math.abs(was[3] - h) >= SIZE_STEP;
     if (!moved && !sized) continue;
     lit.set(el, [...at, w, h]);
     el.style.setProperty("--lx", `${at[0]}px`);
@@ -129,7 +133,7 @@ const HIDDEN = [
 ] as const;
 /** The step between two cards that arrive (see `arrive` in stage.ts). */
 const COMES = { first: 110, step: 34 } as const;
-let told = "";
+let told: string | null = null;
 
 /**
  * Tells the sky where the glass is: it frosts what is behind (`renderer/frost.ts`), instead of
@@ -207,7 +211,9 @@ export function startGlass(): () => void {
     offSky();
     dom.disconnect();
     state.disconnect();
-    told = "";
+    // What is still frosted belongs to a page that is gone (the PIN screen has its own card).
+    told = null;
+    setSkyPanes(new Float32Array(0));
     size.disconnect();
     window.removeEventListener("scroll", onScroll, { capture: true });
     window.removeEventListener("resize", onResize);

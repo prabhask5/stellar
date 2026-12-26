@@ -16,6 +16,8 @@
   --sar: env(safe-area-inset-right, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
+  /* How far below the status bar iOS still blurs what the page shows (see "The top edge" below). */
+  --edge: 0px;
   /* Height of the on-screen keyboard, maintained from visualViewport. */
   --kb: 0px;
   --page-pad: 20px;
@@ -23,8 +25,12 @@
   --tabbar-bottom: max(14px, var(--sab));
   /* Space a scroll container must leave free below its content. */
   --bottom-clearance: calc(var(--tabbar-h) + var(--tabbar-bottom) + 44px);
-  /* Above the title: clear of the status bar, and never tight. */
-  --page-top: max(60px, calc(var(--sat) + 8px));
+  /* Above the title: clear of the status bar and its blur, and never tight. */
+  /* The demo's caption, while it plays by itself, has a line of its own over every page. */
+  --strip: 0px;
+  --page-top: calc(max(60px, calc(var(--sat) + max(8px, var(--edge)))) + var(--strip));
+  /* The bar with the small title, on phones, once the large one is scrolled away. */
+  --bar-h: calc(max(8px, calc(var(--sat) + var(--edge) / 2)) + 44px + var(--strip));
   --nav-w: 0px;
   color-scheme: dark;
 }
@@ -34,7 +40,8 @@
     --page-pad: 44px;
     --nav-w: 72px;
     --bottom-clearance: max(40px, var(--sab));
-    --page-top: max(36px, calc(var(--sat) + 12px));
+    --page-top: calc(max(36px, calc(var(--sat) + max(12px, var(--edge)))) + var(--strip));
+    --bar-h: 0px;
   }
 }
 
@@ -44,7 +51,24 @@
   }
 }
 
+/* The top edge. From version 26 on, iOS lays a soft blur over the top of an app from the Home
+   Screen: over the status bar and some 30px below it. A page cannot switch it off, so what is to
+   be read starts below it. `contrast-color()` came with that version; there is nothing else to
+   ask. Without a status bar (a phone on its side) there is no blur either. */
+@supports (-webkit-touch-callout: none) and (color: contrast-color(red)) {
+  @media (display-mode: standalone) {
+    :root {
+      --edge: min(28px, calc(var(--sat) * 4));
+    }
+  }
+}
+
 /* Test-only inset simulation (Playwright adds one of these to <html>). */
+html.sp-insets-installed {
+  --sat: 62px;
+  --sab: 34px;
+  --edge: 28px;
+}
 html.sp-insets-island {
   --sat: 59px;
   --sab: 34px;
@@ -249,6 +273,9 @@ html.sp-insets-landscape {
     }
   }
 
+  input {
+    text-overflow: ellipsis;
+  }
   ::placeholder {
     color: color-mix(in srgb, var(--sp-text-secondary) 72%, transparent);
     opacity: 1;
@@ -366,7 +393,7 @@ html[data-tier="low"] .sp-tabbar {
 
 /* Page padding helpers that include the safe areas. */
 @utility pt-safe {
-  padding-top: max(16px, var(--sat));
+  padding-top: calc(max(16px, calc(var(--sat) + var(--edge))) + var(--strip));
 }
 @utility pb-safe {
   padding-bottom: max(16px, var(--sab));
@@ -421,6 +448,19 @@ html[data-tier="low"] .sp-tabbar {
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg, rgba(7, 6, 21, 0.1), rgba(7, 6, 21, 0.45));
+}
+
+/* The launch picture (components/sky/launch.tsx). A sky that cannot be drawn lets go of it. */
+.sp-launch {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 1s ease-out;
+}
+html[data-sky="css"] .sp-launch {
+  opacity: 0;
 }
 
 @keyframes sp-drift {
@@ -658,6 +698,57 @@ html[data-sky="3d"] .sp-sky__stars--twinkle {
 
 /* Compact title bar shown once a page's large title has scrolled away (phones). One blur
    layer, fixed, so it costs nothing while it is transparent and never moves with scroll. */
+/* What did not fit, in full (`components/shell/tip.ts`). Its scroll margin is how much of the top
+   of the screen is not to be read from. */
+.sp-tip {
+  position: fixed;
+  z-index: 130;
+  max-width: min(340px, calc(100vw - 24px));
+  max-height: 60vh;
+  overflow: hidden;
+  padding: 9px 13px;
+  border-radius: 14px;
+  background: rgb(38, 32, 82);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 14px 40px -8px rgba(3, 2, 14, 0.8);
+  color: var(--sp-text-primary);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  scroll-margin-top: calc(var(--sat) + var(--edge));
+  animation: sp-tip-in 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.sp-tip[data-side="above"] {
+  transform-origin: 24px 100%;
+}
+.sp-tip[data-side="below"] {
+  transform-origin: 24px 0;
+}
+.sp-tip > p + p {
+  margin-top: 4px;
+  color: var(--sp-text-secondary);
+}
+@keyframes sp-tip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+/* A row of chips that scrolls sideways goes under the edge of the screen, not up to a line. */
+.sp-chips {
+  margin-inline: calc(-1 * max(var(--page-pad), var(--sal)))
+    calc(-1 * max(var(--page-pad), var(--sar)));
+  padding-inline: max(var(--page-pad), var(--sal)) max(var(--page-pad), var(--sar));
+}
+
+/* A part of a long page that can be gone to: it lands below the small title, with room to spare. */
+.sp-section {
+  scroll-margin-top: calc(var(--bar-h) + 20px);
+}
+
 .sp-compact-bar {
   background: var(--sp-glass-fill-strong);
   border-bottom: 1px solid var(--sp-glass-border);

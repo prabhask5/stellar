@@ -4,6 +4,16 @@ import type { ReactNode } from "react";
 import { cx } from "@/components/ui/cx";
 import { ChevronDownIcon } from "@/components/ui/icons";
 
+/** Takes the page to a section, at a pace the eye can follow; any touch stops it. */
+export function goToSection(id: string): void {
+  const section = document.getElementById(id);
+  if (!section) return;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  section.scrollIntoView({ block: "start", behavior: still ? "instant" : "smooth" });
+  section.querySelector("h2")?.focus({ preventScroll: true });
+  history.replaceState(history.state, "", `#${id}`);
+}
+
 /** A titled settings section with an anchor for deep links. */
 export function Section({
   id,
@@ -17,8 +27,8 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-24">
-      <h2 id={`${id}-title`} className="mb-2 px-1 text-title3">
+    <section id={id} aria-labelledby={`${id}-title`} className="sp-section">
+      <h2 id={`${id}-title`} tabIndex={-1} className="mb-2 px-1 text-title3 outline-none">
         {title}
       </h2>
       {description && <p className="mb-3 px-1 text-subhead text-fg-2">{description}</p>}

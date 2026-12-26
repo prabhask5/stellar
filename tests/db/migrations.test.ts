@@ -123,6 +123,7 @@ describe.skipIf(!available)("migration runner", () => {
       "sp_settings",
       "sp_task_lists",
       "sp_tasks",
+      "sp_tombstones",
     ]);
     const ri = await db.query(
       "select count(*)::int as n from pg_class where relname like 'sp\\_%' and relkind = 'r' and relreplident = 'f'",

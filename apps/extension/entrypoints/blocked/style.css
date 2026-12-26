@@ -81,6 +81,10 @@ body {
   letter-spacing: -0.026em;
 }
 .blocked__line {
+  /* The arms of the galaxy may lie behind it. */
+  text-shadow:
+    0 0 6px rgb(7 6 21 / 0.95),
+    0 0 18px rgb(7 6 21 / 0.9);
   max-width: 620px;
   margin-top: 8px;
   font-size: 17px;

@@ -106,7 +106,7 @@ export function PhaseStrip({ state, settings }: { state: FocusState; settings: F
       <ul
         aria-label="Phase lengths in minutes"
         data-arrive
-        className="mt-2.5 flex w-full items-center justify-between gap-2 text-[13px] text-fg-2"
+        className="mt-2.5 flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[13px] text-fg-2"
       >
         {PHASES.map((p) => (
           <li key={p.phase} className="flex min-w-0 items-center whitespace-nowrap">
@@ -115,7 +115,7 @@ export function PhaseStrip({ state, settings }: { state: FocusState; settings: F
               className="mr-[7px] size-2 shrink-0 rounded-full"
               style={{ background: p.color }}
             />
-            <span className="truncate">
+            <span>
               {p.label} <span className="tnum">{settings[p.key]}</span>
             </span>
           </li>

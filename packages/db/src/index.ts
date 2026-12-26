@@ -26,7 +26,7 @@ type By = { changed_by?: string | null };
 // unions, and without PostgREST computed columns (which `select *` never returns).
 export type Settings = Narrow<
   Row<"sp_settings">,
-  { week_start: 0 | 1; quality_tier: "auto" | "cinematic" | "balanced" | "minimal" }
+  By & { week_start: 0 | 1; quality_tier: "auto" | "cinematic" | "balanced" | "minimal" }
 >;
 export type TaskList = Narrow<Row<"sp_task_lists">, By & { sort_order: number }>;
 export type Task = Narrow<Row<"sp_tasks">, By & { sort_order: number }>;
@@ -40,7 +40,7 @@ export type Routine = Narrow<
   By & { type: GoalKind; frequency: "daily" | "weekdays" | "interval"; sort_order: number }
 >;
 export type RoutineLog = Narrow<Row<"sp_routine_logs">, By>;
-export type FocusSettings = Row<"sp_focus_settings">;
+export type FocusSettings = Narrow<Row<"sp_focus_settings">, By>;
 export type FocusState = Narrow<
   Row<"sp_focus_state">,
   By & {
@@ -53,9 +53,9 @@ export type FocusSession = Narrow<
   Row<"sp_focus_sessions">,
   { phase: "focus" | "short_break" | "long_break" }
 >;
-export type BlockList = Narrow<Row<"sp_block_lists">, { sort_order: number }>;
-export type BlockListSite = Row<"sp_block_list_sites">;
-export type Quote = Row<"sp_quotes">;
+export type BlockList = Narrow<Row<"sp_block_lists">, By & { sort_order: number }>;
+export type BlockListSite = Narrow<Row<"sp_block_list_sites">, By>;
+export type Quote = Narrow<Row<"sp_quotes">, By>;
 /** A date (optionally with a time) to count down to, in the owner's time zone. */
 export type CountdownEvent = Narrow<Row<"sp_events">, By>;
 export type Device = Narrow<Row<"sp_devices">, { kind: "web" | "pwa" | "extension" | "ios" }>;
@@ -77,6 +77,7 @@ export const REALTIME_TABLES = [
   "sp_events",
   "sp_settings",
   "sp_quotes",
+  "sp_tombstones",
 ] as const satisfies readonly TableName[];
 
 export type RealtimeTable = (typeof REALTIME_TABLES)[number];

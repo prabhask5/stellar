@@ -39,7 +39,11 @@ class Theatre extends Component<Props> {
 
   override componentDidMount(): void {
     // The first arrival plays once, from the stylesheet.
-    setTimeout(() => document.documentElement.removeAttribute("data-first"), 1600);
+    setTimeout(() => {
+      document.documentElement.removeAttribute("data-first");
+      // The glass was measured on its way in: once more, now that it stands.
+      withLight((light) => light.light());
+    }, 1600);
   }
 
   override componentDidUpdate(before: Props): void {

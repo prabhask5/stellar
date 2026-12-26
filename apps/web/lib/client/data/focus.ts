@@ -8,10 +8,10 @@ import {
   type TimerSettings,
   type TimerState,
 } from "@stellar/shared";
-import { type CosmicEventType, emitCosmic } from "@stellar/universe/bus";
+import { type CosmicEventType, emitCosmic, noticed } from "@stellar/universe/bus";
 import { type FocusCache, getRows, keys, queryClient, setRows } from "../cache";
 import { enqueue } from "../outbox";
-import { serverNow } from "../session";
+import { readMeta, serverNow } from "../session";
 import { toast } from "../toast";
 import {
   currentUserId,
@@ -21,6 +21,7 @@ import {
   nowIso,
   restoreRow,
   softDeleteRow,
+  touched,
   updateRow,
 } from "./core";
 
@@ -59,6 +60,7 @@ function toRow(prev: FocusState, s: TimerState): FocusState {
     last_completed_phase: s.last_completed_phase,
     last_completed_at: iso(s.last_completed_at),
     updated_at: nowIso(),
+    changed_by: readMeta()?.deviceId ?? null,
   };
 }
 
@@ -105,7 +107,12 @@ const FRESH_MS = 20_000;
 
 export type FocusEventType = Extract<
   CosmicEventType,
-  "focus_started" | "focus_break" | "focus_completed"
+  | "focus_started"
+  | "focus_paused"
+  | "focus_resumed"
+  | "focus_break"
+  | "focus_completed"
+  | "focus_ended"
 >;
 
 type FocusMoment = Pick<
@@ -115,8 +122,8 @@ type FocusMoment = Pick<
 
 /**
  * The cosmic events a change of the shared timer stands for. The timer is one row for every
- * device, so these play wherever the app is open, whoever pressed the button: a focus phase
- * beginning (not a resume), a break beginning, a focus phase running to its end.
+ * device, so these play wherever the app is open, whoever pressed the button: a phase that
+ * begins, is paused, goes on, runs to its end, or is stopped before that.
  */
 export function focusEventsFor(
   before: FocusMoment,
@@ -135,6 +142,12 @@ export function focusEventsFor(
     events.push("focus_completed");
   if (isBlockingActive(after) && !isBlockingActive(before)) events.push("focus_started");
   if (onBreak(after) && !onBreak(before)) events.push("focus_break");
+  if (events.length === 0 && after.phase === before.phase) {
+    if (before.status === "running" && after.status === "paused") events.push("focus_paused");
+    if (before.status === "paused" && after.status === "running") events.push("focus_resumed");
+  }
+  if (events.length === 0 && before.status !== "idle" && after.status === "idle")
+    events.push("focus_ended");
   return events;
 }
 
@@ -156,7 +169,11 @@ export function watchFocusEvents(): () => void {
     last = next;
     // An older version arriving late is not a change.
     if (!previous || Number(next.version) < Number(previous.version)) return;
-    for (const type of focusEventsFor(previous, next, serverNow())) emitCosmic({ type });
+    // Another device's button is another device's light; the clock belongs to nobody.
+    const by = next.changed_by;
+    const device = by && by !== readMeta()?.deviceId ? by : undefined;
+    for (const type of focusEventsFor(previous, next, serverNow()))
+      emitCosmic(type === "focus_completed" ? { type } : { type, device });
   });
   watching = () => {
     off();
@@ -183,6 +200,7 @@ export function updateFocusSettings(patch: FocusSettingsPatch): void {
     prev ? { ...prev, settings: { ...prev.settings, ...patch } } : prev,
   );
   enqueue({ kind: "update_singleton", table: "sp_focus_settings", patch });
+  noticed("focus-settings", touched());
 }
 
 /** Turns a block list on or off for focus sessions. Works before and during a session. */

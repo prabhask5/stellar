@@ -181,8 +181,8 @@ test.describe("ux flows", () => {
         `milliseconds from click to a sheet in the page, of ${all}`,
       ).toBeLessThan(200);
     } else {
-      // It is on the page within a few frames, and then grows out of what was pressed for
-      // 0.64 s, the last third of which is a pixel or two. Playwright's WebKit paints at half
+      // It is on the page within a few frames, and then comes in for about half
+      // a second, the last third of which is a pixel or two. Playwright's WebKit paints at half
       // the frame rate, so it gets a wider budget.
       expect(fastest("shown"), `milliseconds from click to a sheet, of ${all}`).toBeLessThan(120);
       expect(fastest("rest"), `milliseconds from click to a sheet at rest, of ${all}`).toBeLessThan(

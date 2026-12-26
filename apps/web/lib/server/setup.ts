@@ -280,6 +280,7 @@ export async function createPin(pin: string, confirm: string): Promise<void> {
   updateStoredConfig({
     ...owner,
     pinHash: await hashPin(pin),
+    pinLength: pin.length,
     vapid: { publicKey: vapid.publicKey, privateKey: vapid.privateKey },
     setupCompletedAt: stored?.setupCompletedAt ?? new Date().toISOString(),
   });

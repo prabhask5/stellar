@@ -81,6 +81,8 @@ export async function checkPin(
     const ok = isValidPin(pin) && (await verifyPin(config.pinHash, pin));
     if (ok) {
       clearLockout();
+      // Set before its length was kept: from here on it is known.
+      if (config.pinLength !== pin.length) updateStoredConfig({ pinLength: pin.length });
       return { kind: "ok" as const };
     }
     return { kind: "failed" as const, ms: remainingLockMs(recordFailure(), Date.now()) };
@@ -311,6 +313,6 @@ export async function changePin(
 ): Promise<void> {
   await checkPin(req, currentPin, null);
   if (!isValidPin(newPin)) throw new ApiError("bad_request", "Your PIN must be 6 to 12 digits.");
-  updateStoredConfig({ pinHash: await hashPin(newPin) });
+  updateStoredConfig({ pinHash: await hashPin(newPin), pinLength: newPin.length });
   await logAuthEvent("pin_changed", null, clientIp(req));
 }

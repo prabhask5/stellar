@@ -28,8 +28,8 @@ A self-hosted personal planner with a galaxy behind it. Tasks, long-term goals, 
 - **Goals.** Todo and progress goals in lists, upcoming events with a live countdown, and progress bars for your day, week, month, year and life.
 - **Routines.** Daily, weekday or every-N-days habits with a month calendar, per-day rings and streaks.
 - **Focus.** A Pomodoro timer that every device shares in real time, with stats and push notifications when a phase ends.
-- **Your universe.** A spiral galaxy of up to 190,000 stars turns behind the app, among other galaxies, satellites and a neighbour that comes past when you reach a goal. What you do flies into it as light, and its answer crosses the glass of every card. It is drawn off the main thread, so it never slows a tap or a scroll.
-- **Every device is a star.** What you do on one device shows on the others within about a second, falling out of that device's star onto the row it is about.
+- **Your universe.** A spiral galaxy of up to 190,000 stars turns behind the app, among other galaxies and satellites, and when you reach a goal its neighbour falls into it: the two collide, and one galaxy is left. What you do flies into it as light, and its answer crosses the glass of every card. It is drawn off the main thread, so it never slows a tap or a scroll.
+- **Every device is a star.** Whatever you do on one device shows on the others within about a second, falling out of that device's star onto the row it is about. A pause of the timer, a new name, a setting: every action has its answer in the sky.
 - **Built iPhone-first.** Installable to the Home Screen, aware of the Dynamic Island and home indicator, instant, and fully usable offline: what you do waits, and goes up when the connection is back.
 - **One owner, one PIN.** No accounts. Your data lives in your own Postgres, protected by row-level security.
 

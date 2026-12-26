@@ -43,8 +43,8 @@ async function connect(popup: Page, appUrl: string): Promise<void> {
   await popup.getByLabel("Address").fill(`  ${appUrl.replace("http://", "")}/focus  `);
   await popup.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(popup.getByRole("status").filter({ hasText: "Found your planner" })).toBeVisible();
+  // The last digit sends it.
   for (const digit of PIN) await popup.getByRole("button", { name: digit, exact: true }).click();
-  await popup.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(popup.getByTestId("timer-clock")).toHaveText("25:00", { timeout: 20_000 });
 }
 
@@ -115,7 +115,6 @@ test.describe("browser extension", () => {
       await popup.getByRole("button", { name: "Connect", exact: true }).click();
       for (const digit of "000000")
         await popup.getByRole("button", { name: digit, exact: true }).click();
-      await popup.getByRole("button", { name: "Connect", exact: true }).click();
       await expect(
         popup.getByRole("alert").filter({ hasText: "That PIN didn't work" }),
       ).toBeVisible();

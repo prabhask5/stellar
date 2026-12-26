@@ -1,8 +1,17 @@
 import type { Quote, Settings } from "@stellar/db";
 import { keys, queryClient } from "../cache";
+import { noticed } from "@stellar/universe/bus";
 import { enqueue } from "../outbox";
 import { toast } from "../toast";
-import { currentUserId, hardDeleteRow, insertRow, newId, nowIso, rememberTimeZone } from "./core";
+import {
+  currentUserId,
+  hardDeleteRow,
+  insertRow,
+  newId,
+  nowIso,
+  rememberTimeZone,
+  touched,
+} from "./core";
 
 export type SettingsPatch = Partial<
   Pick<
@@ -26,6 +35,7 @@ export function updateSettings(patch: SettingsPatch): void {
   );
   if (patch.timezone) rememberTimeZone(patch.timezone);
   enqueue({ kind: "update_singleton", table: "sp_settings", patch });
+  noticed("settings", touched());
 }
 
 export function addQuote(text: string, author: string): Quote {

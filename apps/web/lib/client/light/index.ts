@@ -3,4 +3,4 @@ export { middle, spark } from "./sparks";
 export { arrive, grow, leave } from "./stage";
 export { burnOut, sleep, wake, waiting } from "./dust";
 export { fall, rowOf, starColor, startConductor } from "./conductor";
-export { fromAfar } from "./remote";
+export { elsewhere, fromAfar } from "./remote";

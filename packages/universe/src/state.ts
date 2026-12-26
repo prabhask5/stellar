@@ -18,6 +18,8 @@ export interface UniverseAppState {
   reach: Reach;
   /** A view that stands in for the page's own: the lock, setup, the flight home, a great event. */
   view: PageView | null;
+  /** The app was just opened: the sky begins as the launch picture and flies to its place. */
+  launch: boolean;
   /** The owner's devices, this one too. */
   devices: readonly DeviceStar[];
   /** Draw what is around the galaxy. */
@@ -31,6 +33,7 @@ let state: UniverseAppState = {
   focusing: false,
   reach: "home",
   view: null,
+  launch: false,
   devices: [],
   surroundings: true,
 };
