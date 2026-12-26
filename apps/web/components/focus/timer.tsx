@@ -167,7 +167,10 @@ export function TimerFace({ state, settings, size, main, className }: TimerFaceP
       <Clock
         value={clock}
         running={running}
-        className={cx("text-timer text-fg", clock.length > 5 && "!text-[60px]")}
+        className={cx(
+          "text-timer text-fg",
+          clock.length > 5 && "!text-[min(60px,calc(var(--size,312px)/5.2))]",
+        )}
       />
       <p className="text-[15px] leading-[18px] text-fg-2 tnum" data-testid="timer-caption">
         {caption}

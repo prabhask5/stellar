@@ -1211,9 +1211,63 @@ html[data-tier="low"] .sp-moon {
   }
 }
 
+/* On a short phone, or in Safari with its bars, the ring gives the room that Start needs above
+ * the navigation. `svh`, so that it does not grow and shrink while the page scrolls. */
+@media (max-width: 767px) and (orientation: portrait) {
+  .sp-focus-page .sp-ring {
+    --size: clamp(208px, calc(100svh - var(--sat) - var(--sab) - 392px), 312px);
+  }
+  .sp-focus-page .sp-ring .text-timer {
+    font-size: calc(var(--size) / 4);
+    line-height: calc(var(--size) * 0.27);
+  }
+}
+
 /* The demo's controls stay clear of the one button of a timer that fills a phone. */
 @media (max-width: 640px) and (orientation: portrait) {
   html[data-fullscreen] [data-demo-tools] > [data-demo-bar] {
     margin-top: 60px;
+  }
+}
+
+/* Where a finger would be, in a scene that plays by itself. */
+.sp-finger {
+  position: fixed;
+  z-index: 130;
+  inset: -19px auto auto -19px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgb(255 238 208 / 0.34);
+  box-shadow:
+    inset 0 0 0 1.5px rgb(255 244 224 / 0.8),
+    0 2px 14px rgb(0 0 0 / 0.4);
+  pointer-events: none;
+  animation: sp-finger 0.22s var(--out);
+  transition:
+    opacity 0.3s,
+    scale 0.3s var(--out);
+}
+.sp-finger[data-lifted] {
+  opacity: 0;
+  scale: 1.5;
+}
+@keyframes sp-finger {
+  from {
+    opacity: 0;
+    scale: 1.6;
+  }
+}
+.sp-film-note {
+  animation: sp-film-note 3.2s both;
+}
+@keyframes sp-film-note {
+  from,
+  to {
+    opacity: 0;
+  }
+  8%,
+  85% {
+    opacity: 1;
   }
 }

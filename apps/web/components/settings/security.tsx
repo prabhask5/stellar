@@ -115,6 +115,7 @@ function ChangePin({
         <p className="mb-5 text-subhead text-fg-2">{title}</p>
         <PinPad
           label={title}
+          submitLabel={null}
           value={pin}
           onChange={setPin}
           onSubmit={submit}

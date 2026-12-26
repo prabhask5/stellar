@@ -26,6 +26,10 @@ export interface Scene {
   at: string;
   world?: Partial<World>;
   boot?: Boot;
+  /** Where it is to be seen, when that is not everywhere. */
+  on?: "phone" | "computer";
+  /** How long it is looked at in the film (film.ts), when its group's time is not right. */
+  hold?: number;
   play?: (h: Hands) => Promise<void> | undefined | void;
 }
 export interface Group {
@@ -59,6 +63,7 @@ const scrollTo = (css: string) => async (h: Hands) => {
   window.scrollBy(0, -90);
 };
 const phone = () => window.innerWidth < 768;
+export const fits = ({ on }: Scene): boolean => !on || (on === "phone") === phone();
 const task = (name: string) => (t: { name: string }) => t.name === name;
 
 // ── opening ─────────────────────────────────────────────────────────────────
@@ -374,7 +379,8 @@ const pages: Scene[] = [
     name: "The calendar as a week",
     at: "/tasks?tab=calendar",
     note: "Where there is room for it. A phone has the month.",
-    play: (h) => (phone() ? undefined : taps("Week")(h)),
+    on: "computer",
+    play: taps("Week"),
   },
   {
     id: "transitions",
@@ -507,6 +513,7 @@ const sky: Scene[] = [
     id: "goal-completed",
     name: "A goal is reached",
     note: "The page steps aside and you watch. Any touch brings it back.",
+    hold: 6500,
     at: "/goals",
     play: async (h) => {
       await h.sky();
@@ -572,6 +579,124 @@ const sky: Scene[] = [
     at: "/",
     play: async (h) => (await h.sky(), emitCosmic({ type })),
   })),
+];
+
+// ── what a finger does ──────────────────────────────────────────────────────
+const row = (name: string): What => ({ css: `[data-testid="task-row"][data-task="${name}"]` });
+/** The parts of a gesture come with the first idle moment. */
+const settled = async (h: Hands) => (await h.sky(), h.wait(300));
+const byHand: Scene[] = [
+  {
+    id: "swipe-right",
+    name: "A swipe to the right does it",
+    at: "/tasks",
+    on: "phone",
+    hold: 2600,
+    play: async (h) => (await settled(h), h.drag(row("Plan the week"), 150, 0)),
+  },
+  {
+    id: "swipe-left",
+    name: "A swipe to the left",
+    note: "Another day, or away. It closes when the page moves.",
+    at: "/tasks",
+    on: "phone",
+    play: async (h) => (await settled(h), h.drag(row("Plan the week"), -170, 0)),
+  },
+  {
+    id: "swipe-away",
+    name: "All the way to the left",
+    note: "Let go there and it is deleted. Undo brings it back.",
+    at: "/tasks",
+    on: "phone",
+    hold: 2600,
+    play: async (h) => (await settled(h), h.drag(row("Plan the week"), -270, 0, { ms: 1000 })),
+  },
+  {
+    id: "pulled-sheet",
+    name: "A sheet, pulled away",
+    at: "/tasks",
+    on: "phone",
+    play: async (h) => {
+      await h.tap(/^Edit Plan the week/);
+      await h.wait(900);
+      await h.drag({ css: "[data-sheet-grabber]" }, 0, 420, { ms: 520 });
+    },
+  },
+  {
+    id: "lists-reordered",
+    name: "Lists in another order",
+    note: "Held for a moment, then moved.",
+    at: "/tasks?tab=lists",
+    play: async (h) => {
+      const [one, two] = [...document.querySelectorAll('[data-testid="list-card"]')]
+        .filter((el) => el.getClientRects().length > 0)
+        .map((el) => el.getBoundingClientRect());
+      if (!one || !two) return;
+      await h.wait(500);
+      // Under a mouse a card has a handle.
+      const hold = phone() ? "" : ' [aria-label^="Reorder"]';
+      await h.drag(
+        { css: `[data-testid="list-card"]${hold}` },
+        two.left - one.left,
+        two.top - one.top,
+        {
+          hold: 420,
+          ms: 900,
+        },
+      );
+    },
+  },
+  {
+    id: "day-to-day",
+    name: "A task onto another day",
+    at: "/tasks?tab=calendar",
+    on: "computer",
+    play: async (h) => {
+      const pill = '[data-testid="calendar-pill"]';
+      const cell = (await h.find({ css: pill })).closest('[role="gridcell"]');
+      await h.wait(500);
+      const width = cell?.getBoundingClientRect().width ?? 120;
+      await h.drag({ css: pill }, width * 2, 0, { ms: 1000 });
+    },
+  },
+  {
+    id: "sky-turned",
+    name: "The galaxy, turned by hand",
+    note: "It goes on for a while when you let go.",
+    at: "/",
+    hold: 2200,
+    play: async (h) => {
+      await h.sky();
+      const sky = { css: "[data-universe-stage]" };
+      await h.drag(sky, 190, 40, { ms: 900 });
+      await h.wait(900);
+      await h.drag(sky, -120, -70, { ms: 800 });
+    },
+  },
+  {
+    id: "sky-nearer",
+    name: "Nearer, and farther",
+    note: "Two fingers, or a wheel.",
+    at: "/",
+    hold: 2200,
+    play: async (h) => {
+      await h.sky();
+      const sky = { css: "[data-universe-stage]" };
+      if (window.matchMedia("(pointer: coarse)").matches) {
+        await h.drag(sky, 55, 40, { pinch: 55, ms: 1100 });
+        await h.wait(900);
+        await h.drag(sky, -70, -30, { pinch: 125, ms: 1200 });
+        return;
+      }
+      const stage = await h.find(sky);
+      for (let i = 0; i < 40; i++) {
+        stage.dispatchEvent(
+          new WheelEvent("wheel", { deltaY: i < 24 ? -28 : 40, bubbles: true, cancelable: true }),
+        );
+        await h.wait(24);
+      }
+    },
+  },
 ];
 
 // ── what your other devices do ──────────────────────────────────────────────
@@ -812,10 +937,8 @@ const focus: Scene[] = [
     name: "The last 30 days",
     at: "/focus",
     note: "A phone has the last seven.",
-    play: (h) =>
-      phone()
-        ? undefined
-        : taps({ css: '[aria-label="Chart range"] [role="radio"]:last-of-type' })(h),
+    on: "computer",
+    play: taps({ css: '[aria-label="Chart range"] [role="radio"]:last-of-type' }),
   },
   { id: "focus-settings", name: "Timer settings", at: "/focus", play: taps("Timer settings") },
   { id: "block-lists", name: "Block lists", at: "/focus", play: taps("Edit lists") },
@@ -895,6 +1018,7 @@ const sheets: Scene[] = [
     id: "menu-task",
     name: "The menu of a row",
     note: "A right click, where there is a mouse. On a phone the same is a swipe to the left.",
+    on: "computer",
     at: "/tasks",
     play: async (h) => {
       await menu(h, await h.find({ css: '[data-testid="task-row"][data-task="Plan the week"]' }));
@@ -1029,6 +1153,7 @@ const sheets: Scene[] = [
     id: "command-bar",
     name: "The command bar",
     note: "⌘K or Ctrl K, on every page.",
+    on: "computer",
     at: "/",
     play: async (h) => {
       useUi.getState().setCommandOpen(true);
@@ -1038,6 +1163,7 @@ const sheets: Scene[] = [
   {
     id: "command-bar-typed",
     name: "The command bar, typed into",
+    on: "computer",
     at: "/",
     play: async (h) => {
       useUi.getState().setCommandOpen(true);
@@ -1206,6 +1332,7 @@ const connection: Scene[] = [
     id: "reconnecting",
     name: "Reconnecting",
     note: "In the sidebar. A phone shows nothing: everything still works.",
+    on: "computer",
     at: "/",
     play: (h) => h.sync({ realtime: "disconnected" }),
   },
@@ -1230,6 +1357,7 @@ const connection: Scene[] = [
     id: "install-hint",
     name: "Install on iPhone",
     note: "In Safari on an iPhone, until it is installed or dismissed.",
+    on: "phone",
     at: "/",
     play: (h) => h.show({ kind: "install" }),
   },
@@ -1617,6 +1745,7 @@ export const GROUPS: Group[] = [
   { name: "Waiting for data", scenes: waiting },
   { name: "Pages", scenes: pages },
   { name: "What you do", scenes: sky },
+  { name: "By hand", scenes: byHand },
   { name: "Your other devices", scenes: afar },
   { name: "Focus", scenes: focus },
   { name: "Sheets and pickers", scenes: sheets },
@@ -1624,7 +1753,8 @@ export const GROUPS: Group[] = [
   { name: "Connection", scenes: connection },
   { name: "Messages", scenes: messages },
   { name: "Settings", scenes: settings },
-  { name: "Extension", scenes: extension },
+  // It is in the browser of a computer.
+  { name: "Extension", scenes: extension.map((s) => ({ ...s, on: "computer" })) },
   { name: "When something breaks", scenes: broken },
 ];
 export const SCENES: Scene[] = GROUPS.flatMap((g) => g.scenes);

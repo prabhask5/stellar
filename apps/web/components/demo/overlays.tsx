@@ -50,7 +50,7 @@ function Install() {
     if (document.querySelector('[data-testid="install-hint"]')) return;
     const el = document.createElement("div");
     el.className = "contents";
-    document.querySelector('[data-testid="today-card"]')?.before(el);
+    document.querySelector('[data-testid="today-card"]')?.parentElement?.before(el);
     setPlace(el);
     return () => el.remove();
   }, []);

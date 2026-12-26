@@ -349,7 +349,8 @@ function UniverseStage() {
       role="img"
       aria-label="A spiral galaxy. Drag to look around."
       onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
+        // Not for a finger that the demo makes up.
+        if (e.isTrusted) e.currentTarget.setPointerCapture(e.pointerId);
         pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         pinch.current = spread();
         moved.current = 0;

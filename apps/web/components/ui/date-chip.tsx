@@ -92,7 +92,7 @@ export function DateChip({
         label={label}
         side={beside ? "right" : "bottom"}
         align={beside ? "center" : "start"}
-        className="w-[320px] p-4"
+        className="w-[344px] p-4"
       >
         {picker}
       </Popover>
