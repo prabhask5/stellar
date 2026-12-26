@@ -13,14 +13,18 @@ import { grow } from "./stage";
 
 type Bone = [x: number, y: number, w: number, h: number, radius: number];
 
-/** What is drawn as one shape: text line by line, pictures as circles, `data-bone` as a block. */
+/** Pieces of one line that stand this close are one shape: a number and its unit. */
+const ONE_LINE = 16;
+
+/** What is drawn as one shape: a line of text, a picture as a circle, `data-bone` as a block. */
 function bones(ink: Element, origin: DOMRect): Bone[] {
-  const out: Bone[] = [];
+  const pictures: Bone[] = [];
+  const lines: Bone[] = [];
   const box = (r: DOMRect, round: number | null, radius = 8) => {
     if (r.width < 3 || r.height < 1) return;
     const w = round ? Math.min(r.width, r.height) * round : r.width;
     const h = round ? w : r.height;
-    out.push([
+    pictures.push([
       r.left - origin.left + (r.width - w) / 2,
       r.top - origin.top + (r.height - h) / 2,
       w,
@@ -28,35 +32,59 @@ function bones(ink: Element, origin: DOMRect): Bone[] {
       round ? w / 2 : Math.min(radius, h / 2),
     ]);
   };
+  const text = (r: DOMRect) => {
+    if (r.width < 3) return;
+    const h = Math.min(Math.max(r.height * 0.5, 8), 18);
+    const line: Bone = [
+      r.left - origin.left,
+      r.top - origin.top + (r.height - h) / 2,
+      r.width,
+      h,
+      h / 2,
+    ];
+    const last = lines.at(-1);
+    const apart = last ? line[0] - (last[0] + last[2]) : Infinity;
+    const level =
+      last && Math.min(line[1] + h, last[1] + last[3]) - Math.max(line[1], last[1]) >= 2;
+    if (last && level && apart > -2 && apart < ONE_LINE) last[2] = line[0] + line[2] - last[0];
+    else lines.push(line);
+  };
   const visit = (el: Element) => {
     if (el.classList.contains("sr-only")) return;
     const bone = el.getAttribute("data-bone");
-    if (bone === "none") return;
-    if (bone)
-      return box(el.getBoundingClientRect(), Number(bone) || null, bone === "tile" ? 14 : 8);
+    // What shows only under a mouse is not part of the shape either.
+    if (bone === "none" || getComputedStyle(el).opacity === "0") return;
+    if (bone === "tile") {
+      // An emoji is higher than it is wide, in every font its own way: its tile is square.
+      const r = el.getBoundingClientRect();
+      const side = Math.min(r.width, r.height) * 1.1;
+      return box(
+        new DOMRect(r.x + (r.width - side) / 2, r.y + (r.height - side) / 2, side, side),
+        null,
+        side * 0.32,
+      );
+    }
+    if (bone) return box(el.getBoundingClientRect(), Number(bone) || null, bone === "box" ? 14 : 8);
     if (el instanceof SVGElement) return box(el.getBoundingClientRect(), 0.92);
     for (const node of el.childNodes) {
       if (node instanceof Element) visit(node);
       else if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
         const line = document.createRange();
         line.selectNodeContents(node);
-        for (const r of line.getClientRects()) {
-          const h = Math.min(r.height * 0.56, 24);
-          if (r.width >= 3)
-            out.push([
-              r.left - origin.left,
-              r.top - origin.top + (r.height - h) / 2,
-              r.width,
-              h,
-              h / 2,
-            ]);
-        }
+        for (const r of line.getClientRects()) text(r);
       }
     }
   };
   visit(ink);
+  // Nothing is drawn on top of something else.
+  const out: Bone[] = [];
+  for (const b of [...pictures, ...lines])
+    if (!out.some((a) => over(a, b) > 0.15 * Math.min(a[2] * a[3], b[2] * b[3]))) out.push(b);
   return out;
 }
+const over = (a: Bone, b: Bone): number =>
+  Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) *
+  Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
 
 const mask = (r: DOMRect, shapes: Bone[]): string => {
   const rects = shapes
@@ -113,6 +141,18 @@ interface Asleep {
 }
 let asleep: Asleep | null = null;
 
+/** The comet flies over the screen, whatever the page under it is scrolled to. */
+let following = 0;
+function follow(): void {
+  following ||= requestAnimationFrame(() => {
+    following = 0;
+    const at = asleep?.lit.map((el) => [el, el.getBoundingClientRect()] as const) ?? [];
+    for (const [el, r] of at) {
+      el.style.setProperty("--ox", `${r.left}px`);
+      el.style.setProperty("--oy", `${r.top}px`);
+    }
+  });
+}
 const place = (el: HTMLElement) => {
   const r = el.getBoundingClientRect();
   el.style.setProperty("--ox", `${r.left}px`);
@@ -127,8 +167,9 @@ export function sleep(root: HTMLElement): void {
     if (asleep.root === root) return;
     wake(true);
   }
+  // Those further down as well: a page can be scrolled while it waits.
   const cards = [...root.querySelectorAll<HTMLElement>(".glass")].filter(
-    (c) => c.querySelector(".sp-ink") && c.getBoundingClientRect().top < window.innerHeight,
+    (c) => c.querySelector(".sp-ink") && c.getBoundingClientRect().top < window.innerHeight * 4,
   );
   const lit: HTMLElement[] = [];
   for (const card of cards) {
@@ -181,6 +222,7 @@ export function sleep(root: HTMLElement): void {
     ];
   }
   asleep = { root, comet, lit, running };
+  window.addEventListener("scroll", follow, { passive: true });
 }
 
 /** Where the comet is now. */
@@ -208,6 +250,7 @@ export function wake(now = false): void {
   if (!asleep) return;
   const was = asleep;
   asleep = null;
+  window.removeEventListener("scroll", follow);
   const { root, comet, running } = was;
   const [x, y] = cometAt(was);
   for (const a of running) a.cancel();

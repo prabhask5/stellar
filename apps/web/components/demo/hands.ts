@@ -261,12 +261,11 @@ export function makeHands(
       await wait(60);
     },
     /** Digit by digit, as a finger would. */
-    async pin(digits: string, send = "Unlock"): Promise<void> {
+    async pin(digits: string): Promise<void> {
       for (const digit of digits) {
         await hands.tap(digit, true);
         await wait(90);
       }
-      if (send) await hands.tap(send);
     },
     async key(key: string): Promise<void> {
       const at = document.activeElement ?? document.body;

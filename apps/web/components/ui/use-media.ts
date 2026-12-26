@@ -80,6 +80,9 @@ export function useSettledViewport(): void {
   }, []);
 }
 
+/** Told to the window when `--kb` has changed. */
+export const KEYBOARD = "sp-keyboard";
+
 /**
  * Keeps `--kb` (on-screen keyboard height) current from visualViewport so
  * sheets and the quick-add bar stay above the iOS keyboard without layout jumps.
@@ -89,16 +92,18 @@ export function useKeyboardInset(): void {
     const vv = window.visualViewport;
     if (!vv) return;
     let frame = 0;
+    let was = "";
     const update = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const hidden = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
         // Small differences are browser chrome, not a keyboard.
-        document.documentElement.style.setProperty(
-          "--kb",
-          hidden > 120 ? `${Math.round(hidden)}px` : "0px",
-        );
+        const now = hidden > 120 ? `${Math.round(hidden)}px` : "0px";
+        if (now === was) return;
+        was = now;
+        document.documentElement.style.setProperty("--kb", now);
         document.documentElement.toggleAttribute("data-keyboard", hidden > 120);
+        window.dispatchEvent(new Event(KEYBOARD));
       });
     };
     update();

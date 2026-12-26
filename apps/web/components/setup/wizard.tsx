@@ -861,7 +861,9 @@ function CreatePin({ reset, onNext }: { reset: boolean; onNext: () => void }) {
       />
       <PinPad
         label={confirming ? "Confirm PIN" : "New PIN"}
-        submitLabel={null}
+        submitLabel="Next"
+        choosing={!confirming}
+        autoSubmitLength={first?.length}
         value={pin}
         onChange={(v) => {
           setPin(v);
@@ -874,7 +876,7 @@ function CreatePin({ reset, onNext }: { reset: boolean; onNext: () => void }) {
       <p className="mt-4 min-h-[20px] text-subhead text-warning" role="alert">
         {error}
       </p>
-      <div className="mt-3 flex w-full items-center gap-3">
+      <div className="mt-3 flex min-h-12 w-full items-center gap-3">
         {confirming && (
           <Button
             variant="secondary"
@@ -891,17 +893,6 @@ function CreatePin({ reset, onNext }: { reset: boolean; onNext: () => void }) {
             <ChevronLeftIcon size={20} />
           </Button>
         )}
-        <Button
-          variant="primary"
-          size="lg"
-          block
-          className="flex-1"
-          loading={busy}
-          disabled={pin.length < 6}
-          onClick={() => submit(pin)}
-        >
-          {confirming ? "Set PIN" : "Continue"}
-        </Button>
       </div>
     </div>
   );

@@ -16,6 +16,8 @@ export interface PinPadProps {
   /** Changes whenever an attempt fails, to replay the shake. */
   errorKey?: number;
   label: string;
+  /** For a new PIN: it is taken at six digits, unless its owner wants more of them. */
+  choosing?: boolean;
   /** What the key that sends the PIN is called; null where a button beside the pad does it. */
   submitLabel?: string | null;
 }
@@ -32,12 +34,15 @@ export function PinPad({
   onSubmit,
   maxLength = 12,
   minLength = 6,
-  autoSubmitLength = null,
+  autoSubmitLength: length = null,
   disabled = false,
   errorKey = 0,
   label,
   submitLabel = "Unlock",
+  choosing = false,
 }: PinPadProps) {
+  const [longer, setLonger] = useState(false);
+  const autoSubmitLength = length ?? (choosing && !longer ? minLength : null);
   const root = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const latest = useRef({ value, disabled, onChange, onSubmit, maxLength, autoSubmitLength });
@@ -164,6 +169,16 @@ export function PinPad({
           Delete
         </Key>
       </div>
+      {choosing && (
+        <button
+          type="button"
+          onClick={() => setLonger((l) => !l)}
+          disabled={disabled}
+          className="mt-3 min-h-11 px-4 text-[15px] text-accent"
+        >
+          {longer ? "Use 6 digits" : "Use a longer PIN"}
+        </button>
+      )}
     </div>
   );
 }

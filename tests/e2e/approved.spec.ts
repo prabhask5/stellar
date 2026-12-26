@@ -90,7 +90,7 @@ const FILMS: Record<string, Film> = {
   "Goals to Routines, and every ring fills": go("/goals", "routines", steps(2600, 280)),
   "Routines to Focus": go("/routines", "focus"),
   "Focus back to Universe": go("/focus", ""),
-  "a list grows out of its tile": {
+  "a list is opened": {
     from: "/tasks",
     press: {
       app: '[data-list="Trip to Lisbon"] button:not([aria-label^=Reorder])',
@@ -101,7 +101,7 @@ const FILMS: Record<string, Film> = {
     part: SHEET,
     still: 6.5,
   },
-  "a goal list grows out of its tile": {
+  "a goal list is opened": {
     from: "/goals",
     press: {
       app: '[data-list="Learn"] button:not([aria-label^=Reorder])',

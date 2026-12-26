@@ -77,7 +77,7 @@ export function Director() {
           ref={drag.ref}
           data-demo-bar=""
           className="pointer-events-none fixed inset-x-0 z-[120] flex justify-center px-3"
-          style={{ top: "max(8px, var(--sat))" }}
+          style={{ top: "max(8px, calc(var(--sat) + var(--edge)))" }}
           {...drag.on}
         >
           <div
@@ -211,7 +211,7 @@ function Film({
         data-state={state}
         data-film=""
         className="pointer-events-none fixed right-3 z-[121] flex max-w-[62vw] flex-col items-end text-[12px] leading-4 text-fg md:inset-x-0 md:mx-auto md:w-fit md:max-w-[420px] md:items-center"
-        style={{ top: "calc(var(--sat) + 4px)" }}
+        style={{ top: "calc(var(--sat) + max(4px, var(--edge)))" }}
       >
         <p className="flex h-6 max-w-full items-center gap-1.5 rounded-full bg-[rgb(22,18,50)] px-2.5 shadow-[0_0_0_1px_var(--sp-accent-line)]">
           <span className="text-accent tnum">{at}</span>

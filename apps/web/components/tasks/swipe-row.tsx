@@ -101,6 +101,7 @@ export function SwipeRow({ task, done, checkbox, onReschedule, children }: Swipe
       <div data-testid="task-row" data-task={task.name} className="relative overflow-hidden">
         <m.div
           aria-hidden="true"
+          data-bone="none"
           style={{ opacity: completeOpacity }}
           className="absolute inset-y-0 left-0 flex w-full items-center bg-accent/90 pl-6 text-accent-ink"
         >
@@ -109,6 +110,7 @@ export function SwipeRow({ task, done, checkbox, onReschedule, children }: Swipe
           </m.span>
         </m.div>
         <m.div
+          data-bone="none"
           className={cx("absolute inset-y-0 right-0 flex", !shown && "invisible")}
           style={{ width: trayWidth }}
         >

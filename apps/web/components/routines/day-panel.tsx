@@ -22,7 +22,7 @@ export function dayTitle(date: DateStr, today: DateStr): string {
 
 const Emoji = ({ children }: { children: string | null }) =>
   children ? (
-    <span className="mr-2" aria-hidden="true">
+    <span className="mr-2" data-bone="tile" aria-hidden="true">
       {children}
     </span>
   ) : null;

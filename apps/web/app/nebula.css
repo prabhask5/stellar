@@ -123,7 +123,9 @@
       color-mix(in srgb, var(--near), var(--mid) clamp(0%, var(--d4) * 250%, 100%)),
       var(--far) clamp(0%, (var(--d4) - 0.4) * 263.158%, 100%)
     );
-    content: "";
+    /* An empty string. It says `attr()` because WebKit otherwise takes a pseudo-element's style
+       from the first card it drew, whatever this card's own light, size and corners are. */
+    content: attr(data-rim);
     position: absolute;
     inset: 0;
     pointer-events: none;
@@ -419,6 +421,89 @@ html[data-frost] :is(.sp-app .glass, .sp-app .sp-ctl, .sp-side) {
   flex: none;
 }
 
+/* A device: a small world in the colour of its star, lit while the device is here. */
+.sp-orb {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 50%;
+  color: color-mix(in srgb, var(--c) 62%, #a49cc8);
+  background: radial-gradient(
+    circle at 32% 24%,
+    color-mix(in srgb, var(--c) 20%, rgb(40, 34, 84)),
+    rgb(24, 19, 56) 72%
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 24%, transparent);
+}
+.sp-orb[data-online] {
+  color: #fff;
+  background: radial-gradient(
+    circle at 32% 22%,
+    color-mix(in srgb, var(--c) 78%, #fff),
+    color-mix(in srgb, var(--c) 58%, rgb(50, 40, 104)) 38%,
+    color-mix(in srgb, var(--c) 20%, rgb(26, 20, 62)) 92%
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent),
+    0 0 18px -2px color-mix(in srgb, var(--c) 50%, transparent);
+}
+.sp-orb[data-online] > svg {
+  filter: drop-shadow(0 1px 2px rgba(16, 10, 44, 0.75));
+}
+.sp-here {
+  color: color-mix(in srgb, var(--c) 82%, #fff);
+}
+/* All of them round the core. */
+@keyframes sp-star-in {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+@keyframes sp-star-breath {
+  50% {
+    opacity: 0.5;
+  }
+}
+.sp-orrery__star {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: sp-star-in 0.7s calc(0.15s + var(--i) * 0.06s) var(--spring) backwards;
+}
+.sp-orrery__body {
+  fill: color-mix(in srgb, var(--c) 58%, rgb(38, 31, 84));
+}
+[data-online] > .sp-orrery__body {
+  fill: color-mix(in srgb, var(--c) 78%, #fff);
+}
+.sp-orrery__near {
+  stop-color: var(--c);
+  stop-opacity: 0.75;
+}
+.sp-orrery__far {
+  stop-color: var(--c);
+  stop-opacity: 0;
+}
+.sp-orrery__glow {
+  animation: sp-star-breath 4.5s calc(var(--i) * -0.7s) ease-in-out infinite;
+}
+.sp-orrery__ring {
+  fill: none;
+  stroke: var(--c);
+  stroke-opacity: 0.75;
+}
+
+/* Looking for the server: its orbit turns while it is asked. */
+.sp-seek g > circle {
+  transform-origin: 0 0;
+  animation: sp-spin 2.4s linear infinite paused;
+}
+.sp-seek[data-trying] g > circle {
+  animation-play-state: running;
+}
+
 /* An icon plays once as its page arrives. */
 @keyframes sp-icon-star {
   40% {
@@ -439,14 +524,8 @@ html[data-frost] :is(.sp-app .glass, .sp-app .sp-ctl, .sp-side) {
   }
 }
 @keyframes sp-icon-orbit {
-  0% {
-    transform: rotate(-20deg) scaleY(1);
-  }
-  50% {
-    transform: rotate(70deg);
-  }
-  100% {
-    transform: rotate(160deg);
+  to {
+    transform: rotate(180deg);
   }
 }
 [data-arrived] [data-icon="universe"] path {
@@ -986,6 +1065,12 @@ html[data-aside] .sp-tabbar {
 :is(.sp-sheet, .sp-scrim) {
   transition: opacity 0.5s;
 }
+/* With the keyboard, at its pace. */
+.sp-sheet {
+  transition:
+    opacity 0.5s,
+    translate 0.38s cubic-bezier(0.32, 0.72, 0, 1);
+}
 html[data-aside] :is(.sp-sheet, .sp-scrim) {
   opacity: 0;
   pointer-events: none;
@@ -1044,10 +1129,11 @@ html[data-aside] :is(.sp-sheet, .sp-scrim) {
     transparent,
     rgba(157, 140, 255, 0.16) 30%,
     rgba(243, 176, 200, 0.34) 62%,
-    rgba(255, 230, 184, 0.95)
+    rgba(255, 230, 184, 0.9) 95%,
+    rgba(255, 240, 214, 0.3)
   );
-  clip-path: polygon(0 50%, 100% 12%, 100% 88%);
-  filter: blur(1.5px);
+  /* Round at the head, where the light around it takes over. */
+  clip-path: polygon(0 50%, 84% 22%, 93% 20%, 98% 32%, 100% 50%, 98% 68%, 93% 80%, 84% 78%);
 }
 .sp-comet::after {
   content: "";
@@ -1102,8 +1188,12 @@ html[data-aside] :is(.sp-sheet, .sp-scrim) {
 [data-waiting] .sp-known {
   opacity: 0;
 }
-[data-waiting] :is(.sp-limb, .sp-nebula) {
+[data-waiting] .sp-nebula {
   opacity: 0.3;
+}
+/* A planet's edge would show through the shapes in front of it. */
+[data-waiting] .sp-limb {
+  opacity: 0;
 }
 /* The answer is here: its light spreads, and dust becomes words where it passes. */
 .sp-ink[data-opening] {
@@ -1193,7 +1283,8 @@ html[data-tier="low"] .sp-moon {
   .sp-moon,
   [data-arrived] [data-icon] *,
   .sp-check[data-pop] .ray,
-  .sp-pin-dot[data-hop] {
+  .sp-pin-dot[data-hop],
+  .sp-seek g > circle {
     animation: none !important;
   }
   .sp-check *,
@@ -1215,7 +1306,11 @@ html[data-tier="low"] .sp-moon {
  * the navigation. `svh`, so that it does not grow and shrink while the page scrolls. */
 @media (max-width: 767px) and (orientation: portrait) {
   .sp-focus-page .sp-ring {
-    --size: clamp(208px, calc(100svh - var(--sat) - var(--sab) - 392px), 312px);
+    --size: clamp(
+      208px,
+      calc(100svh - var(--sat) - max(0px, var(--edge) - 8px) - var(--sab) - 392px),
+      312px
+    );
   }
   .sp-focus-page .sp-ring .text-timer {
     font-size: calc(var(--size) / 4);

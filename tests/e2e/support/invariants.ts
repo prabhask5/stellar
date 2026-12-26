@@ -102,7 +102,7 @@ export function findProblems(): string[] {
   return [...new Set(out)];
 }
 
-/** Every sheet has grown to its place (or gone back to where it came from). */
+/** Every sheet has come to its place (or is gone). */
 export async function atRest(page: Page): Promise<void> {
   await page.waitForFunction(
     () =>

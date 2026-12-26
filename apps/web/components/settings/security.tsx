@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import type { Instance } from "@stellar/shared";
+import { useEffect, useState } from "react";
 import { PinPad } from "@/components/auth/pin-pad";
-import { rememberPinLength } from "@/components/auth/lock-screen";
+import { rememberedPinLength, rememberPinLength } from "@/components/auth/lock-screen";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm";
 import { GroupedList, ListRow } from "@/components/ui/grouped-list";
@@ -51,6 +52,14 @@ function ChangePin({
   const [error, setError] = useState<string | null>(null);
   const [errorKey, setErrorKey] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [length, setLength] = useState<number | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    setLength(rememberedPinLength());
+    void api<Instance>("/api/v1/instance")
+      .then(({ pinLength }) => pinLength && setLength(pinLength))
+      .catch(() => {});
+  }, [open]);
 
   const reset = () => {
     setStep("current");
@@ -115,7 +124,9 @@ function ChangePin({
         <p className="mb-5 text-subhead text-fg-2">{title}</p>
         <PinPad
           label={title}
-          submitLabel={null}
+          submitLabel="Next"
+          choosing={step === "new"}
+          autoSubmitLength={step === "current" ? length : step === "confirm" ? next.length : null}
           value={pin}
           onChange={setPin}
           onSubmit={submit}
@@ -125,17 +136,6 @@ function ChangePin({
         <p className="mt-4 min-h-5 text-subhead text-warning" role="alert">
           {error}
         </p>
-        <Button
-          variant="primary"
-          size="lg"
-          block
-          loading={busy}
-          disabled={pin.length < 6}
-          onClick={() => submit(pin)}
-          className="mt-3"
-        >
-          {step === "confirm" ? "Change PIN" : "Continue"}
-        </Button>
       </div>
     </Sheet>
   );

@@ -36,6 +36,9 @@ function ago(at: number, now: number): string {
   return `${Math.floor(s / 3600)}h ago`;
 }
 
+const count = (n: number, what: string, at: number, now: number): string =>
+  n && at ? `${n} ${what} · ${ago(at, now)}` : `Nothing ${what} yet`;
+
 type Tone = "good" | "warn" | "bad" | "idle";
 const DOT: Record<Tone, string> = {
   good: "bg-success",
@@ -59,10 +62,10 @@ function Tile({
     <div className="min-w-0 rounded-[14px] border border-hairline bg-fill-subtle p-3">
       <p className="flex items-center gap-1.5 text-caption text-fg-2">
         <span className={cx("size-1.5 shrink-0 rounded-full", DOT[tone])} aria-hidden="true" />
-        <span className="truncate">{label}</span>
+        <span className="min-w-0">{label}</span>
       </p>
-      <p className="mt-1 truncate text-headline text-fg tnum">{value}</p>
-      <p className="mt-0.5 truncate text-caption text-fg-2 tnum">{children}</p>
+      <p className="mt-1 text-headline text-fg tnum">{value}</p>
+      <p className="mt-0.5 text-caption text-fg-2 tnum">{children}</p>
     </div>
   );
 }
@@ -162,20 +165,17 @@ export function DiagnosticsDashboard() {
           }
           tone={live ? "good" : sync.realtime === "idle" ? "idle" : "warn"}
         >
-          {d ? `${d.realtime.events} received · last ${ago(d.realtime.lastEventAt, now)}` : "…"}
+          {d ? count(d.realtime.events, "received", d.realtime.lastEventAt, now) : "…"}
         </Tile>
         <Tile
           label="Changes to send"
           value={queue.length === 0 ? "All sent" : `${queue.length} waiting`}
           tone={queue.length === 0 ? "good" : sync.online ? "warn" : "bad"}
         >
-          {d ? `${d.sync.sent} sent · last ${ago(d.sync.lastSentAt, now)}` : "…"}
+          {d ? count(d.sync.sent, "sent", d.sync.lastSentAt, now) : "…"}
         </Tile>
         <Tile label="Devices in sync" value={String(sync.devices)} tone={live ? "good" : "idle"}>
-          Clock{" "}
-          {Math.abs(skew) < 1000
-            ? "matches the server"
-            : `${(skew / 1000).toFixed(1)} s from server`}
+          {Math.abs(skew) < 1000 ? "Clocks agree" : `Clock ${(skew / 1000).toFixed(1)} s off`}
         </Tile>
       </div>
 
@@ -191,10 +191,10 @@ export function DiagnosticsDashboard() {
               ["Received", bytes(d?.bytesReceived ?? 0)],
             ].map(([k, v]) => (
               <div key={k} className="min-w-0">
-                <dt className="truncate">{k}</dt>
+                <dt>{k}</dt>
                 <dd
                   className={cx(
-                    "truncate text-[15px] tnum",
+                    "text-[15px] tnum",
                     k === "Failed" && v !== "0" ? "text-danger" : "text-fg",
                   )}
                 >
@@ -210,7 +210,7 @@ export function DiagnosticsDashboard() {
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-footnote">
             {TABLES.map(([table, label]) => (
               <div key={table} className="flex min-w-0 justify-between gap-2">
-                <dt className="truncate text-fg-2">{label}</dt>
+                <dt className="text-fg-2">{label}</dt>
                 <dd className="text-fg tnum">{d ? getRows(table).length : "…"}</dd>
               </div>
             ))}
@@ -236,14 +236,25 @@ export function DiagnosticsDashboard() {
             return (
               <li
                 key={`${r.at}:${i}`}
-                className={cx("flex gap-2 whitespace-nowrap", bad ? "text-danger" : "text-fg-2")}
+                className={cx(
+                  "flex flex-wrap gap-x-2 py-0.5 md:flex-nowrap md:py-0",
+                  bad ? "text-danger" : "text-fg-2",
+                )}
               >
                 <span className="w-[68px] shrink-0 tnum">
                   {new Date(r.at).toLocaleTimeString([], { hour12: false })}
                 </span>
                 <span className="w-[46px] shrink-0">{r.method}</span>
-                <span className={cx("min-w-0 flex-1 truncate", !bad && "text-fg")}>{r.path}</span>
-                <span className="shrink-0 tnum">{r.status || "ERR"}</span>
+                {/* On a phone the path has a line of its own, and as many more as it needs. */}
+                <span
+                  className={cx(
+                    "order-last min-w-0 basis-full break-all md:order-none md:flex-1 md:basis-0",
+                    !bad && "text-fg",
+                  )}
+                >
+                  {r.path}
+                </span>
+                <span className="ml-auto shrink-0 tnum md:ml-0">{r.status || "ERR"}</span>
                 <span className="w-[58px] shrink-0 text-right tnum">{r.ms} ms</span>
               </li>
             );
@@ -259,7 +270,7 @@ export function DiagnosticsDashboard() {
               .reverse()
               .slice(0, 5)
               .map((e, i) => (
-                <li key={`${e.at}:${i}`} className="min-w-0 truncate text-danger">
+                <li key={`${e.at}:${i}`} className="min-w-0 break-words text-danger">
                   {ago(e.at, now)} · {e.method} {e.path} · {e.status || "no answer"}
                   {e.error ? ` · ${e.error}` : ""}
                 </li>

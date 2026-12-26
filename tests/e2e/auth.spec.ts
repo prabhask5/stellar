@@ -46,14 +46,12 @@ test.describe("PIN login", () => {
     expect(last!.y + last!.height).toBeLessThanOrEqual(viewport.height - insets.bottom);
 
     await enterPin(page, "000000", info.project.name);
-    await page.getByRole("button", { name: "Unlock" }).click();
     await expect(page.getByText("That PIN didn't work. Try again.")).toBeVisible();
 
     await enterPin(page, PIN, info.project.name);
-    await page.getByRole("button", { name: "Unlock" }).click();
     await expect(page).toHaveURL(/\/tasks$/);
 
-    // The length is remembered on this device, so next time the PIN submits itself.
+    // The length is remembered on this device too, for when the server does not answer.
     expect(await page.evaluate(() => localStorage.getItem("sp-pin-length"))).toBe("6");
     // Leave the app before signing the browser out. An open page notices the missing session
     // and goes to the PIN screen by itself (with ?next=/tasks), racing the navigation below.
@@ -73,12 +71,10 @@ test.describe("PIN login", () => {
     await page.goto("/lock");
     for (let i = 0; i < 4; i++) {
       await enterPin(page, "111111", info.project.name);
-      await page.getByRole("button", { name: "Unlock" }).click();
       await expect(page.getByText("That PIN didn't work. Try again.")).toBeVisible();
       if (!isPhone(info.project.name)) await page.keyboard.press("Escape");
     }
     await enterPin(page, "111111", info.project.name);
-    await page.getByRole("button", { name: "Unlock" }).click();
     await expect(page.getByText(/Too many attempts\. Try again in 0:(30|29|28)\./)).toBeVisible();
     await expect(page.getByRole("button", { name: "1", exact: true })).toBeDisabled();
     await shot("lock-locked-out");

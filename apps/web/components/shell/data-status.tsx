@@ -24,13 +24,20 @@ export function DataStatus() {
   const online = useSync((s) => s.online);
   const pending = useSync((s) => s.pending);
   const failed = useSync((s) => s.lost);
+  const [card, setCard] = useState(failed);
+  if (failed && !card) setCard(true);
 
   useEffect(() => {
     const cache = client.getQueryCache();
-    const check = () =>
-      useSync.setState({
-        lost: cache.getAll().some((q) => q.state.status === "error" && q.state.data === undefined),
+    const check = () => {
+      const before = useSync.getState().lost;
+      const lost = cache.getAll().some(({ state }) => {
+        if (state.data !== undefined) return false;
+        // Asked again, it is not back yet: the card stays until there is an answer.
+        return state.status === "error" || (before && state.errorUpdateCount > 0);
       });
+      if (lost !== before) useSync.setState({ lost });
+    };
     check();
     return cache.subscribe(check);
   }, [client]);
@@ -55,7 +62,7 @@ export function DataStatus() {
       {!online && (
         <div
           className="pointer-events-none fixed inset-x-0 z-[35] flex justify-center px-safe md:hidden"
-          style={{ top: "calc(max(8px, var(--sat)) + 6px)" }}
+          style={{ top: "calc(var(--bar-h) - 38px)" }}
         >
           <p
             role="status"
@@ -67,62 +74,99 @@ export function DataStatus() {
           </p>
         </div>
       )}
-      {failed && <Lost />}
+      {card && <Lost over={!failed} onGone={() => setCard(false)} />}
     </>
   );
 }
 
-/** No answer, and nothing to show instead of it. */
-function Lost() {
+/** A try is seen for at least this long, or the button would only blink. */
+const TRY_MS = 700;
+
+/**
+ * No answer, and nothing to show instead of it. It comes up once, stays where it is however
+ * often it tries, and sinks when there is an answer.
+ */
+function Lost({ over, onGone }: { over: boolean; onGone: () => void }) {
   const client = useQueryClient();
   const card = useRef<HTMLElement>(null);
   const [trying, setTrying] = useState(false);
   const again = useCallback(async () => {
     setTrying(true);
-    await client.refetchQueries({ type: "all", predicate: (q) => q.state.data === undefined });
+    await Promise.all([
+      client.refetchQueries({ type: "all", predicate: (q) => q.state.data === undefined }),
+      new Promise((r) => setTimeout(r, TRY_MS)),
+    ]);
     setTrying(false);
   }, [client]);
   useEffect(() => {
     withLight((light) => light.burnOut());
+    // Only up: where it stands from side to side is another property (`translate`).
     play(
       card.current,
       [
-        { opacity: 0, transform: "translate(-50%, 30px)" },
-        { opacity: 1, transform: "translate(-50%, 0)" },
+        { opacity: 0, transform: "translateY(40px)" },
+        { opacity: 1, transform: "none" },
       ],
-      { duration: 700, easing: SOFT },
+      { duration: 620, easing: SOFT },
     );
     const t = setInterval(() => void again(), RETRY_MS);
     return () => clearInterval(t);
   }, [again]);
+  const gone = useRef(onGone);
+  useEffect(() => void (gone.current = onGone));
+  useEffect(() => {
+    if (!over) return;
+    const sink = play(
+      card.current,
+      [
+        { opacity: 1, transform: "none" },
+        { opacity: 0, transform: "translateY(40px)" },
+      ],
+      { duration: 320, easing: "cubic-bezier(0.4, 0, 0.8, 0.4)", fill: "forwards" },
+    );
+    const t = setTimeout(() => gone.current(), sink ? 320 : 0);
+    // Lost again on its way out: it stays after all.
+    return () => {
+      clearTimeout(t);
+      sink?.cancel();
+    };
+  }, [over]);
   return (
     <section
       ref={card}
       role="alert"
+      inert={over}
       data-testid="data-failed"
-      className="glass wash-gold !fixed bottom-[calc(var(--bottom-clearance)-26px)] left-[calc(50%+var(--nav-w)/2)] z-[36] flex w-[min(560px,calc(100vw-32px))] -translate-x-1/2 flex-wrap items-center gap-4 rounded-[24px] px-[18px] py-4 md:bottom-9 md:max-w-[calc(100vw-var(--nav-w)-32px)] md:flex-nowrap"
+      className="glass wash-gold !fixed bottom-[calc(var(--bottom-clearance)-26px)] left-[calc(50%+var(--nav-w)/2)] z-[36] flex w-[min(480px,calc(100vw-32px))] -translate-x-1/2 items-center gap-3 rounded-[24px] py-3 pl-3.5 pr-3 md:bottom-9 md:max-w-[calc(100vw-var(--nav-w)-32px)]"
     >
-      <svg width="44" height="44" viewBox="-22 -22 44 44" className="shrink-0" aria-hidden="true">
-        <ellipse
-          rx="19"
-          ry="8"
-          fill="none"
-          stroke="var(--sp-lilac)"
-          strokeOpacity=".5"
-          strokeWidth="1.5"
-          strokeDasharray="1 6"
-          strokeLinecap="round"
-          transform="rotate(-20)"
-        />
+      <svg
+        width="40"
+        height="40"
+        viewBox="-20 -20 40 40"
+        className="sp-seek shrink-0"
+        data-trying={trying || undefined}
+        aria-hidden="true"
+      >
         <circle r="6" fill="var(--sp-peach)" />
+        <g transform="rotate(-20) scale(1 0.44)">
+          <circle
+            r="17"
+            fill="none"
+            stroke="var(--sp-lilac)"
+            strokeOpacity=".55"
+            strokeWidth="1.8"
+            strokeDasharray="1 5.68"
+            strokeLinecap="round"
+          />
+        </g>
       </svg>
       <div className="min-w-0 flex-1">
         <h2 className="text-[15px] font-semibold leading-5">Your server isn&rsquo;t answering</h2>
         <p className="text-[13px] leading-[18px] text-fg-2">
-          Nothing is lost. We try again every few seconds.
+          Nothing is lost. It keeps trying by itself.
         </p>
       </div>
-      <Button className="max-md:w-full" disabled={trying} onClick={() => void again()}>
+      <Button className="shrink-0" disabled={trying} onClick={() => void again()}>
         Try now
       </Button>
     </section>

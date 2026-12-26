@@ -50,7 +50,10 @@ export function useSkyDevices(): readonly SkyDevice[] {
         name: d.name,
         current: d.current ?? false,
         // Without a connection this device is the only one it can vouch for.
-        online: (d.current ?? false) || demo || (online && here.includes(d.id)),
+        online:
+          (d.current ?? false) ||
+          (demo && Date.now() - Date.parse(d.last_seen_at) < 300_000) ||
+          (online && here.includes(d.id)),
       }));
   }, [list, online, here]);
 }

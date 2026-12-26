@@ -15,6 +15,8 @@ interface UiState {
   setOpenRow: (id: string | null) => void;
   /** Which take of the page this is: the demo's scenes make the page anew for each of theirs. */
   take: number;
+  /** How many sheets are open: messages wait until there is none. */
+  sheets: number;
   /** Inactivity lock overlay. */
   locked: boolean;
   setLocked: (locked: boolean) => void;
@@ -54,6 +56,7 @@ export const useUi = create<UiState>((set, get) => ({
   openRow: null,
   setOpenRow: (openRow) => set({ openRow }),
   take: 0,
+  sheets: 0,
   locked: false,
   setLocked: (locked) => set({ locked }),
 }));

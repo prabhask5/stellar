@@ -23,10 +23,11 @@ import {
 import { calm, OUT, play, SOFT } from "@/lib/client/motion";
 import { motionFeatures, preloadAnimate, withAnimate } from "@/lib/client/motion-animate";
 import { pressed } from "@/lib/client/pressed";
+import { useUi } from "@/lib/client/ui-store";
 import { cx } from "./cx";
 import { IconButton } from "./button";
 import { XIcon } from "./icons";
-import { useIsWide } from "./use-media";
+import { KEYBOARD, useIsWide } from "./use-media";
 
 export interface SheetProps {
   open: boolean;
@@ -70,6 +71,8 @@ interface GestureOptions {
   sheet: HTMLDivElement | null;
   scrollerRef: RefObject<HTMLDivElement | null>;
   y: MotionValue<number>;
+  /** Its way in, while it lasts. */
+  opening: RefObject<Animation | null>;
   /** Large sheets rest at two heights: full, and a medium detent part-way down. */
   twoDetents: boolean;
   onClose: () => void;
@@ -84,7 +87,15 @@ interface GestureOptions {
  *  - on release it flings by velocity to the nearest detent, or away;
  *  - touching it mid-animation takes over from where it is.
  */
-function useSheetGesture({ enabled, sheet, scrollerRef, y, twoDetents, onClose }: GestureOptions) {
+function useSheetGesture({
+  enabled,
+  sheet,
+  scrollerRef,
+  y,
+  opening,
+  twoDetents,
+  onClose,
+}: GestureOptions) {
   useEffect(() => {
     const el = sheet;
     if (!enabled || !el) return;
@@ -97,6 +108,7 @@ function useSheetGesture({ enabled, sheet, scrollerRef, y, twoDetents, onClose }
     let decided = false;
     let dragging = false;
     let blocked = false;
+    let settling = false;
     /** The scrolling area the touch began in: the sheet's own, or one nested in its content. */
     let inner: HTMLElement | null = null;
 
@@ -112,6 +124,14 @@ function useSheetGesture({ enabled, sheet, scrollerRef, y, twoDetents, onClose }
     const begin = (px: number, py: number, time: number, target: Element | null) => {
       // Interruptible: whatever the sheet was doing, it is now under the finger.
       y.stop();
+      const rising = opening.current;
+      if (rising?.playState === "running") {
+        const at = new DOMMatrixReadOnly(getComputedStyle(el).transform).m42;
+        rising.cancel();
+        y.jump(at);
+        el.style.transform = `translateY(${at}px)`;
+        settling = true;
+      }
       base = y.get();
       startX = px;
       startY = lastY = py;
@@ -169,7 +189,13 @@ function useSheetGesture({ enabled, sheet, scrollerRef, y, twoDetents, onClose }
     };
 
     const end = () => {
-      if (!dragging) return;
+      if (!dragging) {
+        // Touched on its way in and let go: it goes on.
+        if (settling) rest(0);
+        settling = false;
+        return;
+      }
+      settling = false;
       dragging = false;
       const h = height();
       const med = medium();
@@ -233,41 +259,47 @@ function useSheetGesture({ enabled, sheet, scrollerRef, y, twoDetents, onClose }
       el.removeEventListener("touchend", onEnd);
       el.removeEventListener("touchcancel", onEnd);
     };
-  }, [enabled, sheet, scrollerRef, y, twoDetents, onClose]);
+  }, [enabled, sheet, scrollerRef, y, opening, twoDetents, onClose]);
 }
 
-const OPEN_MS = 640;
-const CLOSE_MS = 380;
+/** How a sheet comes and goes on a phone: iOS's own curve, which answers at once and lands softly. */
+const SLIDE = "cubic-bezier(0.32, 0.72, 0, 1)";
+const RISE_MS = 520;
+const SINK_MS = 360;
+/** On wider screens it grows out of what was pressed. */
+const GROW_MS = 460;
+const SHRINK_MS = 240;
+/** Below the edge of the screen: its own height, and the gap that is under it. */
+const BELOW = "translateY(calc(100% + 24px))";
 
-const boxOf = (el: Element, radius: string): Keyframe => {
-  const r = el.getBoundingClientRect();
-  return {
-    left: `${r.left}px`,
-    top: `${r.top}px`,
-    width: `${r.width}px`,
-    height: `${r.height}px`,
-    borderRadius: radius,
-  };
-};
-/** While it changes shape the sheet is placed by its corner, whatever places it at rest. */
-const FREE: Keyframe = {
-  right: "auto",
-  bottom: "auto",
-  maxWidth: "none",
-  maxHeight: "none",
-  translate: "none",
-  transform: "none",
-};
+/** The sheet, small, where what was pressed is. Only drawn there: nothing in it is laid out anew. */
+function smallAt(sheet: HTMLElement, el: HTMLElement): Keyframe {
+  const from = el.getBoundingClientRect();
+  const to = sheet.getBoundingClientRect();
+  const x = from.left + from.width / 2 - (to.left + to.width / 2);
+  const y = from.top + from.height / 2 - (to.top + to.height / 2);
+  const scale = Math.min(0.9, Math.max(0.25, from.width / to.width));
+  return { transform: `translate(${x}px, ${y}px) scale(${scale})`, opacity: 0 };
+}
 
 /**
- * A sheet grows out of what was pressed and goes back into it. Opened by something that is
- * not on the screen (a link, a shortcut), it rises from just below its place.
+ * On a phone a sheet slides up from below the screen and back down. In a wider window it grows
+ * out of what was pressed and goes back into it; opened by something that is not on the screen
+ * (a link, a shortcut), it rises from just below its place. All of it is `transform` and
+ * `opacity`: a sheet that changes its size on the way wraps its text again in every frame.
  */
-function useGrowth(sheet: HTMLDivElement | null, scrim: RefObject<HTMLDivElement | null>) {
+function useEntrance(
+  sheet: HTMLDivElement | null,
+  scrim: RefObject<HTMLDivElement | null>,
+  wide: boolean,
+) {
   const [present, remove] = usePresence();
   const source = useRef<HTMLElement | null>(null);
+  const opening = useRef<Animation | null>(null);
   // Taken while the press is fresh: by the time the sheet is measured, focus has moved.
   useState(() => void (source.current = pressed()));
+  const onPhone = useRef(!wide);
+  useLayoutEffect(() => void (onPhone.current = !wide), [wide]);
 
   useLayoutEffect(() => {
     if (!sheet) return;
@@ -276,71 +308,95 @@ function useGrowth(sheet: HTMLDivElement | null, scrim: RefObject<HTMLDivElement
       sheet.animate([{ opacity: 0 }, { opacity: 1 }], 150);
       return;
     }
-    const from = source.current;
-    const rest = { ...boxOf(sheet, getComputedStyle(sheet).borderRadius), ...FREE };
-    const opening = from
-      ? play(sheet, [{ ...boxOf(from, getComputedStyle(from).borderRadius), ...FREE }, rest], {
-          duration: OPEN_MS,
-          easing: SOFT,
-        })
-      : play(
-          sheet,
-          [
-            { opacity: 0, translate: "var(--at-x, 0) calc(var(--at-y, 0%) + 40px)" },
-            { opacity: 1 },
-          ],
-          { duration: 460, easing: SOFT },
-        );
-    if (opening) opening.onfinish = settleCaret;
-    if (from?.classList.contains("sp-tile")) from.style.visibility = "hidden";
-    const rows = sheet.querySelectorAll(".sp-row");
-    [...(rows.length ? rows : (sheet.querySelector("[data-sheet-body]")?.children ?? []))]
-      .slice(0, 12)
-      .forEach((el, i) =>
-        play(el, [{ opacity: 0, transform: "translateY(14px)" }, {}], {
-          duration: 460,
-          delay: 170 + i * 38,
-          fill: "backwards",
-        }),
+    if (onPhone.current)
+      opening.current = play(sheet, [{ transform: BELOW }, { transform: "none" }], {
+        duration: RISE_MS,
+        easing: SLIDE,
+      });
+    else {
+      const from = source.current;
+      opening.current = play(
+        sheet,
+        [
+          from ? smallAt(sheet, from) : { opacity: 0, transform: "translateY(40px)" },
+          { opacity: 1, offset: 0.35 },
+          { opacity: 1, transform: "none" },
+        ],
+        { duration: GROW_MS, easing: SOFT },
       );
-    const tile = source.current;
-    return () => {
-      if (tile) tile.style.visibility = "";
-    };
+    }
+    if (opening.current) opening.current.onfinish = settleCaret;
   }, [sheet, scrim]);
 
   useEffect(() => {
     if (present || !remove) return;
-    const tile = source.current;
     if (!sheet) return remove();
-    const done = () => {
-      if (tile) tile.style.visibility = "";
-      remove();
-    };
     // Whatever happens to the animation (a hidden tab ends none), the sheet goes.
-    const last = setTimeout(done, CLOSE_MS + 250);
-    const into = tile?.isConnected && tile.getBoundingClientRect().width > 0 ? tile : null;
+    const last = setTimeout(remove, SINK_MS + 250);
     const fill = "forwards" as const;
     scrim.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 280, fill });
-    if (calm() || !into) {
-      const down = calm() ? {} : { translate: "var(--at-x, 0) calc(var(--at-y, 0%) + 60px)" };
-      sheet.animate([{}, { opacity: 0, ...down }], { duration: 180, easing: OUT, fill }).onfinish =
-        done;
-    } else {
-      sheet
-        .querySelector("[data-sheet-body]")
-        ?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, fill });
-      sheet.animate(
-        [
-          { ...boxOf(sheet, getComputedStyle(sheet).borderRadius), ...FREE },
-          { ...boxOf(into, getComputedStyle(into).borderRadius), ...FREE },
-        ],
-        { duration: CLOSE_MS, easing: OUT, fill },
-      ).onfinish = done;
-    }
+    const { transform, opacity } = getComputedStyle(sheet);
+    const now = { transform, opacity };
+    const into = source.current;
+    const leaving = calm()
+      ? sheet.animate([{}, { opacity: 0 }], { duration: 180, easing: OUT, fill })
+      : onPhone.current
+        ? sheet.animate(
+            // A keyboard held it up; it goes as far below the edge as ever.
+            [{ transform }, { transform: `translateY(calc(100% + 24px + ${liftOf(sheet)}px))` }],
+            { duration: SINK_MS, easing: SLIDE, fill },
+          )
+        : sheet.animate(
+            [
+              now,
+              into?.isConnected && into.getBoundingClientRect().width > 0
+                ? smallAt(sheet, into)
+                : { opacity: 0, transform: "translateY(60px)" },
+            ],
+            { duration: SHRINK_MS, easing: OUT, fill },
+          );
+    leaving.onfinish = remove;
     return () => clearTimeout(last);
   }, [present, remove, sheet, scrim]);
+
+  return opening;
 }
+
+const liftOf = (sheet: HTMLElement): number => Number(sheet.dataset.lift) || 0;
+
+/**
+ * Above the keyboard, on a phone. The sheet moves up by the keyboard's height, together with it,
+ * and stops below the top of the screen; what is then still covered is taken off its height.
+ */
+function useAboveKeyboard(sheet: HTMLDivElement | null, wide: boolean) {
+  useLayoutEffect(() => {
+    if (!sheet || wide) return;
+    const place = () => {
+      const root = getComputedStyle(document.documentElement);
+      const read = (name: string) => parseFloat(root.getPropertyValue(name)) || 0;
+      const covered = Math.max(0, read("--kb") - GAP);
+      sheet.style.paddingBottom = sheet.style.maxHeight = "";
+      const top = read("--sat") + GAP;
+      const free = window.innerHeight - GAP - top - sheet.offsetHeight;
+      const lift = Math.round(Math.min(covered, Math.max(0, free)));
+      sheet.dataset.lift = String(lift);
+      sheet.style.translate = lift ? `0 ${-lift}px` : "";
+      if (covered > lift) {
+        sheet.style.maxHeight = `${window.innerHeight - GAP - top - lift}px`;
+        sheet.style.paddingBottom = `${covered - lift}px`;
+      }
+    };
+    place();
+    window.addEventListener(KEYBOARD, place);
+    return () => {
+      window.removeEventListener(KEYBOARD, place);
+      delete sheet.dataset.lift;
+      sheet.style.translate = sheet.style.paddingBottom = sheet.style.maxHeight = "";
+    };
+  }, [sheet, wide]);
+}
+/** Between the sheet and the edges of the screen. */
+const GAP = 8;
 
 /**
  * A sheet that hugs its content, near the bottom edge on phones (drag it down to dismiss) and
@@ -386,12 +442,21 @@ function Pane({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
   useEffect(preloadAnimate, []);
-  useGrowth(sheetEl, scrim);
+  // From the moment it is asked to close, the page is what counts again.
+  useEffect(() => {
+    if (!open) return;
+    useUi.setState((s) => ({ sheets: s.sheets + 1 }));
+    return () => useUi.setState((s) => ({ sheets: s.sheets - 1 }));
+  }, [open]);
+  // Before it comes in, so that it comes to the right place.
+  useAboveKeyboard(sheetEl, wide);
+  const opening = useEntrance(sheetEl, scrim, wide);
   useSheetGesture({
     enabled: open && !wide && !reduce,
     sheet: sheetEl,
     scrollerRef,
     y,
+    opening,
     twoDetents: detent === "large",
     onClose: close,
   });
@@ -404,10 +469,6 @@ function Pane({
       <Dialog.Content
         asChild
         forceMount
-        // An Undo beside the sheet is not a way out of it.
-        onInteractOutside={(e) => {
-          if ((e.target as Element | null)?.closest("[data-toasts]")) e.preventDefault();
-        }}
         // Focus goes to the sheet itself, unless a field in it has already taken it: a ring
         // around the first button would say that something is chosen.
         onOpenAutoFocus={(e) => {
@@ -422,8 +483,11 @@ function Pane({
             "sp-sheet fixed z-[61] flex flex-col overflow-hidden rounded-hero outline-none",
             wide
               ? "left-[calc(50%+var(--nav-w)/2)] top-1/2 max-h-[min(86dvh,760px)] w-[calc(100vw-var(--nav-w)-48px)] translate-x-(--at-x) translate-y-(--at-y) [--at-x:-50%] [--at-y:-50%]"
-              : "bottom-[calc(max(8px,var(--kb))+0px)] left-[max(8px,var(--sal))] right-[max(8px,var(--sar))]",
-            !wide && (detent === "large" ? "h-[88dvh]" : "max-h-[calc(100dvh-var(--sat)-24px)]"),
+              : "bottom-2 left-[max(8px,var(--sal))] right-[max(8px,var(--sar))]",
+            !wide &&
+              (detent === "large"
+                ? "h-[88dvh]"
+                : "max-h-[calc(100dvh-var(--sat)-max(24px,var(--edge)))]"),
             className,
           )}
           style={wide ? { maxWidth: width } : { y }}
@@ -445,7 +509,7 @@ function Pane({
                 </span>
               )}
               <div className="min-w-0 flex-1">
-                <Dialog.Title className={cx("truncate text-title3", hideTitle && "sr-only")}>
+                <Dialog.Title className={cx("line-clamp-2 text-title3", hideTitle && "sr-only")}>
                   {title}
                 </Dialog.Title>
                 <Dialog.Description

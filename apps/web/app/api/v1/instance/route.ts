@@ -18,6 +18,7 @@ export const GET = api(async () => {
     supabaseAnonKey: c.configured ? c.supabaseAnonKey : null,
     vapidPublicKey: c.configured ? (c.vapid?.publicKey ?? null) : null,
     applePush: c.configured && c.applePush !== null,
+    pinLength: c.configured ? c.pinLength : null,
   };
   const res = json(body);
   // Instance discovery is public by design (it only exposes the anon key).

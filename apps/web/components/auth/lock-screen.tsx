@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Instance } from "@stellar/shared";
 import { cx } from "@/components/ui/cx";
 import { SKY, useSkyView } from "@/components/universe/use-sky-view";
 import { api, ApiRequestError } from "@/lib/client/api";
@@ -81,8 +82,14 @@ export function LockScreen({ mode, onSuccess }: LockScreenProps) {
     return () => stop();
   }, []);
 
+  // What this device remembers is there at once, and offline; the server knows for certain.
   useEffect(() => {
+    let there = true;
     setAutoLength(rememberedPinLength());
+    void api<Instance>("/api/v1/instance")
+      .then(({ pinLength }) => there && pinLength && setAutoLength(pinLength))
+      .catch(() => {});
+    return () => void (there = false);
   }, []);
 
   useEffect(() => {
@@ -127,13 +134,6 @@ export function LockScreen({ mode, onSuccess }: LockScreenProps) {
       } catch (err) {
         setPin("");
         setErrorKey((k) => k + 1);
-        // The remembered length may be out of date (the PIN was changed on another device).
-        // Stop submitting automatically, or every attempt at the new PIN would be cut short
-        // and count towards the lockout.
-        if (!(err instanceof ApiRequestError && err.code === "network")) {
-          forgetPinLength();
-          setAutoLength(null);
-        }
         if (err instanceof ApiRequestError) {
           setError(err.message);
           if (err.code === "locked" && err.retryAfterSeconds) {
@@ -142,6 +142,13 @@ export function LockScreen({ mode, onSuccess }: LockScreenProps) {
           }
         } else {
           setError("Something went wrong. Try again.");
+        }
+        // The PIN may have been changed on another device, to one of another length. Without an
+        // answer it is sent by hand, or every attempt would be cut short and count as a wrong one.
+        if (!(err instanceof ApiRequestError && err.code === "network")) {
+          const known = await api<Instance>("/api/v1/instance").catch(() => null);
+          if (!known?.pinLength) forgetPinLength();
+          setAutoLength(known?.pinLength ?? null);
         }
         setBusy(false);
         submitting.current = false;

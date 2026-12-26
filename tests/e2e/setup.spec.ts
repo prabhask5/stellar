@@ -79,17 +79,20 @@ test.describe("setup wizard", () => {
     await expect(page.getByRole("heading", { name: "Create your PIN" })).toBeVisible();
     await expect(page.getByLabel("Keypad")).toBeVisible();
     await shot("setup-4-pin");
-    await enterPin(page, PIN, info.project.name);
-    await page.getByRole("button", { name: "Continue" }).click();
+    // Six digits are sent by the last of them; more are asked for.
+    await page.getByRole("button", { name: "Use a longer PIN" }).click();
+    await enterPin(page, `${PIN}7`, info.project.name);
+    await expect(page.getByRole("button", { name: "Next" })).toBeVisible();
+    await page.getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("button", { name: "Next" }).click();
     await expect(page.getByRole("heading", { name: "Enter it again" })).toBeVisible();
     await enterPin(page, "111111", info.project.name);
-    await page.getByRole("button", { name: "Set PIN" }).click();
     await expect(page.getByText("Those didn't match. Start again.")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Create your PIN" })).toBeVisible();
+    await page.getByRole("button", { name: "Use 6 digits" }).click();
     await enterPin(page, PIN, info.project.name);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "Enter it again" })).toBeVisible();
     await enterPin(page, PIN, info.project.name);
-    await page.getByRole("button", { name: "Set PIN" }).click();
 
     // About you
     await expect(page.getByRole("heading", { name: "About you" })).toBeVisible({ timeout: 20_000 });

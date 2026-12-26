@@ -149,7 +149,7 @@ export function SideNav() {
       style={{
         width: "calc(var(--nav-w) + var(--sal))",
         paddingLeft: "var(--sal)",
-        paddingTop: "max(26px, var(--sat))",
+        paddingTop: "max(26px, calc(var(--sat) + var(--edge)))",
         paddingBottom: "max(18px, var(--sab))",
       }}
     >

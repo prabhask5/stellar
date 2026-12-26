@@ -7,6 +7,8 @@ export interface InstanceInfo {
   configured: boolean;
   supabaseUrl: string | null;
   supabaseAnonKey: string | null;
+  /** Not said by an older planner, nor until it has seen the PIN once. */
+  pinLength?: number | null;
 }
 
 export class ApiError extends Error {

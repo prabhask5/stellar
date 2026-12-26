@@ -240,7 +240,7 @@ export function FocusPage() {
             <IconButton
               label="Exit fullscreen"
               onClick={exitFullscreen}
-              className="!absolute right-[max(20px,var(--sar))] top-[max(20px,var(--sat))]"
+              className="!absolute right-[max(20px,var(--sar))] top-[max(20px,calc(var(--sat)+var(--edge)))]"
             >
               <ExitFullscreenIcon size={20} />
             </IconButton>

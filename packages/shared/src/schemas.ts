@@ -64,6 +64,12 @@ export const zInstance = z.object({
   supabaseAnonKey: z.string().nullable(),
   vapidPublicKey: z.string().nullable().optional(),
   applePush: z.boolean().optional().describe("Whether the server can send Apple pushes"),
+  pinLength: z
+    .number()
+    .int()
+    .nullable()
+    .optional()
+    .describe("How many digits the PIN has, to send it on the last one. Null until it is known"),
 });
 export type Instance = z.infer<typeof zInstance>;
 

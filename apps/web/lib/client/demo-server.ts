@@ -43,6 +43,8 @@ export interface World {
   connection: "good" | "behind" | "gone";
   apple: boolean;
   tokens: boolean;
+  /** Signed in long ago, and not here now. */
+  oldDevices: boolean;
   /** A Postgres connection string is saved: devices can be signed out one by one. */
   database: boolean;
 }
@@ -65,6 +67,7 @@ const GOOD_DAY: World = {
   apple: false,
   tokens: true,
   database: true,
+  oldDevices: false,
 };
 
 export const world: World = { ...GOOD_DAY };
@@ -106,6 +109,15 @@ export function reset(change: Partial<World> = {}): void {
     device("This browser", "web", 0),
     device("iPhone", "pwa", 1),
     device("Stellar Focus in Chrome", "extension", 2),
+    ...(world.oldDevices
+      ? [
+          device("Firefox extension", "extension", 3, 60 * 5),
+          device("My planner app", "ios", 4, 60 * 24 * 2),
+          device("Safari on iPad", "pwa", 5, 60 * 24 * 20),
+          device("Firefox on Mac", "web", 6, 60 * 24 * 33),
+          device("Chrome on Windows", "web", 7, 60 * 24 * 36),
+        ]
+      : []),
   ];
   tokens = world.tokens
     ? [
@@ -433,6 +445,8 @@ type Body = Record<string, unknown>;
 
 function route(method: string, path: string, body: Body): Response {
   switch (`${method} ${path}`) {
+    case "GET /api/v1/instance":
+      return json({ name: "Stellar Planner", pinLength: DEMO_PIN.length });
     case "GET /api/setup/state":
       return json(setupState());
     case "POST /api/setup/connect": {

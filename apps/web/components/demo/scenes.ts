@@ -189,10 +189,10 @@ const connect = async (h: Hands) => {
   await h.tap("Check and continue");
 };
 const twice = async (h: Hands, first: string, second: string) => {
-  await h.pin(first, "Continue");
+  await h.pin(first);
   await h.until(() => document.querySelector("h1")?.textContent === "Enter it again");
   await h.wait(400);
-  await h.pin(second, "Set PIN");
+  await h.pin(second);
 };
 const setup: Scene[] = [
   {
@@ -286,7 +286,7 @@ const setup: Scene[] = [
     name: "Enter it again",
     at: "/setup",
     world: { setup: "tables" },
-    play: (h) => h.pin("482915", "Continue"),
+    play: (h) => h.pin("482915"),
   },
   {
     id: "setup-pin-mismatch",
@@ -915,12 +915,16 @@ const focus: Scene[] = [
   {
     id: "focus-cinema",
     name: "Left alone",
-    note: "After five seconds without a touch everything but the eclipse goes away. Move to end it.",
+    note: "After five seconds without a touch everything but the eclipse goes away. The timer can be used there: it is paused and goes on. Touch anything else to end it.",
     at: "/focus",
     play: async (h) => {
       await h.sky();
       h.timer({ left: 14 * 60 });
       await h.until(() => document.documentElement.hasAttribute("data-cinema"), 12_000);
+      await h.wait(2200);
+      await h.tap("Pause");
+      await h.wait(1600);
+      await h.tap("Resume");
     },
   },
   {
@@ -1174,6 +1178,50 @@ const sheets: Scene[] = [
   },
 ];
 
+/** A name that no phone has room for. */
+const LONG =
+  "Call the insurance company and ask whether the new policy covers the bike when it is parked outside overnight";
+const cutOff = (h: Hands) =>
+  h.edit("sp_tasks", (rows) =>
+    rows.map((t) =>
+      t.name === "Call the dentist"
+        ? {
+            ...t,
+            name: LONG,
+            description: "Have the policy number at hand, and the photos of the lock.",
+          }
+        : t,
+    ),
+  );
+const readsOn: Scene[] = [
+  {
+    id: "text-held",
+    name: "A long name, held",
+    note: "What ends in … shows in full while you hold it, or on a tap where a tap does nothing else.",
+    on: "phone",
+    at: "/tasks",
+    hold: 3600,
+    play: async (h) => {
+      cutOff(h);
+      await h.wait(500);
+      await h.drag({ css: `[data-task^="Call the insurance"] button.flex-1` }, 0, 0, { hold: 900 });
+    },
+  },
+  {
+    id: "text-hovered",
+    name: "A long name, under the mouse",
+    on: "computer",
+    at: "/tasks",
+    hold: 3600,
+    play: async (h) => {
+      cutOff(h);
+      const el = await h.find({ css: `[data-task^="Call the insurance"] .truncate` });
+      el.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+      await h.until(() => document.querySelector(".sp-tip") !== null);
+    },
+  },
+];
+
 async function menu(h: Hands, row: HTMLElement): Promise<void> {
   const r = row.getBoundingClientRect();
   const at = { clientX: r.left + r.width / 3, clientY: r.top + r.height / 2 };
@@ -1398,6 +1446,32 @@ const then =
   };
 const settings: Scene[] = [
   {
+    id: "settings-jump",
+    name: "To a section, and back",
+    note: "The page glides there, and the heading lands clear of the bar at the top.",
+    at: "/settings",
+    play: async (h) => {
+      const at = () => document.getElementById("connection")!.getBoundingClientRect().top;
+      await h.tap("Connection");
+      let was = NaN;
+      await h.until(() => {
+        const now = at();
+        const rests = now === was && now < window.innerHeight / 2;
+        was = now;
+        return rests;
+      });
+      await h.wait(900);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+  },
+  {
+    id: "settings-devices-many",
+    name: "Many devices, some long gone",
+    note: "Those that are here are lit.",
+    at: "/settings",
+    world: { oldDevices: true },
+  },
+  {
     id: "settings-device",
     name: "Sign out a device?",
     at: "/settings",
@@ -1471,11 +1545,11 @@ const settings: Scene[] = [
     at: "/settings",
     play: async (h) => {
       await taps(/^Change PIN/)(h);
-      await h.pin(DEMO_PIN, "Continue");
+      await h.pin(DEMO_PIN);
       await h.wait(400);
-      await h.pin("482915", "Continue");
+      await h.pin("482915");
       await h.wait(400);
-      await h.pin("482916", "Change PIN");
+      await h.pin("482916");
     },
   },
   {
@@ -1484,11 +1558,11 @@ const settings: Scene[] = [
     at: "/settings",
     play: async (h) => {
       await taps(/^Change PIN/)(h);
-      await h.pin(DEMO_PIN, "Continue");
+      await h.pin(DEMO_PIN);
       await h.wait(400);
-      await h.pin("482915", "Continue");
+      await h.pin("482915");
       await h.wait(400);
-      await h.pin("482915", "Change PIN");
+      await h.pin("482915");
     },
   },
   {
@@ -1747,7 +1821,7 @@ export const GROUPS: Group[] = [
   { name: "Waiting for data", scenes: waiting },
   { name: "Pages", scenes: pages },
   { name: "What you do", scenes: sky },
-  { name: "By hand", scenes: byHand },
+  { name: "By hand", scenes: [...byHand, ...readsOn] },
   { name: "Your other devices", scenes: afar },
   { name: "Focus", scenes: focus },
   { name: "Sheets and pickers", scenes: sheets },

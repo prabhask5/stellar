@@ -257,6 +257,15 @@ test.describe("the light", () => {
     await expect(html(page)).toHaveAttribute("data-cinema", "", { timeout: 15_000 });
     await expect(page.locator(".sp-fade").first()).toHaveCSS("opacity", "0");
     await expect(page.getByTestId("timer-clock")).toBeVisible();
+    // The timer is used there without the page coming back.
+    await page.getByRole("button", { name: "Pause" }).click();
+    await page.getByRole("button", { name: "Resume" }).click();
+    await page.keyboard.press("Space");
+    await expect(page.getByTestId("timer-caption")).toHaveText("Paused");
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+    await expect(html(page)).toHaveAttribute("data-cinema", "");
+    // Anything else ends it.
     await page.keyboard.press("Shift");
     await expect(html(page)).not.toHaveAttribute("data-cinema");
     await expect(page.locator(".sp-fade").first()).toHaveCSS("opacity", "1");

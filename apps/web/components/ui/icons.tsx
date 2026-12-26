@@ -60,7 +60,10 @@ export const RoutinesIcon = make(
   "Routines",
   <>
     <circle cx="12" cy="12" r="3.6" />
-    <ellipse cx="12" cy="12" rx="9.5" ry="4.2" transform="rotate(-20 12 12)" />
+    {/* The tilt has an element of its own, so the ring can go round in its plane (nebula.css). */}
+    <g transform="rotate(-20 12 12)">
+      <ellipse cx="12" cy="12" rx="9.5" ry="4.2" />
+    </g>
   </>,
 );
 export const FocusIcon = make(
@@ -192,6 +195,21 @@ export const DevicesIcon = make(
     <rect x="15.5" y="9.5" width="5.5" height="10" rx="1.5" />
   </>,
 );
+export const PhoneIcon = make(
+  "Phone",
+  <>
+    <rect x="7" y="3" width="10" height="18" rx="2.6" />
+    <path d="M10.8 5.8h2.4" />
+  </>,
+);
+export const LaptopIcon = make(
+  "Laptop",
+  <>
+    <rect x="5" y="5" width="14" height="10" rx="2" />
+    <path d="M2.8 18.6h18.4" />
+  </>,
+);
+export const CodeIcon = make("Code", <path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4" />);
 export const BellIcon = make(
   "Bell",
   <>
