@@ -65,9 +65,76 @@ function look(what: What): HTMLElement | null {
   return null;
 }
 
+/** One moment of a finger or a mouse, as the browser would tell of it. */
+function press(
+  target: Element,
+  kind: "down" | "move" | "up",
+  id: number,
+  at: { clientX: number; clientY: number },
+): void {
+  const touch = window.matchMedia("(pointer: coarse)").matches;
+  const all = { bubbles: true, cancelable: true, composed: true, view: window };
+  const button = kind === "move" ? -1 : 0;
+  target.dispatchEvent(
+    new PointerEvent(`pointer${kind}`, {
+      ...all,
+      ...at,
+      pointerId: id,
+      pointerType: touch ? "touch" : "mouse",
+      isPrimary: id === 71,
+      button,
+      buttons: kind === "up" ? 0 : 1,
+    }),
+  );
+  if (!touch) {
+    const buttons = kind === "up" ? 0 : 1;
+    target.dispatchEvent(new MouseEvent(`mouse${kind}`, { ...all, ...at, button: 0, buttons }));
+    return;
+  }
+  // Two fingers are for the galaxy, which goes by pointers.
+  if (id !== 71 || typeof Touch !== "function") return;
+  const type = { down: "touchstart", move: "touchmove", up: "touchend" }[kind];
+  try {
+    const one = new Touch({ identifier: id, target, ...at });
+    const now = kind === "up" ? [] : [one];
+    target.dispatchEvent(
+      new TouchEvent(type, { ...all, touches: now, targetTouches: now, changedTouches: [one] }),
+    );
+  } catch {
+    // A desktop WebKit has the names and cannot make one. The pointer says enough.
+  }
+}
+
 export type Hands = ReturnType<typeof makeHands>;
 
-export function makeHands(signal: AbortSignal, show: (overlay: Overlay | null) => void) {
+/** Where a finger is, for whoever only watches. */
+function finger(x: number, y: number) {
+  const el = document.createElement("i");
+  el.setAttribute("data-demo-tools", "");
+  el.className = "sp-finger";
+  const at = (px: number, py: number) => (el.style.translate = `${px}px ${py}px`);
+  at(x, y);
+  document.body.append(el);
+  const lift = () => {
+    el.dataset.lifted = "";
+    setTimeout(() => el.remove(), 320);
+  };
+  return { at, lift };
+}
+
+interface Drag {
+  /** Held in place before it moves. */
+  hold?: number;
+  ms?: number;
+  /** A second finger that does the opposite, and how far both begin from the middle. */
+  pinch?: number;
+}
+
+export function makeHands(
+  signal: AbortSignal,
+  show: (overlay: Overlay | null) => void,
+  film: () => boolean,
+) {
   const alive = () => {
     if (signal.aborted) throw new Stopped();
   };
@@ -118,11 +185,65 @@ export function makeHands(signal: AbortSignal, show: (overlay: Overlay | null) =
     bring,
     show,
 
-    async tap(what: What): Promise<void> {
+    async tap(what: What, quick = false): Promise<void> {
       const el = await bring(what);
       if ((el as HTMLButtonElement).disabled)
         await until(() => !(el as HTMLButtonElement).disabled, 4000);
+      if (film()) {
+        const r = el.getBoundingClientRect();
+        const dot = finger(r.left + Math.min(r.width / 2, 120), r.top + r.height / 2);
+        await wait(quick ? 30 : 280).finally(dot.lift);
+      }
       el.click();
+      await wait(60);
+    },
+    /** Takes hold of something and moves it, with a finger or, on a computer, the mouse. */
+    async drag(what: What, dx: number, dy: number, how: Drag = {}): Promise<void> {
+      const el = await bring(what);
+      const { hold = 0, ms = 700, pinch = 0 } = how;
+      const r = el.getBoundingClientRect();
+      // About the middle of the way it goes, as long as that is on the thing itself.
+      const within = (at: number, from: number, to: number) =>
+        Math.max(
+          from + Math.min(18, (to - from) / 2),
+          Math.min(to - Math.min(18, (to - from) / 2), at),
+        );
+      const x = within(
+        (r.left + r.right - dx) / 2,
+        Math.max(0, r.left),
+        Math.min(innerWidth, r.right),
+      );
+      const y = r.height > innerHeight / 2 ? innerHeight * 0.35 : r.top + r.height / 2;
+      // What is really there, under the demo's own layers.
+      const under = document.elementsFromPoint(x, y).find((e) => !e.closest("[data-demo-tools]"));
+      const target = under ?? el;
+      const hands = [{ id: 71, dot: finger(x, y), sign: 1 }];
+      if (pinch) hands.push({ id: 72, dot: finger(x, y), sign: -1 });
+      const to = (t: number, sign: number) => ({
+        clientX: x + sign * (dx * t + pinch),
+        clientY: y + sign * dy * t,
+      });
+      const fire = (kind: "down" | "move" | "up", t: number) => {
+        for (const { id, dot, sign } of hands) {
+          const at = to(t, sign);
+          dot.at(at.clientX, at.clientY);
+          press(target, kind, id, at);
+        }
+      };
+      fire("down", 0);
+      try {
+        await wait(Math.max(hold, 120));
+        const began = performance.now();
+        for (let t = 0; t < 1;) {
+          await wait(14);
+          t = Math.min(1, (performance.now() - began) / ms);
+          fire("move", t * t * (3 - 2 * t));
+        }
+        await wait(160);
+      } finally {
+        fire("up", 1);
+        for (const { dot } of hands) dot.lift();
+      }
       await wait(60);
     },
     async type(what: What, text: string): Promise<void> {
@@ -130,14 +251,19 @@ export function makeHands(signal: AbortSignal, show: (overlay: Overlay | null) =
       el.focus({ preventScroll: true });
       const proto = Object.getPrototypeOf(el) as object;
       const set = Object.getOwnPropertyDescriptor(proto, "value")!.set!;
-      set.call(el, text);
-      el.dispatchEvent(new Event("input", { bubbles: true }));
+      // Letter by letter for whoever watches; a key is pasted.
+      const steps = film() && !text.startsWith("eyJ") ? [...text].map((_, i) => i + 1) : [];
+      for (const end of steps.length ? steps : [text.length]) {
+        set.call(el, text.slice(0, end));
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        if (steps.length) await wait(26);
+      }
       await wait(60);
     },
     /** Digit by digit, as a finger would. */
     async pin(digits: string, send = "Unlock"): Promise<void> {
       for (const digit of digits) {
-        await hands.tap(digit);
+        await hands.tap(digit, true);
         await wait(90);
       }
       if (send) await hands.tap(send);

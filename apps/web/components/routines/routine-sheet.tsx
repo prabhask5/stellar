@@ -246,7 +246,11 @@ export function RoutineSheet({ open, onOpenChange, routine, today, weekStart }: 
               ]}
             />
             {frequency === "weekdays" && (
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Days of the week">
+              <div
+                className="grid grid-cols-7 gap-1 sm:gap-1.5"
+                role="group"
+                aria-label="Days of the week"
+              >
                 {weekdayOrder(weekStart).map((d) => (
                   <Chip
                     key={d}
@@ -254,7 +258,7 @@ export function RoutineSheet({ open, onOpenChange, routine, today, weekStart }: 
                     active={weekdays.includes(d)}
                     aria-label={weekdayName(d)}
                     onClick={() => toggleDay(d)}
-                    className="min-w-11 justify-center !h-10"
+                    className="!h-10 min-w-0 justify-center !px-0"
                   >
                     {weekdayName(d, true)}
                   </Chip>
@@ -271,7 +275,7 @@ export function RoutineSheet({ open, onOpenChange, routine, today, weekStart }: 
                   inputMode="numeric"
                   value={interval}
                   onChange={(e) => setIntervalDays(e.target.value.replace(/\D/g, "").slice(0, 3))}
-                  className={cx(inputClass, "w-20 text-center tnum")}
+                  className={cx(inputClass, "!w-20 shrink-0 text-center tnum")}
                 />
                 days, counted from the start date
               </label>

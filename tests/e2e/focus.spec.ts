@@ -57,6 +57,21 @@ test.describe("focus", () => {
     await signIn(context);
   });
 
+  test("Start can be seen whole when the page opens, above the navigation", async ({
+    page,
+  }, info) => {
+    test.skip(!info.project.name.includes("iphone") || info.project.name.includes("landscape"));
+    await page.goto("/focus");
+    // The page comes from a little lower.
+    await expect
+      .poll(async () => {
+        const start = (await page.getByRole("button", { name: "Start focus" }).boundingBox())!;
+        const nav = await page.getByRole("navigation", { name: "Main" }).last().boundingBox();
+        return nav!.y - start.y - start.height;
+      })
+      .toBeGreaterThanOrEqual(0);
+  });
+
   test("start, pause, resume, skip and end, with blocking following the rules", async ({
     page,
     shot,

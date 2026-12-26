@@ -265,7 +265,7 @@ function ListEditor({
                   add(`${text}\n${pasted}`);
                 }
               }}
-              placeholder="youtube.com (paste several at once)"
+              placeholder="youtube.com, x.com"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}

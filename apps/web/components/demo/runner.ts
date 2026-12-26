@@ -9,23 +9,33 @@ import { useToasts } from "@/lib/client/toast";
 import { useUi } from "@/lib/client/ui-store";
 import { makeHands, Stopped } from "./hands";
 import type { Overlay } from "./overlays";
-import { type Scene, SCENES } from "./scenes";
+import { fits, type Scene, SCENES } from "./scenes";
 
 interface Stage {
   scene: Scene | null;
   state: "playing" | "shown" | "failed";
   overlay: Overlay | null;
+  /** The scenes play one after the other (film.ts). */
+  film: boolean;
 }
-export const useStage = create<Stage>(() => ({ scene: null, state: "shown", overlay: null }));
+export const useStage = create<Stage>(() => ({
+  scene: null,
+  state: "shown",
+  overlay: null,
+  film: false,
+}));
 
 const KEY = "sp-demo-scene";
-const remember = (id: string | null, opening = false) => {
+export const remember = (id: string | null, opening = false) => {
   if (id === null) sessionStorage.removeItem(KEY);
   else sessionStorage.setItem(KEY, JSON.stringify({ id, opening }));
 };
 
 let running: AbortController | null = null;
 let push: (path: string) => void = () => {};
+/** Whether the page these controls are on is still there. */
+let there = false;
+export const isThere = () => there;
 
 const frame = () => new Promise((r) => setTimeout(r, 60));
 
@@ -62,14 +72,17 @@ async function clear(): Promise<void> {
 async function perform(scene: Scene): Promise<void> {
   running?.abort();
   const mine = (running = new AbortController());
-  const hands = makeHands(mine.signal, (overlay) => useStage.setState({ overlay }));
+  const film = () => useStage.getState().film;
+  const hands = makeHands(mine.signal, (overlay) => useStage.setState({ overlay }), film);
   useStage.setState({ scene, state: "playing" });
   try {
     const at = new URL(here(scene.at), window.location.href).pathname;
     await hands.until(() => window.location.pathname === at, 15_000);
     await hands.find({ css: "main" });
     await hands.wait(350);
-    await scene.play?.(hands);
+    // Time to read what it is.
+    if (film()) await hands.wait(scene.note ? 1500 : 450);
+    if (fits(scene)) await scene.play?.(hands);
     if (!mine.signal.aborted) useStage.setState({ state: "shown" });
   } catch (err) {
     if (err instanceof Stopped || mine.signal.aborted) return;
@@ -86,7 +99,8 @@ export async function show(scene: Scene): Promise<void> {
     const to = here(scene.at);
     if (window.location.pathname + window.location.search === to) window.location.reload();
     else window.location.assign(to);
-    return;
+    // This page is on its way out: nothing comes after.
+    return new Promise(() => {});
   }
   remember(scene.id);
   useStage.setState({ scene, state: "playing" });
@@ -132,8 +146,9 @@ export async function finish(): Promise<void> {
 }
 
 /** When the demo opens: the scene it was opened for, or the one that was on. */
-export function start(navigate: (path: string) => void): void {
+export async function start(navigate: (path: string) => void): Promise<Scene | null> {
   push = navigate;
+  there = true;
   applyLook();
   let was: { id?: string; opening?: boolean } = {};
   try {
@@ -143,11 +158,15 @@ export function start(navigate: (path: string) => void): void {
   }
   begin();
   const scene = SCENES.find((s) => s.id === was.id);
-  if (!scene) return;
+  if (!scene) return null;
   if (was.opening) {
     remember(scene.id);
-    void perform(scene);
+    await perform(scene);
   } else useStage.setState({ scene, state: "shown" });
+  return scene;
 }
 
-export const stop = (): void => running?.abort();
+export const stop = (): void => {
+  there = false;
+  running?.abort();
+};

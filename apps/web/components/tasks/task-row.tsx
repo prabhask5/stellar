@@ -6,7 +6,7 @@ import { memo, Suspense, useEffect, useRef } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useLazyContextMenu } from "@/components/ui/context-menu-lazy";
 import { cx } from "@/components/ui/cx";
-import { CalendarIcon, CheckIcon, TrashIcon } from "@/components/ui/icons";
+import { CalendarIcon, CheckIcon, EditIcon, TrashIcon } from "@/components/ui/icons";
 import { useIsTouch } from "@/components/ui/use-media";
 import { toggleTask } from "@/lib/client/complete";
 import { deleteTask } from "@/lib/client/data/tasks";
@@ -120,7 +120,9 @@ export const TaskRow = memo(function TaskRow({
               icon: <CheckIcon size={16} />,
               run: () => toggleTask(task, checkbox.current),
             },
-            ...(onOpen ? [{ label: "Edit", run: () => onOpen(task) }] : []),
+            ...(onOpen
+              ? [{ label: "Edit", icon: <EditIcon size={16} />, run: () => onOpen(task) }]
+              : []),
             ...(onReschedule && task.list_id === null
               ? [
                   {

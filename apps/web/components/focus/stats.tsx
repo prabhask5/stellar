@@ -22,9 +22,9 @@ import { phaseColor } from "./timer";
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="sp-stat min-w-0 !rounded-[15px] px-3.5 py-3">
+    <div className="sp-stat min-w-0 !rounded-[15px] px-2.5 py-3 md:px-3.5">
       <p className="text-[13px] text-fg-2">{label}</p>
-      <p className="mt-0.5 truncate text-[20px] font-semibold leading-[26px] text-fg tnum">
+      <p className="mt-0.5 truncate text-[17px] font-semibold leading-[26px] tracking-tight text-fg tnum md:text-[20px] md:tracking-normal">
         {value}
       </p>
     </div>

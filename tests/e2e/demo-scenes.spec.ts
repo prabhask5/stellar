@@ -21,6 +21,7 @@ const GROUPS = [
   "Waiting for data",
   "Pages",
   "What you do",
+  "By hand",
   "Your other devices",
   "Focus",
   "Sheets and pickers",
@@ -118,6 +119,36 @@ test.describe("demo scenes", () => {
       }
       expect(problems).toEqual([]);
     });
+
+  test("all of it plays by itself, until it is touched, and goes on from there", async ({
+    page,
+  }) => {
+    test.setTimeout(3 * 60_000);
+    await page.goto("/demo");
+    const tools = page.getByTestId("demo-banner");
+    const playing = page.locator('[data-testid="demo-banner"][data-film]');
+    await tools.getByRole("button", { name: "Play all" }).click();
+    // The second one opens the app anew, and the film is still on after that.
+    await expect(playing).toHaveAttribute("data-scene", "launch-picture");
+    await expect(playing).toHaveAttribute("data-scene", "first-open", { timeout: 20_000 });
+    await expect(playing).toHaveAttribute("data-scene", "homecoming", { timeout: 40_000 });
+    await expect(playing).toHaveAttribute("data-scene", "open-again", { timeout: 60_000 });
+    await page.getByRole("button", { name: "Stop here" }).click();
+    await expect(playing).toHaveCount(0);
+    const at = await tools.getAttribute("data-scene");
+
+    await tools.getByRole("button", { name: "Play on from here" }).click();
+    await expect(playing).toHaveAttribute("data-scene", at!);
+    await page.getByRole("button", { name: "Stop here" }).click();
+
+    // The last ones: one takes the whole page with it, and the film finds its way to the end.
+    await openList(page);
+    await tools.getByRole("button", { name: "Play on from When something breaks" }).click();
+    await expect(playing).toHaveAttribute("data-scene", "not-found", { timeout: 60_000 });
+    await expect(page.getByText("That was everything.")).toBeVisible({ timeout: 30_000 });
+    await expect(playing).toHaveCount(0);
+    await expect(tools.getByRole("button", { name: "Play all" })).toBeVisible();
+  });
 
   test("less motion, and no 3D graphics, as on a device that has them", async ({ page }) => {
     await page.goto("/demo");

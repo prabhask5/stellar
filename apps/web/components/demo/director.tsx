@@ -12,13 +12,20 @@ import {
   useState,
 } from "react";
 import { cx } from "@/components/ui/cx";
-import { ChevronLeftIcon, ChevronRightIcon, UndoIcon, XIcon } from "@/components/ui/icons";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  PlayIcon,
+  UndoIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { Switch } from "@/components/ui/switch";
 import { exitDemo } from "@/lib/client/demo";
 import { type Look, readLook, setLook } from "@/lib/client/demo-look";
 import { play, SPRING } from "@/lib/client/motion";
 import { OverlayView } from "./overlays";
-import { finish, show, start, step, stop, useStage } from "./runner";
+import { open, playFilm, stopFilm } from "./film";
+import { finish, show, step, stop, useStage } from "./runner";
 import { GROUPS, SCENES } from "./scenes";
 
 /**
@@ -28,14 +35,14 @@ import { GROUPS, SCENES } from "./scenes";
  */
 export function Director() {
   const router = useRouter();
-  const { scene, state, overlay } = useStage();
+  const { scene, state, overlay, film } = useStage();
   const [listed, setListed] = useState(false);
   const [small, setSmall] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
   const drag = useDrag();
 
   useEffect(() => {
-    start((path) => router.push(path));
+    void open((path) => router.push(path));
     return stop;
     // Once: the router is the same for as long as the page is.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -48,107 +55,178 @@ export function Director() {
       ],
       { duration: 420, easing: SPRING },
     );
-  }, [small]);
+  }, [small, film]);
 
   const at = scene ? SCENES.indexOf(scene) + 1 : 0;
   const choose = (next: (typeof SCENES)[number]) => {
     setListed(false);
     void show(next);
   };
+  const roll = (from?: (typeof SCENES)[number]) => {
+    setListed(false);
+    playFilm(from);
+  };
 
   return (
     <div data-demo-tools="">
       {overlay && <OverlayView key={scene?.id} overlay={overlay} />}
-      <div
-        ref={drag.ref}
-        data-demo-bar=""
-        className="pointer-events-none fixed inset-x-0 z-[120] flex justify-center px-3"
-        style={{ top: "max(8px, var(--sat))" }}
-        {...drag.on}
-      >
+      {film ? (
+        <Film scene={scene} state={state} at={at} />
+      ) : (
         <div
-          ref={bar}
-          role="region"
-          aria-label="Demo"
-          data-testid="demo-banner"
-          data-scene={scene?.id}
-          data-state={state}
-          className="pointer-events-auto max-w-full touch-none select-none rounded-[22px] border border-accent-line bg-[rgb(22,18,50)] text-footnote text-fg shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
+          ref={drag.ref}
+          data-demo-bar=""
+          className="pointer-events-none fixed inset-x-0 z-[120] flex justify-center px-3"
+          style={{ top: "max(8px, var(--sat))" }}
+          {...drag.on}
         >
-          {small ? (
-            <Tool label="Show the demo's controls" onClick={() => setSmall(false)}>
-              <span className="size-2.5 rounded-full bg-accent" aria-hidden="true" />
-            </Tool>
-          ) : scene ? (
-            <>
-              <div className="flex items-center gap-0.5 p-1">
-                <Tool label="Previous scene" onClick={() => step(-1)}>
-                  <ChevronLeftIcon size={18} />
-                </Tool>
+          <div
+            ref={bar}
+            role="region"
+            aria-label="Demo"
+            data-testid="demo-banner"
+            data-scene={scene?.id}
+            data-state={state}
+            className="pointer-events-auto max-w-full touch-none select-none rounded-[22px] border border-accent-line bg-[rgb(22,18,50)] text-footnote text-fg shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
+          >
+            {small ? (
+              <Tool label="Show the demo's controls" onClick={() => setSmall(false)}>
+                <span className="size-2.5 rounded-full bg-accent" aria-hidden="true" />
+              </Tool>
+            ) : scene ? (
+              <>
+                <div className="flex items-center gap-0.5 p-1">
+                  <Tool label="Previous scene" onClick={() => step(-1)}>
+                    <ChevronLeftIcon size={18} />
+                  </Tool>
+                  <button
+                    type="button"
+                    aria-expanded={listed}
+                    onClick={() => setListed((o) => !o)}
+                    className="h-11 min-w-0 rounded-chip px-2 text-center hover:bg-fill-hover md:min-w-[220px]"
+                  >
+                    <span className="block truncate font-semibold leading-[18px]">
+                      {scene.name}
+                    </span>
+                    <span className="block text-[12px] leading-4 text-fg-2 tnum">
+                      {state === "failed" ? "This one did not work" : `${at} of ${SCENES.length}`}
+                    </span>
+                  </button>
+                  <Tool label="Next scene" onClick={() => step(1)}>
+                    <ChevronRightIcon size={18} />
+                  </Tool>
+                  <Tool label="Play on from here" onClick={() => roll(scene)}>
+                    <PlayIcon size={16} />
+                  </Tool>
+                  <Tool label="Again" onClick={() => void show(scene)}>
+                    <UndoIcon size={18} />
+                  </Tool>
+                  <Tool
+                    label="Hide these controls"
+                    onClick={() => (setListed(false), setSmall(true))}
+                  >
+                    <span className="h-0.5 w-3.5 rounded-full bg-current" aria-hidden="true" />
+                  </Tool>
+                  <Tool label="Leave the scene" onClick={() => (setListed(false), void finish())}>
+                    <XIcon size={18} />
+                  </Tool>
+                </div>
+                {scene.note && !listed && (
+                  <p className="max-w-[420px] text-balance px-4 pb-2.5 text-center leading-[18px] text-fg-2">
+                    {scene.note}
+                  </p>
+                )}
+              </>
+            ) : (
+              <div className="flex items-center gap-1.5 p-1 pl-4">
+                <span className="mr-1.5">
+                  <span className="font-semibold text-accent">Demo</span>
+                  <span className="max-md:hidden"> · sample data, nothing is saved</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => roll()}
+                  className="flex h-9 items-center gap-1.5 rounded-full bg-accent px-3.5 font-semibold text-accent-ink"
+                >
+                  <PlayIcon size={13} />
+                  Play all
+                </button>
                 <button
                   type="button"
                   aria-expanded={listed}
                   onClick={() => setListed((o) => !o)}
-                  className="h-11 min-w-0 rounded-chip px-2 text-center hover:bg-fill-hover md:min-w-[220px]"
+                  className="h-9 rounded-full bg-fill-selected px-3.5 font-medium hover:bg-fill-thumb"
                 >
-                  <span className="block truncate font-semibold leading-[18px]">{scene.name}</span>
-                  <span className="block text-[12px] leading-4 text-fg-2 tnum">
-                    {state === "failed" ? "This one did not work" : `${at} of ${SCENES.length}`}
-                  </span>
+                  Show me
                 </button>
-                <Tool label="Next scene" onClick={() => step(1)}>
-                  <ChevronRightIcon size={18} />
-                </Tool>
-                <Tool label="Again" onClick={() => void show(scene)}>
-                  <UndoIcon size={18} />
-                </Tool>
+                <button
+                  type="button"
+                  onClick={exitDemo}
+                  className="h-9 rounded-full bg-fill-selected px-3.5 font-medium hover:bg-fill-thumb"
+                >
+                  Exit
+                </button>
                 <Tool
                   label="Hide these controls"
                   onClick={() => (setListed(false), setSmall(true))}
                 >
                   <span className="h-0.5 w-3.5 rounded-full bg-current" aria-hidden="true" />
                 </Tool>
-                <Tool label="Leave the scene" onClick={() => (setListed(false), void finish())}>
-                  <XIcon size={18} />
-                </Tool>
               </div>
-              {scene.note && !listed && (
-                <p className="max-w-[420px] text-balance px-4 pb-2.5 text-center leading-[18px] text-fg-2">
-                  {scene.note}
-                </p>
-              )}
-            </>
-          ) : (
-            <div className="flex items-center gap-1.5 p-1 pl-4">
-              <span className="mr-1.5">
-                <span className="font-semibold text-accent">Demo</span>
-                <span className="max-md:hidden"> · sample data, nothing is saved</span>
-                <span className="md:hidden"> · sample data</span>
-              </span>
-              <button
-                type="button"
-                aria-expanded={listed}
-                onClick={() => setListed((o) => !o)}
-                className="h-9 rounded-full bg-accent px-3.5 font-semibold text-accent-ink"
-              >
-                Show me
-              </button>
-              <button
-                type="button"
-                onClick={exitDemo}
-                className="h-9 rounded-full bg-fill-selected px-3.5 font-medium hover:bg-fill-thumb"
-              >
-                Exit
-              </button>
-              <Tool label="Hide these controls" onClick={() => (setListed(false), setSmall(true))}>
-                <span className="h-0.5 w-3.5 rounded-full bg-current" aria-hidden="true" />
-              </Tool>
-            </div>
-          )}
-          {listed && !small && <List at={scene?.id} onChoose={choose} />}
+            )}
+            {listed && !small && <List at={scene?.id} onChoose={choose} onPlay={roll} />}
+          </div>
         </div>
-      </div>
+      )}
     </div>
+  );
+}
+
+/**
+ * While the scenes play by themselves: only which one it is, small and beside the title of the
+ * page. A touch anywhere stops it, and brings the controls back.
+ */
+function Film({
+  scene,
+  state,
+  at,
+}: {
+  scene: (typeof SCENES)[number] | null;
+  state: string;
+  at: number;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Stop here"
+        onClick={stopFilm}
+        className="fixed inset-0 z-[119] cursor-default"
+      />
+      <div
+        role="region"
+        aria-label="Demo"
+        data-testid="demo-banner"
+        data-scene={scene?.id}
+        data-state={state}
+        data-film=""
+        className="pointer-events-none fixed right-3 z-[121] flex max-w-[62vw] flex-col items-end text-[12px] leading-4 text-fg md:inset-x-0 md:mx-auto md:w-fit md:max-w-[420px] md:items-center"
+        style={{ top: "calc(var(--sat) + 4px)" }}
+      >
+        <p className="flex h-6 max-w-full items-center gap-1.5 rounded-full bg-[rgb(22,18,50)] px-2.5 shadow-[0_0_0_1px_var(--sp-accent-line)]">
+          <span className="text-accent tnum">{at}</span>
+          <span className="truncate">{scene?.name}</span>
+        </p>
+        {scene?.note && (
+          <p
+            key={scene.id}
+            className="sp-film-note mt-1 text-balance rounded-[12px] bg-[rgb(22,18,50)] px-2.5 py-1.5 text-right text-fg-2 md:text-center"
+          >
+            {scene.note}
+          </p>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -222,7 +300,15 @@ const LOOKS: [keyof Look, string][] = [
 ];
 
 /** Everything there is to see, by where it belongs. */
-function List({ at, onChoose }: { at?: string; onChoose: (s: (typeof SCENES)[number]) => void }) {
+function List({
+  at,
+  onChoose,
+  onPlay,
+}: {
+  at?: string;
+  onChoose: (s: (typeof SCENES)[number]) => void;
+  onPlay: (from?: (typeof SCENES)[number]) => void;
+}) {
   const [wanted, setWanted] = useState("");
   const [look] = useState(readLook);
   const here = useRef<HTMLButtonElement>(null);
@@ -258,9 +344,12 @@ function List({ at, onChoose }: { at?: string; onChoose: (s: (typeof SCENES)[num
       >
         {groups.map((g) => (
           <section key={g.name} aria-label={g.name}>
-            <h2 className="sticky top-0 bg-[rgb(22,18,50)] px-2 pb-1 pt-2.5 text-[13px] font-semibold text-accent">
-              {g.name}
-            </h2>
+            <div className="sticky top-0 flex items-center justify-between bg-[rgb(22,18,50)] pl-2">
+              <h2 className="text-[13px] font-semibold text-accent">{g.name}</h2>
+              <Tool label={`Play on from ${g.name}`} onClick={() => onPlay(g.scenes[0])}>
+                <PlayIcon size={13} />
+              </Tool>
+            </div>
             <ul>
               {g.scenes.map((s) => (
                 <li key={s.id}>
