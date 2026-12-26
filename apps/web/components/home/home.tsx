@@ -124,7 +124,7 @@ const REACHES = [
 ] as const satisfies readonly { value: Reach; label: string }[];
 
 /** How far out the sky looks. It is remembered by the sky, not by the page. */
-function ReachControl() {
+function ReachControl({ even }: { even?: boolean }) {
   const reach = useSyncExternalStore(
     onUniverseState,
     () => getUniverseState().reach,
@@ -133,7 +133,7 @@ function ReachControl() {
   return (
     <SegmentedControl
       label="How far to look"
-      fit="content"
+      fit={even ? "equal" : "content"}
       className="!w-full"
       value={reach}
       onChange={(next) => setUniverseState({ reach: next })}
@@ -245,6 +245,10 @@ export function Home() {
         data-universe-gap
       />
 
+      {/* On a wide screen it is beside the card. */}
+      <div className="relative mb-3 w-full max-w-[460px] lg:hidden" data-reach="">
+        <ReachControl even />
+      </div>
       {Hint && <Hint />}
       <div className="pointer-events-none flex items-end justify-between gap-7 [&>*]:pointer-events-auto">
         <GlassCard
