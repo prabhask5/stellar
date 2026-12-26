@@ -257,7 +257,7 @@ test.describe("an app with an address and a token", () => {
     await signIn(context);
     await page.goto("/settings");
     const row = page.getByRole("listitem").filter({ hasText: "Pocket phone" });
-    const now = row.getByText("Now", { exact: true });
+    const now = row.getByText(/^Here now/);
     await expect(row).toBeVisible();
     await expect(now).toHaveCount(0);
 
