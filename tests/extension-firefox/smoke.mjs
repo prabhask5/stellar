@@ -229,7 +229,7 @@ try {
       20_000,
     );
     for (const d of PIN) await click(`//button[normalize-space()='${d}']`);
-    await click("//button[normalize-space()='Connect']");
+    // Its last digit sends it.
     await driver.wait(until.elementLocated(By.css("[data-testid='timer-clock']")), 25_000);
     await driver.wait(
       async () => /\d\d:\d\d/.test(await text("[data-testid='timer-clock']")),

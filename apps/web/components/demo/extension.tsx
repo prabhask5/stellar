@@ -89,6 +89,7 @@ async function asked(url: string, init?: RequestInit): Promise<Response> {
       configured: true,
       supabaseUrl: "https://database.example.com",
       supabaseAnonKey: "demo",
+      pinLength: 6,
     });
   }
   if (url.endsWith("/api/v1/auth/pin")) {

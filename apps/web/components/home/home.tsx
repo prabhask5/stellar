@@ -82,7 +82,13 @@ function StatTile({
       >
         {children}
       </p>
-      <span className="absolute bottom-3 right-2 max-[359px]:hidden md:bottom-auto md:right-2.5 md:top-3 max-md:[&_svg]:size-[26px]">
+      <span
+        className={cx(
+          "absolute right-2 max-[359px]:hidden md:bottom-auto md:right-2.5 md:top-3 max-md:[&_svg]:size-[26px]",
+          // A long value has the line to itself.
+          compact ? "top-2" : "bottom-3",
+        )}
+      >
         {picture}
       </span>
     </div>
