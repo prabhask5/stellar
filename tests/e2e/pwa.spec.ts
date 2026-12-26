@@ -376,6 +376,16 @@ const PAGES = [
   ["/settings", "settings"],
 ] as const;
 
+test("nothing on the way may keep a worker, which always has the same name", async ({
+  request,
+}) => {
+  for (const file of ["/sw.js", "/universe-worker.js", "/demo/sw.js", "/demo/universe-worker.js"]) {
+    const res = await request.get(file);
+    expect(res.status(), file).toBe(200);
+    expect(res.headers()["cache-control"], file).toBe("no-store");
+  }
+});
+
 test.describe("safe areas across the device matrix", () => {
   test.beforeAll(async ({ request }) => {
     await ensureConfigured(request);
