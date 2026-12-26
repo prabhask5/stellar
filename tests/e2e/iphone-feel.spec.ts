@@ -372,8 +372,9 @@ test.describe("iPhone feel", () => {
     await page.getByRole("button", { name: "Show me" }).click();
     await page.locator('[data-scene-id="lock"]').click();
     await expect(page.getByText("Enter your PIN")).toBeVisible();
+    // One that was never told of any has none, either.
     await expect
-      .poll(() => page.evaluate(() => (window as unknown as { panes: number[] }).panes.at(-1)))
+      .poll(() => page.evaluate(() => (window as unknown as { panes: number[] }).panes.at(-1) ?? 0))
       .toBe(0);
     await page.getByText("Enter your PIN").click();
     await enterPin(page, "123456", info.project.name);
