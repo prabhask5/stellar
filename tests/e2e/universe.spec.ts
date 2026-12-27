@@ -93,6 +93,45 @@ test.describe("universe", () => {
     });
   });
 
+  test("with the graphics chip busy, the app never waits for the galaxy", async ({ page }) => {
+    await setQuality("balanced");
+    // A worker that hangs on a busy chip: it is there, and hears nothing until the chip is free.
+    await page.addInitScript(() => {
+      const Real = window.Worker;
+      type Post = [message: unknown, transfer: Transferable[]];
+      window.Worker = class extends Real {
+        #held: Post[] | null = null;
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(url, options);
+          if (!String(url).includes("universe-worker")) return;
+          this.#held = [];
+          (window as unknown as { chipIsFree: () => void }).chipIsFree = () => {
+            const held = this.#held ?? [];
+            this.#held = null;
+            for (const [message, transfer] of held) super.postMessage(message, transfer);
+          };
+        }
+        override postMessage(message: unknown, transfer: unknown = []): void {
+          const post: Post = [message, transfer as Transferable[]];
+          if (this.#held) this.#held.push(post);
+          else super.postMessage(...post);
+        }
+      };
+    });
+    await page.clock.install();
+    await page.goto("/");
+    await page.waitForFunction(() => "chipIsFree" in window);
+    await page.clock.runFor(30_000);
+    // The page has not taken the drawing on itself, where it would hang on the same chip.
+    await expect(page.locator('script[src*="universe-worker"]')).toHaveCount(0);
+    await expect(page.locator(".sp-sky")).toBeVisible();
+    await nav(page, "Tasks");
+    await expect(page).toHaveURL(/\/tasks$/);
+    // It comes when it can.
+    await page.evaluate(() => (window as unknown as { chipIsFree: () => void }).chipIsFree());
+    await galaxyReady(page);
+  });
+
   test("the galaxy appears after first paint, off the main thread, and outside the initial JavaScript", async ({
     page,
     context,

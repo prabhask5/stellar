@@ -53,7 +53,7 @@ export interface UniverseHost {
   destroy: () => void;
 }
 
-/** How long a worker gets to present its first frame before the main thread takes over. */
+/** How long a worker that answers gets to present its first frame before the main thread takes over. */
 const WORKER_FIRST_FRAME_MS = 6000;
 const CAP_KEY = "sp-tier-cap";
 const CAP_DAYS = 7;
@@ -119,8 +119,13 @@ function makeCanvas(container: HTMLElement): HTMLCanvasElement {
   return canvas;
 }
 
-/** Starts the worker and asks whether it can draw. Resolves null when it cannot. */
-function startWorker(url: string): Promise<Worker | null> {
+/**
+ * Starts the worker and asks whether it can draw. Resolves null when it says that it cannot. No
+ * answer is not a no: the graphics chip is busy (it can be for many seconds, with the page
+ * before this one), and to ask it for the same from the main thread would stop the whole app
+ * until it is free. The starfield stays, and the galaxy comes when there is an answer.
+ */
+function startWorker(url: string, onStart: (worker: Worker) => void): Promise<Worker | null> {
   return new Promise((resolve) => {
     if (
       typeof Worker === "undefined" ||
@@ -137,15 +142,13 @@ function startWorker(url: string): Promise<Worker | null> {
       resolve(null);
       return;
     }
+    onStart(worker);
     const give = (ok: boolean) => {
-      clearTimeout(timer);
       worker.onmessage = null;
       worker.onerror = null;
       if (!ok) worker.terminate();
       resolve(ok ? worker : null);
     };
-    // A worker that never answers (a blocked script, a stalled download) must not hold the sky up.
-    const timer = setTimeout(() => give(false), 4000);
     worker.onmessage = (e: MessageEvent<{ type: string; ok?: boolean }>) => {
       if (e.data.type === "supported") give(e.data.ok === true);
     };
@@ -282,7 +285,7 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
   };
 
   const start = async () => {
-    const worker = await startWorker(options.workerUrl);
+    const worker = await startWorker(options.workerUrl, (w) => (stop = () => w.terminate()));
     if (destroyed) {
       worker?.terminate();
       return;
@@ -292,7 +295,11 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
       return;
     }
     path = "worker";
-    worker.onmessage = (e: MessageEvent<FromEngine>) => onMessage(e.data);
+    let answered: (() => void) | null = null;
+    worker.onmessage = (e: MessageEvent<FromEngine | { type: "supported" }>) => {
+      if (e.data.type === "supported") answered?.();
+      else onMessage(e.data);
+    };
     worker.onerror = () => onMessage({ type: "failed", reason: "worker" });
     stop = () => worker.terminate();
     let offscreen: OffscreenCanvas;
@@ -305,18 +312,27 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
     }
     await init(offscreen, (message, transfer) => worker.postMessage(message, transfer ?? []));
     // A worker can say it is able to draw and then never present a frame (no animation
-    // frames reach it, a driver that stalls). The page is not left without a galaxy for that.
-    const watch = () => {
+    // frames reach it). The page is not left without a galaxy for that. One that does not even
+    // answer waits for the graphics chip, and the page keeps out of that.
+    const watch = (answers: boolean) => {
       watchdog = setTimeout(() => {
         if (destroyed || drawn || path !== "worker") return;
-        if (document.hidden) return watch();
+        if (document.hidden) return watch(false);
+        if (!answers) {
+          answered = () => {
+            answered = null;
+            watch(true);
+          };
+          worker.postMessage({ type: "check" });
+          return;
+        }
         console.warn("[universe] the worker drew nothing in time; using the main thread");
         stop();
         send = null;
         void startInline();
       }, WORKER_FIRST_FRAME_MS);
     };
-    watch();
+    watch(false);
   };
 
   // ── forwarding ────────────────────────────────────────────────────────────
