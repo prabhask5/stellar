@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/cx";
 import { loadLight, withLight } from "@/lib/client/light";
 
@@ -46,7 +46,8 @@ export function PinPad({
   const root = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const latest = useRef({ value, disabled, onChange, onSubmit, maxLength, autoSubmitLength });
-  useEffect(() => {
+  // With the paint, not after it: a key pressed the moment the pad is free again counts.
+  useLayoutEffect(() => {
     latest.current = { value, disabled, onChange, onSubmit, maxLength, autoSubmitLength };
   });
 

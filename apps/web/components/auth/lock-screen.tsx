@@ -66,6 +66,8 @@ export function LockScreen({ mode, onSuccess }: LockScreenProps) {
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [autoLength, setAutoLength] = useState<number | null>(null);
+  /** After a wrong PIN: how long it is now is being asked. What is typed meanwhile waits for it. */
+  const [asking, setAsking] = useState(false);
   const submitting = useRef(false);
   const card = useRef<HTMLElement>(null);
   useSkyView(SKY.lock);
@@ -143,19 +145,28 @@ export function LockScreen({ mode, onSuccess }: LockScreenProps) {
         } else {
           setError("Something went wrong. Try again.");
         }
+        // The pad takes the next PIN from the moment it says what was wrong with the last one.
+        setBusy(false);
+        submitting.current = false;
         // The PIN may have been changed on another device, to one of another length. Without an
         // answer it is sent by hand, or every attempt would be cut short and count as a wrong one.
         if (!(err instanceof ApiRequestError && err.code === "network")) {
+          setAsking(true);
           const known = await api<Instance>("/api/v1/instance").catch(() => null);
           if (!known?.pinLength) forgetPinLength();
           setAutoLength(known?.pinLength ?? null);
+          setAsking(false);
         }
-        setBusy(false);
-        submitting.current = false;
       }
     },
     [mode, onSuccess],
   );
+
+  // A PIN that was complete before its length was known goes now.
+  const complete = autoLength !== null && !asking && pin.length === autoLength;
+  useEffect(() => {
+    if (complete) void submit(pin);
+  }, [complete, pin, submit]);
 
   const waitSeconds = lockedUntil ? Math.max(0, Math.ceil((lockedUntil - now) / 1000)) : 0;
   const locked = waitSeconds > 0;
@@ -194,7 +205,9 @@ export function LockScreen({ mode, onSuccess }: LockScreenProps) {
             setPin(v);
             if (error && !locked) setError(null);
           }}
-          onSubmit={submit}
+          onSubmit={(value) => {
+            if (!asking || autoLength === null) void submit(value);
+          }}
           autoSubmitLength={autoLength}
           disabled={busy || locked}
           errorKey={errorKey}
