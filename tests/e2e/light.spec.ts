@@ -110,6 +110,13 @@ test.describe("the light", () => {
     const card = page.getByTestId("data-failed");
     await expect(card).toContainText("Your server isn’t answering", { timeout: 30_000 });
     await expect(page.locator(".sp-comet")).toHaveCount(0);
+    // Another page begins to wait with the card already there: its shapes stay, its comet goes.
+    await page.getByRole("link", { name: "Goals" }).filter({ visible: true }).click();
+    await expect(page).toHaveURL(/\/goals$/);
+    await expect(page.locator("main .sp-dust").first()).toBeAttached();
+    await expect(page.locator(".sp-comet")).toHaveCount(0);
+    await page.getByRole("link", { name: "Tasks" }).filter({ visible: true }).click();
+    await expect(page).toHaveURL(/\/tasks$/);
     broken = false;
     await card.getByRole("button", { name: "Try now" }).click();
     await expect(card).toHaveCount(0, { timeout: 15_000 });

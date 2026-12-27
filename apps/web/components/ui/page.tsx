@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { loadLight, withLight } from "@/lib/client/light";
+import { useSync } from "@/lib/client/sync-store";
 import { cx } from "./cx";
 
 /** A page whose data arrives this quickly simply shows it. */
@@ -44,7 +45,12 @@ export function Page({
     const t = setTimeout(() => {
       void loadLight()
         // The page itself says whether it still waits: the answer may have come meanwhile.
-        .then((light) => main.isConnected && main.dataset.waiting && light.sleep(main))
+        .then((light) => {
+          if (!main.isConnected || !main.dataset.waiting) return;
+          light.sleep(main);
+          // Nobody answers, and that has been said already: no comet goes on looking.
+          if (useSync.getState().lost) light.burnOut();
+        })
         .catch(() => {});
     }, DUST_AFTER_MS);
     return () => clearTimeout(t);
