@@ -244,7 +244,12 @@ test.describe("native feel", () => {
     await page.getByRole("button", { name: "New routine" }).click();
     const sheet = page.getByRole("dialog");
     await expect(sheet).toBeVisible();
-    await page.waitForTimeout(600);
+    // It has landed when nothing moves it any more.
+    await expect
+      .poll(() =>
+        sheet.evaluate((el) => el.getAnimations().every((a) => a.playState !== "running")),
+      )
+      .toBe(true);
     const box = (await sheet.boundingBox())!;
     const mid = { x: box.x + box.width / 2, y: box.y + box.height * 0.55 };
     const translateY = () =>
@@ -275,6 +280,37 @@ test.describe("native feel", () => {
     const now = (await sheet.boundingBox())!;
     await swipe(page, { x: now.x + now.width / 2, y: now.y + 60 }, 0, 420, 8);
     await expect(sheet).toHaveCount(0, { timeout: 4000 });
+  });
+
+  test("a sheet that is still landing goes on to its place, and what is in it scrolls", async ({
+    page,
+    browserName,
+  }, info) => {
+    test.skip(!isPhone(info.project.name) || browserName !== "chromium", "needs real touch input");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/routines");
+    await hydrated(page);
+    await page.getByRole("button", { name: /Manage routines/ }).click();
+    await page.getByRole("button", { name: "New routine" }).click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toBeVisible();
+    // Its last few pixels, held for as long as the finger needs.
+    const left = () =>
+      sheet.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m42);
+    await sheet.evaluate((el) => {
+      const [rise] = el.getAnimations();
+      rise!.currentTime = 330;
+      rise!.playbackRate = 0.001;
+    });
+    expect(await left()).toBeGreaterThan(1);
+
+    const box = (await sheet.boundingBox())!;
+    const mid = { x: box.x + box.width / 2, y: box.y + box.height * 0.55 };
+    await swipe(page, mid, 0, -220, 10);
+    const scrolled = () =>
+      sheet.evaluate((el) => el.querySelector(".overflow-y-auto")?.scrollTop ?? 0);
+    await expect.poll(scrolled).toBeGreaterThan(40);
+    await expect.poll(left).toBe(0);
   });
 
   test("dragging a list puts the keyboard away", async ({ page, browserName }, info) => {
