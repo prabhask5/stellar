@@ -85,7 +85,8 @@ interface GestureOptions {
  *    at its top (otherwise it scrolls), and a push up scrolls unless the sheet can rise;
  *  - past its top detent it rubber-bands;
  *  - on release it flings by velocity to the nearest detent, or away;
- *  - touching it mid-animation takes over from where it is.
+ *  - touching it mid-animation takes over from where it is; when it is only landing and the finger
+ *    wants to scroll, it lands by itself.
  */
 function useSheetGesture({
   enabled,
@@ -172,9 +173,14 @@ function useSheetGesture({
         if (Math.abs(dx) > Math.abs(dy)) return false;
         const scrollable = Boolean(inner && inner.scrollHeight > inner.clientHeight + 1);
         if (dy > 0) dragging = !inner || inner.scrollTop <= 0;
-        else dragging = base > 1 || !scrollable;
+        // A sheet that has not quite landed is not one that was pulled down: pushing up scrolls.
+        else dragging = (base > 1 && !settling) || !scrollable;
         // Start from here, so taking over does not jump by the distance already travelled.
         if (dragging) startY = py;
+        else if (settling) {
+          settling = false;
+          rest(0);
+        }
       }
       if (!dragging) return false;
       let next = base + (py - startY);

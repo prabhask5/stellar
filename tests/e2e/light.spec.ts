@@ -101,19 +101,37 @@ test.describe("the light", () => {
     await expect(page.getByText("Call the dentist")).toHaveCount(0);
   });
 
-  test("without an answer one card says so, and it heals by itself", async ({ page }) => {
-    let broken = true;
-    await page.route("**/rest/v1/**", (route) =>
-      broken ? route.fulfill({ status: 503, json: { message: "down" } }) : route.continue(),
-    );
-    await page.goto("/tasks");
-    const card = page.getByTestId("data-failed");
-    await expect(card).toContainText("Your server isn’t answering", { timeout: 30_000 });
-    await expect(page.locator(".sp-comet")).toHaveCount(0);
-    broken = false;
-    await card.getByRole("button", { name: "Try now" }).click();
-    await expect(card).toHaveCount(0, { timeout: 15_000 });
-    await expect(page.getByText("Nothing left in orbit today.")).toBeVisible();
+  test.describe("a server that does not answer", () => {
+    // In WebKit, requests made under a service worker pass the routes of a test by.
+    test.use({ serviceWorkers: "block" });
+
+    test("without an answer one card says so, and it heals by itself", async ({ page }) => {
+      let broken = true;
+      await page.route("**/rest/v1/**", (route) =>
+        broken ? route.fulfill({ status: 503, json: { message: "down" } }) : route.continue(),
+      );
+      await page.goto("/tasks");
+      const card = page.getByTestId("data-failed");
+      await expect(card).toContainText("Your server isn’t answering", { timeout: 30_000 });
+      await expect(page.locator(".sp-comet")).toHaveCount(0);
+      broken = false;
+      await card.getByRole("button", { name: "Try now" }).click();
+      await expect(card).toHaveCount(0, { timeout: 15_000 });
+      await expect(page.getByText("Nothing left in orbit today.")).toBeVisible();
+    });
+
+    test("a page opened with the card already there has shapes, and no comet", async ({ page }) => {
+      await page.route("**/rest/v1/**", (route) =>
+        route.fulfill({ status: 503, json: { message: "down" } }),
+      );
+      await page.goto("/tasks");
+      await expect(page.getByTestId("data-failed")).toBeVisible({ timeout: 30_000 });
+      await page.getByRole("link", { name: "Goals" }).filter({ visible: true }).click();
+      await expect(page).toHaveURL(/\/goals$/);
+      // The two come together, so with the shapes there, a comet would be there as well.
+      await expect(page.locator("main .sp-dust").first()).toBeAttached();
+      await expect(page.locator(".sp-comet")).toHaveCount(0);
+    });
   });
 
   test("a new page takes input at once, and the old one is only a picture", async ({ page }) => {

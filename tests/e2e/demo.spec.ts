@@ -80,7 +80,10 @@ test.describe("demo mode", () => {
     const data = watchData(page);
     await page.goto("/demo");
     await expect(page.getByRole("heading", { name: "Try the demo" })).toBeVisible();
-    await page.getByRole("switch", { name: "Demo mode" }).click();
+    // Its own controls come with it, not before.
+    await expect(page.getByRole("button", { name: "Play all" })).toHaveCount(0);
+    await hydrated(page);
+    await page.getByRole("button", { name: "Open the demo" }).click();
     await page.waitForURL((u) => u.pathname === "/demo");
     await tour(page);
     expect(data, "requests for data made in demo mode").toEqual([]);
@@ -112,7 +115,8 @@ test.describe("demo mode", () => {
       return route.fulfill({ status: 403, body: "Sign in" });
     });
     await page.goto("/demo");
-    await page.getByRole("switch", { name: "Demo mode" }).click();
+    await hydrated(page);
+    await page.getByRole("button", { name: "Open the demo" }).click();
     await page.waitForURL((u) => u.pathname === "/demo");
     await tour(page);
     // From page to page, a sheet, the emoji, and the sky.
@@ -130,7 +134,7 @@ test.describe("demo mode", () => {
     request,
     baseURL,
   }) => {
-    // Off, there is only the switch.
+    // Off, there is only the way in.
     const off = await request.get("/demo/tasks", { maxRedirects: 0 });
     baseExpect(off.headers().location).toMatch(/\/demo\/start$/);
 
@@ -146,13 +150,49 @@ test.describe("demo mode", () => {
       await expect(page).toHaveURL(baseURL + to);
       await expect(page.getByTestId("demo-banner")).toBeVisible();
     }
-    // Left, a visitor is at the switch, and the app asks for the PIN again.
+    // Left, a visitor is where they came in, and the app asks for the PIN again.
     await page.goto("/demo");
     await page.getByRole("button", { name: "Exit" }).click();
     await expect(page).toHaveURL(/\/demo\/start$/);
-    await expect(page.getByRole("switch", { name: "Demo mode" })).not.toBeChecked();
+    await expect(page.getByRole("button", { name: "Open the demo" })).toBeVisible();
     await page.goto("/tasks");
     await expect(page).toHaveURL(/\/lock/);
+  });
+
+  test("the owner always gets out of the demo, also when the app was closed in between", async ({
+    page,
+    context,
+    browser,
+    baseURL,
+  }) => {
+    await signIn(context);
+    await page.goto("/tasks");
+    await expect(page.getByTestId("today-tab")).toContainText(SECRET);
+    await page.goto("/settings");
+    await hydrated(page);
+    await page.getByRole("button", { name: /Demo mode/ }).click();
+    await expect(page.getByTestId("demo-banner")).toBeVisible();
+    // iOS closes an app in the background. What it keeps is cookies and storage, not the tab.
+    await page.close();
+    const again = await context.newPage();
+    await again.goto("/");
+    await expect(again).toHaveURL(baseURL + "/demo");
+    await again.getByRole("button", { name: "Exit" }).click();
+    await expect(again).toHaveURL(baseURL + "/");
+    await again.goto("/tasks");
+    await expect(again.getByTestId("today-tab")).toContainText(SECRET);
+    await again.close();
+
+    // On a device that remembers nothing, the page a visitor sees has a way home as well, even
+    // with the demo still on.
+    const fresh = await browser.newContext({ baseURL });
+    await fresh.addCookies([{ name: "sp-demo", value: "1", url: baseURL! }]);
+    const other = await fresh.newPage();
+    await other.goto("/demo/start");
+    await hydrated(other);
+    await other.getByRole("button", { name: "Go to my planner" }).click();
+    await expect(other).toHaveURL(/\/lock$/);
+    await fresh.close();
   });
 
   test("the demo cookie opens pages, never data", async ({ request }) => {
