@@ -397,6 +397,10 @@ test.describe("universe", () => {
       // A focus phase that runs to its end is completed, on both devices, exactly once.
       await page.getByRole("button", { name: "End session" }).click();
       await expect(focus).toHaveAttribute("data-status", "idle");
+      // What follows is done to the timer in the database: it has to have heard of the end first.
+      await expect
+        .poll(async () => (await sql(`select status from sp_focus_state`))[0]?.status)
+        .toBe("idle");
       await sql(`update sp_focus_settings set auto_start_breaks = true where user_id = ${OWNER}`);
       await sql(
         `select sp__timer_apply(${OWNER}, 'start', (select version from sp_focus_state where user_id = ${OWNER}), now() - interval '24 minutes 57 seconds')`,
