@@ -80,7 +80,10 @@ test.describe("demo mode", () => {
     const data = watchData(page);
     await page.goto("/demo");
     await expect(page.getByRole("heading", { name: "Try the demo" })).toBeVisible();
-    await page.getByRole("switch", { name: "Demo mode" }).click();
+    // Its own controls come with it, not before.
+    await expect(page.getByRole("button", { name: "Play all" })).toHaveCount(0);
+    await hydrated(page);
+    await page.getByRole("button", { name: "Open the demo" }).click();
     await page.waitForURL((u) => u.pathname === "/demo");
     await tour(page);
     expect(data, "requests for data made in demo mode").toEqual([]);
@@ -112,7 +115,8 @@ test.describe("demo mode", () => {
       return route.fulfill({ status: 403, body: "Sign in" });
     });
     await page.goto("/demo");
-    await page.getByRole("switch", { name: "Demo mode" }).click();
+    await hydrated(page);
+    await page.getByRole("button", { name: "Open the demo" }).click();
     await page.waitForURL((u) => u.pathname === "/demo");
     await tour(page);
     // From page to page, a sheet, the emoji, and the sky.
@@ -130,7 +134,7 @@ test.describe("demo mode", () => {
     request,
     baseURL,
   }) => {
-    // Off, there is only the switch.
+    // Off, there is only the way in.
     const off = await request.get("/demo/tasks", { maxRedirects: 0 });
     baseExpect(off.headers().location).toMatch(/\/demo\/start$/);
 
@@ -146,11 +150,11 @@ test.describe("demo mode", () => {
       await expect(page).toHaveURL(baseURL + to);
       await expect(page.getByTestId("demo-banner")).toBeVisible();
     }
-    // Left, a visitor is at the switch, and the app asks for the PIN again.
+    // Left, a visitor is where they came in, and the app asks for the PIN again.
     await page.goto("/demo");
     await page.getByRole("button", { name: "Exit" }).click();
     await expect(page).toHaveURL(/\/demo\/start$/);
-    await expect(page.getByRole("switch", { name: "Demo mode" })).not.toBeChecked();
+    await expect(page.getByRole("button", { name: "Open the demo" })).toBeVisible();
     await page.goto("/tasks");
     await expect(page).toHaveURL(/\/lock/);
   });

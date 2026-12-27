@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DemoSwitch } from "./demo-switch";
+import { TryDemo } from "./try-demo";
 
 export const metadata: Metadata = {
   title: "Demo",
@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function DemoPage() {
-  return <DemoSwitch />;
+  return <TryDemo />;
 }

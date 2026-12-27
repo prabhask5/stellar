@@ -355,7 +355,7 @@ Everything under `/demo` is the real interface on invented data: `/demo/tasks` i
 
 **The address decides.** `lib/paths.ts` turns the app's paths into the demo's and back. The pages in `app/demo/` re-export the app's own, `usePath()` tells components which page they are on in the app's own names, `Link` (`components/ui/link.tsx`) and `here()` stay on the side they are on, and `isDemo()` reads the address.
 
-**The switch** is one cookie (`sp-demo`), turned on at `/demo/start`. While it is on, `proxy.ts` leads the app's own pages to their twins under `/demo`; while it is off, `/demo/*` leads to the switch. The pages are static shells without data, and every API still requires the owner's session.
+**Whether it is on** is one cookie (`sp-demo`), set by the button at `/demo/start` and taken away by Exit. While it is on, `proxy.ts` leads the app's own pages to their twins under `/demo`; while it is off, `/demo/*` leads to that button. The pages are static shells without data, and every API still requires the owner's session.
 
 **One path is all of it.** Scripts, styles and fonts are served from `/demo/_next` for the whole app (`assetPrefix`), and rewrites in `next.config.ts` give the demo its icons, emoji, worker, manifest and service worker there too. So an instance can be closed with a sign-in in front (Cloudflare Access, for example) with `/api` and `/demo` as its only exceptions. `demo.spec.ts` proves it by refusing every other request.
 
