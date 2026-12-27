@@ -103,6 +103,68 @@ test.describe("PIN login", () => {
     expect(kinds).toContain("pin_locked");
   });
 
+  test.describe("while the length of the PIN is being asked", () => {
+    // In WebKit, requests made under a service worker pass the routes of a test by.
+    test.use({ serviceWorkers: "block" });
+
+    test("after a wrong PIN the next one can be typed at once, however slow the connection", async ({
+      page,
+    }, info) => {
+      await page.goto("/lock");
+      // The first answer says how long the PIN is; the one after the wrong PIN is held back.
+      await expect
+        .poll(() =>
+          page.evaluate(() => performance.getEntriesByType("resource").map((e) => e.name)),
+        )
+        .toContainEqual(expect.stringContaining("/api/v1/instance"));
+      let answer = () => {};
+      const held = new Promise<void>((resolve) => (answer = resolve));
+      await page.route("**/api/v1/instance", async (route) => {
+        await held;
+        await route.continue();
+      });
+      await enterPin(page, "111111", info.project.name);
+      await expect(page.getByText("That PIN didn't work. Try again.")).toBeVisible();
+
+      await enterPin(page, PIN, info.project.name);
+      await expect(page.getByRole("status", { name: "PIN: 6 digits entered" })).toBeVisible();
+      answer();
+      await expect(page).toHaveURL(/\/$/);
+    });
+
+    test("a PIN that has become longer elsewhere is not cut short after a wrong one", async ({
+      page,
+      request,
+    }, info) => {
+      await page.goto("/lock");
+      await expect
+        .poll(() =>
+          page.evaluate(() => performance.getEntriesByType("resource").map((e) => e.name)),
+        )
+        .toContainEqual(expect.stringContaining("/api/v1/instance"));
+      let answer = () => {};
+      const held = new Promise<void>((resolve) => (answer = resolve));
+      const known = (await (await request.get("/api/v1/instance")).json()) as object;
+      await page.route("**/api/v1/instance", async (route) => {
+        await held;
+        await route.fulfill({ json: { ...known, pinLength: 8 } });
+      });
+      const sent: string[] = [];
+      page.on("request", (r) => {
+        if (r.url().endsWith("/api/v1/auth/pin"))
+          sent.push((r.postDataJSON() as { pin: string }).pin);
+      });
+      await enterPin(page, "111111", info.project.name);
+      await expect(page.getByText("That PIN didn't work. Try again.")).toBeVisible();
+      await enterPin(page, "222222", info.project.name);
+      const learned = page.waitForResponse("**/api/v1/instance");
+      answer();
+      await learned;
+      await enterPin(page, "33", info.project.name);
+      await expect.poll(() => sent).toEqual(["111111", "22222233"]);
+    });
+  });
+
   test("extension and iOS clients receive tokens; web clients do not", async ({
     request,
     playwright,
