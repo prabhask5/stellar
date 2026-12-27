@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { DemoTools } from "@/components/demo/demo-tools";
 import { ManifestLink } from "@/components/shell/manifest-link";
 import { ServiceWorker } from "@/components/shell/service-worker";
+import { SettledViewport } from "@/components/shell/settled-viewport";
 import { TouchFeelLoader } from "@/components/shell/touch-feel-loader";
 import { Starfield } from "@/components/sky/starfield";
 import { UniverseHost } from "@/components/universe/universe-host";
@@ -55,6 +56,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Starfield />
         <UniverseHost />
         <div className="sp-shell">{children}</div>
+        <SettledViewport />
         <ServiceWorker />
         <TouchFeelLoader />
         <DemoTools />

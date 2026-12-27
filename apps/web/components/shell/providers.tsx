@@ -3,7 +3,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { type ReactNode, useEffect, useMemo } from "react";
-import { useKeyboardInset, useSettledViewport } from "@/components/ui/use-media";
+import { useKeyboardInset } from "@/components/ui/use-media";
 import { ApiRequestError } from "@/lib/client/api";
 import { queryClient } from "@/lib/client/cache";
 import { fetchTable, TABLES } from "@/lib/client/data/core";
@@ -53,7 +53,6 @@ export function Providers({ children }: { children: ReactNode }) {
  */
 function DemoProviders({ children }: { children: ReactNode }) {
   useKeyboardInset();
-  useSettledViewport();
   useEffect(() => {
     let cancelled = false;
     // What is in memory is the data; nothing about it gets old.
@@ -91,7 +90,6 @@ function LiveProviders({ children }: { children: ReactNode }) {
     };
   }, []);
   useKeyboardInset();
-  useSettledViewport();
 
   useEffect(() => {
     let stopRealtime: (() => void) | null = null;

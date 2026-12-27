@@ -17,6 +17,8 @@ import { DEMO, DEMO_START, demoPath, isDemoPath } from "@/lib/paths";
  */
 export const DEMO_COOKIE = "sp-demo";
 const FROM = "sp-demo-from";
+/** What a signed-in planner leaves on its device (session.ts, lock-screen.tsx). The demo writes neither. */
+const OWNER_KEYS = ["sp-session-meta", "sp-pin-length"];
 
 export const isDemo = (): boolean =>
   typeof window !== "undefined" && isDemoPath(window.location.pathname);
@@ -54,11 +56,33 @@ export function enterDemo(owner = false): void {
   go(DEMO);
 }
 
-export function exitDemo(): void {
-  document.cookie = `${DEMO_COOKIE}=; path=/; max-age=0; samesite=lax`;
-  const owner = sessionStorage.getItem(FROM) !== null;
-  sessionStorage.removeItem(FROM);
-  // A full load: every sample row held in memory goes with the page. A visitor stays where
-  // the public may be; the owner goes home.
-  go(owner ? "/" : DEMO_START);
+/**
+ * Whether the owner has been signed in on this device. An app on the Home Screen is closed and
+ * opened again with the demo still on, and by then the tab has forgotten where it came from.
+ */
+function ownersDevice(): boolean {
+  try {
+    return (
+      sessionStorage.getItem(FROM) !== null ||
+      OWNER_KEYS.some((key) => localStorage.getItem(key) !== null)
+    );
+  } catch {
+    return false;
+  }
 }
+
+/** Turns the demo off. A full load: every sample row held in memory goes with the page. */
+function leave(path: string): void {
+  document.cookie = `${DEMO_COOKIE}=; path=/; max-age=0; samesite=lax`;
+  go(path);
+}
+
+/** A visitor stays where the public may be; the owner goes home. */
+export function exitDemo(): void {
+  const home = ownersDevice();
+  sessionStorage.removeItem(FROM);
+  leave(home ? "/" : DEMO_START);
+}
+
+/** Out of the demo and into the planner, which asks for the PIN if it has to. */
+export const leaveForPlanner = (): void => leave("/");

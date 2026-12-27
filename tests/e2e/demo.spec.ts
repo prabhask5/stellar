@@ -159,6 +159,42 @@ test.describe("demo mode", () => {
     await expect(page).toHaveURL(/\/lock/);
   });
 
+  test("the owner always gets out of the demo, also when the app was closed in between", async ({
+    page,
+    context,
+    browser,
+    baseURL,
+  }) => {
+    await signIn(context);
+    await page.goto("/tasks");
+    await expect(page.getByTestId("today-tab")).toContainText(SECRET);
+    await page.goto("/settings");
+    await hydrated(page);
+    await page.getByRole("button", { name: /Demo mode/ }).click();
+    await expect(page.getByTestId("demo-banner")).toBeVisible();
+    // iOS closes an app in the background. What it keeps is cookies and storage, not the tab.
+    await page.close();
+    const again = await context.newPage();
+    await again.goto("/");
+    await expect(again).toHaveURL(baseURL + "/demo");
+    await again.getByRole("button", { name: "Exit" }).click();
+    await expect(again).toHaveURL(baseURL + "/");
+    await again.goto("/tasks");
+    await expect(again.getByTestId("today-tab")).toContainText(SECRET);
+    await again.close();
+
+    // On a device that remembers nothing, the page a visitor sees has a way home as well, even
+    // with the demo still on.
+    const fresh = await browser.newContext({ baseURL });
+    await fresh.addCookies([{ name: "sp-demo", value: "1", url: baseURL! }]);
+    const other = await fresh.newPage();
+    await other.goto("/demo/start");
+    await hydrated(other);
+    await other.getByRole("button", { name: "Go to my planner" }).click();
+    await expect(other).toHaveURL(/\/lock$/);
+    await fresh.close();
+  });
+
   test("the demo cookie opens pages, never data", async ({ request }) => {
     const cookie = { Cookie: "sp-demo=1" };
     for (const path of [
