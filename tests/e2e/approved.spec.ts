@@ -188,7 +188,9 @@ test.describe("the approved design", () => {
     await db.end();
     await signIn(context);
     await context.addInitScript(() => localStorage.setItem("sp-install-hint", "1"));
-    const now = Date.now();
+    // On the minute: the approved design counts the day in whole ones and the app does not, and
+    // between two of them one could say 1% and the other 2%.
+    const now = Math.floor(Date.now() / 60_000) * 60_000;
     const [app, approved] = [await context.newPage(), await context.newPage()];
     const size = phone ? { width: 390, height: 844 } : { width: 1280, height: 800 };
     await app.setViewportSize(size);
