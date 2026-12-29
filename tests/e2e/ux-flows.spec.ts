@@ -543,4 +543,21 @@ test.describe("ux flows", () => {
       ).toBeVisible();
     expect(errors).toEqual([]);
   });
+
+  test("a page is taken over without a fault long after the app was built", async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([{ name: "sp-demo", value: "1", url: baseURL! }]);
+    const errors = watchErrors(page);
+    // The pages carry the day they were drawn on, and React says so when the browser's is another.
+    await page.clock.setFixedTime(new Date(Date.now() + 40 * 86_400_000));
+    for (const path of ["", "/tasks", "/goals", "/routines", "/focus", "/settings", "/lock"]) {
+      await page.goto(`/demo${path}`);
+      await hydrated(page);
+      await page.waitForTimeout(300);
+      expect(errors, path).toEqual([]);
+    }
+  });
 });

@@ -60,7 +60,7 @@ This document explains every part at the level of real names. The rules for chan
                                        └────────────────────────────────────┘
 ```
 
-- **The web app** (`apps/web`): Next.js App Router, React, TanStack Query, Tailwind v4. Pages are static shells with no server-rendered data, so all of them can be precached. The server side is the setup wizard, authentication, a thin REST facade (`/api/v1`), migrations and one scheduler loop.
+- **The web app** (`apps/web`): Next.js App Router, React, TanStack Query, Tailwind v4. Pages are static shells with no server-rendered data, so all of them can be precached. They are drawn once, when the app is built, so nothing in them may come from the day or the hour: `useToday` gives a fixed day until the browser has taken the page over. The server side is the setup wizard, authentication, a thin REST facade (`/api/v1`), migrations and one scheduler loop.
 - **The browser** talks to Supabase **directly** (PostgREST, RPC, Realtime) with a short-lived access token; Row Level Security is the guard. Everything is optimistic: the cache changes first, and an outbox in IndexedDB sends the change.
 - **Supabase** is the owner's own: Postgres holds the rules (constraints, triggers, RPC functions), GoTrue the one hidden user, Realtime the live sync.
 - **Stellar Focus** (`apps/extension`) is a Manifest V3 extension (WXT) that shows the shared timer and blocks sites with `declarativeNetRequest` while a focus phase runs.
