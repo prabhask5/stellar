@@ -4,7 +4,7 @@ import type { Instance } from "@stellar/shared";
 import { Suspense, useEffect, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { api } from "@/lib/client/api";
-import { useSettings } from "@/lib/client/data/hooks";
+import { useFreshSettings } from "@/lib/client/data/hooks";
 import { isDemo } from "@/lib/client/demo";
 import { withLight } from "@/lib/client/light";
 import { isLocked, readLock, stampSeen, updateLock, writeLock } from "@/lib/client/lock";
@@ -52,7 +52,7 @@ async function askPasscode(): Promise<void> {
  * the keypad until the passcode is entered. It needs no network.
  */
 export function AppLock() {
-  const after = useSettings()?.lock_after_minutes;
+  const after = useFreshSettings()?.lock_after_minutes;
   const locked = useUi((s) => s.locked);
   const setLocked = useUi((s) => s.setLocked);
 
@@ -83,7 +83,8 @@ export function AppLock() {
     };
   }, [setLocked]);
 
-  // What the owner chose, on whichever device, holds here.
+  // What the owner chose, on whichever device, holds here. What was kept from an earlier page may be
+  // older than what this device knows, and would switch the lock off for a moment.
   useEffect(() => {
     if (after === undefined) return;
     if (after !== null) void preloadUnlock().catch(() => {});

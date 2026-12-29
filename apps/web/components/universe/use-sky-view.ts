@@ -4,6 +4,7 @@ import { type CosmicEvent, emitCosmic } from "@stellar/universe/bus";
 import { type PageView, viewAt } from "@stellar/universe/modes";
 import { getUniverseState, setUniverseState } from "@stellar/universe/state";
 import { useEffect } from "react";
+import { isWide } from "@/lib/client/wide";
 
 /** `step`: how far one has come on this screen, from 0 to 1. */
 type Place = (phone: boolean, step: number) => PageView;
@@ -26,12 +27,12 @@ export const SKY = { lock: LOCK, far: FAR, nearer: NEARER };
 /** Puts the sky behind a screen that is not one of the app's pages, for as long as it shows. */
 export function useSkyView(place: Place, step = 0): void {
   useEffect(() => {
-    setUniverseState({ active: true, view: place(window.innerWidth < 900, step) });
+    setUniverseState({ active: true, view: place(!isWide(), step) });
   }, [place, step]);
   useEffect(
     () => () => {
       // The next screen may already have asked for a view of its own.
-      if (getUniverseState().view?.framing === place(window.innerWidth < 900, 0).framing)
+      if (getUniverseState().view?.framing === place(!isWide(), 0).framing)
         setUniverseState({ view: null });
     },
     [place],

@@ -150,7 +150,7 @@ export function PasscodePad({
     >
       <section
         ref={card}
-        className="glass sp-lock-glass flex w-[340px] max-w-[calc(100%-32px)] flex-col items-center rounded-[32px] px-[26px] pb-[26px] pt-[30px] short:py-5"
+        className="glass sp-lock-glass flex w-[340px] max-w-[calc(100%-32px)] flex-col items-center rounded-[32px] px-[26px] pb-[26px] pt-[30px] short:py-5 flat:py-3"
       >
         <Dots ref={dots} length={length} typed={typed.length} open={open} />
         <Said counting={left > 0}>{left > 0 ? tooMany(left) : said}</Said>

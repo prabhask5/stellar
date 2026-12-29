@@ -202,6 +202,30 @@ test.describe("the lock", () => {
     expect(await kept(again)).toMatchObject({ fails: 0, until: 0 });
   });
 
+  test.describe("with a server that is slow to answer", () => {
+    // (What goes through a service worker is not the page's to hold back.)
+    test.use({ serviceWorkers: "block" });
+    test("what an earlier page has kept of the settings does not switch it off", async ({
+      page,
+      context,
+    }) => {
+      await signInHere(page);
+      await waitForSavedCache(page, ["settings"]);
+      // The device knows better than its cache, in which the lock is off.
+      await page.evaluate(() => {
+        const lock = JSON.parse(localStorage.getItem("sp-lock")!) as object;
+        localStorage.setItem("sp-lock", JSON.stringify({ ...lock, after: 0 }));
+      });
+      await page.close();
+      const next = await context.newPage();
+      await next.route(/sp_bootstrap/, () => {});
+      await next.goto("/tasks");
+      await expect(dots(next)).toBeVisible();
+      await next.waitForTimeout(1500);
+      expect((await kept(next)).after).toBe(0);
+    });
+  });
+
   test("a passcode that was changed elsewhere is learned at the next lock", async ({
     page,
     context,

@@ -307,7 +307,15 @@ test.describe("other devices", () => {
     await realtimeDelivering(page);
     await page.evaluate(() => window.scrollTo({ top: 1200, behavior: "instant" }));
     await page.waitForTimeout(600);
-    const watched = page.locator('main [data-testid="task-row"]').filter({ hasText: "Row 25" });
+    // The one that is in the middle of the screen.
+    const name = await page.evaluate(
+      () =>
+        document
+          .elementFromPoint(innerWidth / 2, innerHeight / 2)
+          ?.closest("[data-flip]")
+          ?.textContent?.match(/Row \d+/)?.[0],
+    );
+    const watched = page.locator('main [data-testid="task-row"]').filter({ hasText: name });
     const at = () => watched.evaluate((each) => Math.round(each.getBoundingClientRect().top));
     const before = await at();
     const other = await second(browser, { ...info.project.use, baseURL });

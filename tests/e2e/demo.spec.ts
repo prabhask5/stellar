@@ -399,13 +399,13 @@ test.describe("the journeys", () => {
       .toBeTruthy();
     return JSON.parse(found!);
   };
-  const middle = { position: { x: 200, y: 400 } };
+  const middle = { position: { x: 200, y: 300 } };
 
   test("the list has all of them, and each is tested here", async ({ page }, info) => {
     await openDemo(page);
-    const names = await (
-      await list(page)
-    )
+    await expect(await list(page)).toBeVisible();
+    // (Asked for inside of the region, Playwright's Firefox goes down with signal 11.)
+    const names = await page
       .locator(".demo-journey span")
       .evaluateAll((all) => all.map((each) => each.firstChild?.textContent));
     expect(names).toEqual(here(info.project.name));
@@ -574,7 +574,9 @@ test.describe("the journeys", () => {
     await arrived(page);
   });
 
-  test("the bar lies over the page, folds into a ring, and stays as it is", async ({ page }) => {
+  test("the bar lies over the page, folds into a ring, and stays as it is", async ({
+    page,
+  }, info) => {
     test.slow();
     await openDemo(page);
     await page.goto("/demo/tasks");
@@ -596,11 +598,16 @@ test.describe("the journeys", () => {
     await arrived(page);
     await pane(page).click(middle);
     expect(await places()).toEqual(free);
-    const box = () => bar.locator("rect").evaluate((at) => at.getBoundingClientRect().toJSON());
-    const wide = (page.viewportSize()?.width ?? 0) >= 900;
+    // As it is drawn, without the hem, which only Firefox counts.
+    const box = () =>
+      bar.locator("rect").evaluate((at) => {
+        const { left, top } = at.closest("svg")!.getBoundingClientRect();
+        const { x, y, width, height } = (at as SVGGraphicsElement).getBBox();
+        return { x: left + x, y: top + y, width, height, right: left + x + width };
+      });
+    const wide = !isPhone(info.project.name);
     const room = page.viewportSize()?.width ?? 0;
     const open = await box();
-    // (Half of its hem is outside of it.)
     expect(open.width).toBeCloseTo(wide ? 420 : Math.min(386, room - 16), -0.5);
     expect(open.height).toBeCloseTo(108, -0.5);
     await key(page, "Collapse").click();

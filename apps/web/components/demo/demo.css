@@ -56,12 +56,13 @@ html {
   content: "";
 }
 /* On a Home Screen a page begins right where the sign is: it begins below it, while there is one. */
-@media (max-width: 899px) and (display-mode: standalone) {
+@media (max-width: 899px) and (min-height: 481px) and (display-mode: standalone),
+  (max-width: 767px) and (display-mode: standalone) {
   html:has(.demo-slip) {
     --page-top: calc(var(--sat) + var(--edge) + 44px);
   }
 }
-@media (max-width: 899px) {
+@media (max-width: 899px) and (min-height: 481px), (max-width: 767px) {
   html.sp-insets-installed:has(.demo-slip) {
     --page-top: calc(var(--sat) + var(--edge) + 44px);
   }
@@ -192,7 +193,7 @@ html {
   cursor: pointer;
   touch-action: none;
 }
-@media (min-width: 900px) {
+@media (min-width: 900px), (min-width: 768px) and (max-height: 480px) {
   .demo-slip,
   .demo-bar .face {
     top: 12px;
@@ -249,7 +250,7 @@ html {
   font-weight: 500;
   line-height: 19px;
 }
-@media (min-width: 900px) {
+@media (min-width: 900px), (min-width: 768px) and (max-height: 480px) {
   .demo-list {
     inset: 66px auto auto calc(50% - 230px);
     width: 460px;
@@ -313,7 +314,7 @@ html {
   line-height: 40px;
   text-shadow: 0 1px 8px var(--sp-bg-void);
 }
-@media (min-width: 900px) {
+@media (min-width: 900px), (min-width: 768px) and (max-height: 480px) {
   .demo-card h2 {
     font-size: 60px;
     line-height: 66px;
@@ -341,7 +342,7 @@ html[data-card] .demo-browser {
   opacity: 0;
 }
 /* Under the list of the journeys as well, where that is as wide as the page. */
-@media (max-width: 899px) {
+@media (max-width: 899px) and (min-height: 481px), (max-width: 767px) {
   html:has(.demo-list) body > :not(.sp-sky, .sp-universe, #sp-over, [data-demo-tools]) {
     opacity: 0;
   }

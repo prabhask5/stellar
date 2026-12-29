@@ -1,7 +1,8 @@
 // What the journeys share: how to find things, and how to say what happens elsewhere.
+import { isWide } from "@/lib/client/wide";
 import type { Hands } from "./journeys";
 
-export const phone = () => window.innerWidth < 900;
+export const phone = () => !isWide();
 
 /** A name that no phone has room for. */
 export const LONG_NAME =

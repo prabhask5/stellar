@@ -33,7 +33,7 @@
   color-scheme: dark;
 }
 
-@media (min-width: 900px) {
+@media (min-width: 900px), (min-width: 768px) and (max-height: 480px) {
   :root {
     --page-pad: 44px;
     --nav-w: 72px;
@@ -109,7 +109,7 @@ html.sp-insets-landscape {
     overflow-wrap: break-word;
   }
 
-  @media (min-width: 900px) {
+  @media (min-width: 900px), (min-width: 768px) and (max-height: 480px) {
     body {
       font-size: 15px;
       line-height: 20px;
@@ -566,6 +566,18 @@ html[data-tier="low"] .sp-over__comet {
 }
 
 /* Input-modality variants: keypads for touch, keyboard hints for precise pointers. */
+/* The computer's layout, which a phone held sideways has as well (lib/client/wide.ts). */
+@custom-variant md {
+  @media (min-width: 900px), (min-width: 768px) and (max-height: 480px) {
+    @slot;
+  }
+}
+@custom-variant max-md {
+  @media (max-width: 899px) and (min-height: 481px), (max-width: 767px) {
+    @slot;
+  }
+}
+@custom-variant lg (@media (min-width: 1024px));
 @custom-variant touch (@media (pointer: coarse));
 @custom-variant mouse (@media (hover: hover) and (pointer: fine));
 @custom-variant short (@media (max-height: 700px));
@@ -610,7 +622,7 @@ html[data-tier="low"] .sp-over__comet {
 :root {
   --toast-bottom: calc(var(--tabbar-h) + var(--tabbar-bottom) + 18px);
 }
-@media (min-width: 900px) {
+@media (min-width: 900px), (min-width: 768px) and (max-height: 480px) {
   :root {
     --toast-bottom: max(28px, var(--sab));
   }

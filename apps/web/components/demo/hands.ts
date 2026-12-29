@@ -22,6 +22,7 @@ import { currentToday, sayKept } from "@/lib/client/data/core";
 import { outOfSight } from "@/lib/client/realtime";
 import { isBusy, markElsewhere } from "@/lib/client/steady";
 import { loadLight } from "@/lib/client/light";
+import { isWide } from "@/lib/client/wide";
 import type { Browser } from "./extension";
 import { type SyncState, useSync } from "@/lib/client/sync-store";
 import { isRushed, real } from "./clock";
@@ -595,7 +596,7 @@ export function makeHands(signal: AbortSignal, ghost: Ghost, stage: Stage) {
     /** To another page, by the app's own navigation. */
     async go(page: "" | "tasks" | "goals" | "routines" | "focus" | "settings"): Promise<void> {
       const path = here(`/${page}`);
-      if (page === "settings" && window.innerWidth < 900) {
+      if (page === "settings" && !isWide()) {
         // On a phone the way there is on Home.
         if (window.location.pathname !== here("/")) await hands.go("");
         await hands.tap({ css: `a[href="${path}"]` });

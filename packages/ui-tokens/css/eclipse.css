@@ -73,7 +73,7 @@
   text-align: center;
   border-radius: 50%;
 }
-@media (min-width: 900px) {
+@media (min-width: 900px), (min-width: 768px) and (max-height: 480px) {
   .sp-ring {
     --size: 324px;
   }

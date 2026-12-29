@@ -501,7 +501,8 @@ test.describe("safe areas across the device matrix", () => {
         });
 
         expect(m.nav, where).not.toBeNull();
-        if (device.width < 900) {
+        // (Held sideways a phone has the rail of a computer.)
+        if (device.width < 900 && !(device.width >= 768 && device.height <= 480)) {
           // Floating tab bar: above the home indicator, inside the side insets, and content can scroll clear of it.
           expect(Math.round(device.height - m.nav!.bottom), where).toBe(
             Math.max(14, device.bottom),

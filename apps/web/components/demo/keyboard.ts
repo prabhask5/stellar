@@ -1,6 +1,7 @@
 // What stands in for the phone's keyboard while a journey writes: no page can bring up the real one by
 // itself. It has nothing on its keys, takes as much of the screen, and the app is told of it the way
 // the browser would, so that how a page looks with the keyboard up is seen too.
+import { isWide } from "@/lib/client/wide";
 import { isRushed } from "./clock";
 import { quick } from "./ghost";
 
@@ -20,7 +21,7 @@ function covers(px: number): void {
 
 /** Whether it came up: a computer has one of its own, and here it may be up already. */
 export async function boardUp(): Promise<boolean> {
-  if (isRushed() || window.innerWidth >= 900 || board?.isConnected) return false;
+  if (isRushed() || isWide() || board?.isConnected) return false;
   if (innerHeight - (window.visualViewport?.height ?? innerHeight) > 100) return false;
   board = document.createElement("div");
   board.className = "demo-board";

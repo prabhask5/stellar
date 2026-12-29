@@ -4,6 +4,7 @@
 import { flushSync } from "react-dom";
 import { queryClient, keys, type FocusCache } from "@/lib/client/cache";
 import { takeAnew } from "@/lib/client/anew";
+import { isWide } from "@/lib/client/wide";
 import { hold, isRushed, now as time, real, rush, wind } from "./clock";
 import type { Browser } from "./extension";
 import { type Ghost, makeGhost, quick } from "./ghost";
@@ -24,7 +25,6 @@ import {
 } from "./parts";
 import { goTo, stand, well, wellAgain } from "./stand";
 
-const isWide = () => window.innerWidth >= 900;
 /** Those of this kind of device: what is only on a computer is not played on a phone. */
 export const journeys = (): Journey[] => ALL.filter((each) => isHere(each, isWide()));
 

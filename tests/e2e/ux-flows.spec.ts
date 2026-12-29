@@ -336,7 +336,7 @@ test.describe("ux flows", () => {
 
   test("a goal taken past its total laps its bar: colour, stars and the real percentage", async ({
     page,
-  }) => {
+  }, info) => {
     await sql(
       `with l as (insert into sp_goal_lists (user_id, name, emoji) values (${OWNER}, 'Reading', '📚') returning id)
        insert into sp_goals (user_id, list_id, name, type, current_amount, total_amount, unit)
@@ -350,7 +350,7 @@ test.describe("ux flows", () => {
     await expect(bar("Under")).not.toHaveAttribute("data-over");
     await expect(bar("Under").getByTestId("over-badge")).toHaveCount(0);
     // One lap past the goal per 100%, capped at three times it.
-    const wide = page.viewportSize()!.width >= 900;
+    const wide = !isPhone(info.project.name);
     for (const [name, tier, percent] of [
       ["Beyond", "1", "150%"],
       ["Stellar", "2", "250%"],

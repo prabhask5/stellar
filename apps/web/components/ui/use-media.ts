@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { WIDE } from "@/lib/client/wide";
 
 /** Subscribes to a media query. False during SSR and the first client render. */
 export function useMediaQuery(query: string): boolean {
@@ -15,8 +16,8 @@ export function useMediaQuery(query: string): boolean {
   );
 }
 
-/** ≥900px: sheets become centred dialogs, the tab bar becomes a rail. */
-export const useIsWide = () => useMediaQuery("(min-width: 900px)");
+/** From 900px, and on a phone held sideways: sheets become centred dialogs, the tab bar becomes a rail. */
+export const useIsWide = () => useMediaQuery(WIDE);
 /**
  * Room for a popover beside its trigger: a wide and reasonably tall viewport. A phone held
  * sideways is wide but only ~390px high, where a calendar or emoji grid cannot fit next to
