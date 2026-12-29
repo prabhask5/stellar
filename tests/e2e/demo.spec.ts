@@ -187,30 +187,32 @@ test.describe("demo mode", () => {
       await page.goto(`/demo${path}`);
       await expect(sign(page)).toBeVisible();
       await hydrated(page);
-      const under = await page.evaluate(() => {
-        const slip = document.querySelector(".demo-slip")!.getBoundingClientRect();
-        const range = document.createRange();
-        const words = document.createTreeWalker(
-          document.querySelector("main")!,
-          NodeFilter.SHOW_TEXT,
-        );
-        const found: string[] = [];
-        while (words.nextNode()) {
-          const text = words.currentNode as Text;
-          if (!text.data.trim() || text.parentElement!.closest(".sr-only")) continue;
-          range.selectNodeContents(text);
-          const box = range.getBoundingClientRect();
-          if (
-            box.width > 0 &&
-            box.top < slip.bottom - 2 &&
-            box.right > slip.left &&
-            box.left < slip.right
-          )
-            found.push(text.data.trim());
-        }
-        return found;
-      });
-      expect(under, path || "/").toEqual([]);
+      const under = () =>
+        page.evaluate(() => {
+          const slip = document.querySelector(".demo-slip")!.getBoundingClientRect();
+          const range = document.createRange();
+          const words = document.createTreeWalker(
+            document.querySelector("main")!,
+            NodeFilter.SHOW_TEXT,
+          );
+          const found: string[] = [];
+          while (words.nextNode()) {
+            const text = words.currentNode as Text;
+            if (!text.data.trim() || text.parentElement!.closest(".sr-only")) continue;
+            range.selectNodeContents(text);
+            const box = range.getBoundingClientRect();
+            if (
+              box.width > 0 &&
+              box.top < slip.bottom - 2 &&
+              box.right > slip.left &&
+              box.left < slip.right
+            )
+              found.push(text.data.trim());
+          }
+          return found;
+        });
+      // (A page comes from a little lower.)
+      await expect.poll(under, { message: path || "/" }).toEqual([]);
     }
   });
 

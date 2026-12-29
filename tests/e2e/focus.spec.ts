@@ -70,6 +70,7 @@ test.describe("focus", () => {
         return nav!.y - start.y - start.height;
       })
       .toBeGreaterThanOrEqual(0);
+    await hydrated(page);
   });
 
   test("start, pause, resume, skip and end, with blocking following the rules", async ({

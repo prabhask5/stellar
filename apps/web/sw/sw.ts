@@ -101,7 +101,8 @@ async function refreshPage(request: Request, key: string): Promise<Response> {
   const cache = await caches.open(PAGES);
   if (cacheable(response)) {
     await cache.put(key, response.clone());
-    await cache.delete(ELSEWHERE);
+    // (The keypad is there for whoever is signed out as well: it says nothing about the way.)
+    if (key !== `${BASE}/lock`) await cache.delete(ELSEWHERE);
   } else if (response.type === "opaqueredirect") await cache.put(ELSEWHERE, new Response());
   return response;
 }

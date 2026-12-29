@@ -1546,6 +1546,8 @@ button.sp-on-sky {
   background: radial-gradient(circle at 50% 50%, #120e33, #070615 70%);
   place-items: center;
   transition: opacity 340ms;
+  /* The app under it may be touched the moment it is there. */
+  pointer-events: none;
 }
 .sp-way canvas {
   display: block;
