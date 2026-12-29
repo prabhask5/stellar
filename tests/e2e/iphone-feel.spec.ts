@@ -24,6 +24,30 @@ test.describe("iPhone feel", () => {
     await ensureConfigured(request);
   });
 
+  test("the app from the Home Screen does not ask to be put there", async ({ page }) => {
+    // No browser here can be one, so its rules are looked at.
+    const away = (text: string) =>
+      page.getByText(text).evaluate((el) => {
+        const hides = (rules: CSSRuleList, installed: boolean): boolean =>
+          [...rules].some((rule) => {
+            if (rule instanceof CSSStyleRule)
+              return (
+                installed && rule.style.display === "none" && el.closest(rule.selectorText) !== null
+              );
+            const asked =
+              rule instanceof CSSMediaRule && rule.media.mediaText.includes("standalone");
+            return "cssRules" in rule && hides(rule.cssRules as CSSRuleList, installed || asked);
+          });
+        return [...document.styleSheets].some((sheet) => hides(sheet.cssRules, false));
+      });
+    await page.goto("/demo/focus");
+    await arrived(page);
+    expect(await away("add Stellar to your Home Screen first")).toBe(true);
+    await page.goto("/demo/settings#notifications");
+    await arrived(page);
+    expect(await away("first add Stellar to your Home Screen")).toBe(true);
+  });
+
   test("nothing to read is under the blur at the top of the installed app", async ({
     page,
   }, info) => {

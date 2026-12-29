@@ -63,7 +63,15 @@ test.describe("setup", () => {
     await address.blur();
     await publicKey.fill(ANON_KEY);
     await secret.fill(ANON_KEY);
+    // One sees what one puts in, and dots once one has left it.
+    const hidden = page.getByTestId("setup-serviceRoleKey-dots");
+    await expect(hidden).toBeHidden();
     await secret.blur();
+    await expect(hidden).toHaveText(/^•{20,}$/);
+    await expect(secret).toHaveCSS("color", "rgba(0, 0, 0, 0)");
+    // iOS asks to save whatever hides its own letters as a password, over the whole app.
+    await expect(secret).toHaveAttribute("type", "text");
+    await expect(secret).toHaveCSS("-webkit-text-security", "none");
     await expect(page.getByText("That is the anon key again.")).toBeVisible();
     await shot("setup-1-wrong");
     await secret.fill(SERVICE_KEY);

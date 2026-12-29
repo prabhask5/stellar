@@ -146,7 +146,12 @@ export function Notifications() {
         )}
         <ApplePushRow />
       </Rows>
-      {(status === null || status.support === "supported") && <Note>{IOS_HINT}</Note>}
+      {(status === null || status.support === "supported") && (
+        // In the app from the Home Screen that is done.
+        <div className="[@media(display-mode:standalone)]:hidden">
+          <Note>{IOS_HINT}</Note>
+        </div>
+      )}
     </>
   );
 }

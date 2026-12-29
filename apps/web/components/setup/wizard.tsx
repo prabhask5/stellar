@@ -534,9 +534,20 @@ function Field({ name, label, value, typed, onChange, fixed, secret, placeholder
           className={cx(
             inputClass,
             "!h-[52px] pr-11",
-            secret && !fixed && "[-webkit-text-security:disc]",
+            secret && !fixed && "peer not-focus:text-transparent",
           )}
         />
+        {/* Drawn over it: iOS takes whatever hides its own letters for a password as well, and asks
+            to save it. In the field one sees what one puts in. */}
+        {secret && !fixed && value && (
+          <span
+            aria-hidden="true"
+            data-testid={`${id}-dots`}
+            className="pointer-events-none absolute inset-y-0 left-[15px] right-11 grid items-center overflow-hidden whitespace-nowrap text-[17px] peer-focus:hidden"
+          >
+            {"•".repeat(Math.min(value.length, 80))}
+          </span>
+        )}
         {found?.ok && (
           <CheckIcon
             size={20}

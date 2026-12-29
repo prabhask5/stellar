@@ -200,7 +200,10 @@ export function FocusPage() {
               </Button>
             )}
             {(showBell || push.status?.support === "needs-install") && (
-              <p className="mt-3 text-center text-footnote text-fg-2">{IOS_HINT}</p>
+              // In the app from the Home Screen that is done.
+              <p className="mt-3 text-center text-footnote text-fg-2 [@media(display-mode:standalone)]:hidden">
+                {IOS_HINT}
+              </p>
             )}
           </div>
         </div>
