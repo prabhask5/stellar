@@ -1,25 +1,28 @@
 "use client";
 
 /**
- * The browser extension's own pages, as they were built, in a frame. There is no browser around
- * them to keep their state and answer them, so this does it: `window.stellarExtension` is what
+ * The browser around the page, for as long as a journey is about the extension in it: a bar with
+ * the address and the extension's own icon, and under it the extension's own pages, as they were
+ * built, in a frame. There is no browser there to keep their state and answer them, so this does it: `window.stellarExtension` is what
  * apps/extension/scripts/stand-in.js makes a `browser` of. The timer is the demo's own, so the
  * popup and the Focus page are in step.
  */
 import { isBlockingActive } from "@stellar/shared";
+import { drawIcon, type Icon } from "@stellar/ui-tokens/toolbar-icon";
 import { useEffect, useRef, useState } from "react";
+import { play, SPRING } from "@/lib/client/motion";
 import { type FocusCache, getRows, keys, queryClient } from "@/lib/client/cache";
 import { timerAction } from "@/lib/client/data/focus";
 import { here } from "@/lib/client/demo";
 import { answer } from "@/lib/client/demo-server";
 
-export type LinkStatus = "connected" | "offline" | "needs_pin" | "disconnected";
-
-export interface ExtensionProps {
-  page: "popup" | "blocked";
-  status?: LinkStatus;
-  /** Whether it has ever fetched the timer. */
-  fetched?: boolean;
+export interface Browser {
+  /** What its address bar says. */
+  address: string;
+  /** Not connected yet, when it is opened. */
+  fresh?: boolean;
+  /** The extension has put its own page in the place of that address. */
+  blocked?: boolean;
 }
 
 interface Message {
@@ -33,6 +36,8 @@ interface Owner {
   store(change: Record<string, unknown>): void;
   send(message: Message): Promise<{ ok: boolean; error: string | null }>;
   fetch(url: string, init?: RequestInit): Promise<Response>;
+  /** The journey's clock, for what moves in the frame. */
+  clock: Window;
 }
 declare global {
   interface Window {
@@ -81,19 +86,16 @@ const pass = () => {
 /** What the extension asks the planner and the database for, answered here. */
 async function asked(url: string, init?: RequestInit): Promise<Response> {
   if (url.endsWith("/api/v1/instance")) {
-    await answer("/api/health");
+    const said = (await (await answer("/api/v1/instance")).json()) as object;
     return reply({
-      name: "Stellar Planner",
-      version: "1.0.0",
-      apiVersion: 1,
+      ...said,
       configured: true,
       supabaseUrl: "https://database.example.com",
       supabaseAnonKey: "demo",
-      pinLength: 6,
     });
   }
-  if (url.endsWith("/api/v1/auth/pin")) {
-    const res = await answer("/api/v1/auth/pin", init);
+  if (url.endsWith("/api/v1/auth/passcode")) {
+    const res = await answer("/api/v1/auth/passcode", init);
     if (!res.ok) return res;
     const { token, exp } = pass();
     const session = {
@@ -107,14 +109,12 @@ async function asked(url: string, init?: RequestInit): Promise<Response> {
   return reply({ id: "demo", aud: "authenticated", email: "owner@stellar.local" });
 }
 
-function makeOwner({ page, status = "connected", fetched = true }: ExtensionProps): Owner {
-  const linked = status !== "disconnected";
+function makeOwner(fresh: boolean, blocked: () => boolean): Owner {
   const owner: Owner = {
-    storage: {
-      "sp.status": status,
-      ...(linked ? { "sp.connection": connection() } : {}),
-      ...(linked && fetched ? { "sp.snapshot": snapshot() } : {}),
-    },
+    clock: window,
+    storage: fresh
+      ? { "sp.status": "disconnected" }
+      : { "sp.status": "connected", "sp.connection": connection(), "sp.snapshot": snapshot() },
     listeners: new Set(),
     store(change) {
       for (const [name, value] of Object.entries(change)) {
@@ -136,7 +136,7 @@ function makeOwner({ page, status = "connected", fetched = true }: ExtensionProp
         });
       if (message.type === "connected") owner.store({ "sp.snapshot": snapshot() });
       // The blocked page would go on to the site it was opened for. Here it stays.
-      if (page === "blocked") return new Promise(() => {});
+      if (blocked()) return new Promise(() => {});
       return { ok: true, error: null };
     },
     fetch: asked,
@@ -144,16 +144,57 @@ function makeOwner({ page, status = "connected", fetched = true }: ExtensionProp
   return owner;
 }
 
-const SITE = "youtube.com";
+/** What the icon in the toolbar says of the timer, as the extension has it. */
+function iconOf(storage: Record<string, unknown>): Pick<Icon, "kind" | "left"> {
+  if (storage["sp.status"] === "disconnected") return { kind: "off", left: 1 };
+  const state = (storage["sp.snapshot"] as FocusCache | undefined)?.state;
+  if (!state || (state.status !== "running" && state.status !== "paused"))
+    return { kind: "ready", left: 1 };
+  const total = Number(state.phase_total_ms) || 1;
+  const left =
+    state.status === "paused"
+      ? Number(state.paused_remaining_ms)
+      : Date.parse(state.phase_ends_at ?? "") - Date.now();
+  return {
+    kind: state.phase === "focus" ? "focus" : "break",
+    left: Math.max(0, Math.min(1, left / total)),
+  };
+}
 
-export function Extension(props: ExtensionProps) {
-  const [ready, setReady] = useState(false);
-  const { page } = props;
-  const how = useRef(props);
+function ToolbarIcon() {
+  const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const owner = makeOwner(how.current);
+    let timer: ReturnType<typeof setTimeout>;
+    const draw = () => {
+      const canvas = ref.current;
+      const pen = canvas?.getContext("2d");
+      const owner = window.stellarExtension;
+      if (canvas && pen && owner) {
+        canvas.width = canvas.height = Math.round(20 * window.devicePixelRatio);
+        drawIcon(pen, iconOf(owner.storage), canvas.width);
+      }
+      timer = setTimeout(draw, 500);
+    };
+    draw();
+    return () => clearTimeout(timer);
+  }, []);
+  return <canvas ref={ref} className="size-5" aria-hidden="true" />;
+}
+
+export function BrowserView({ how }: { how: Browser }) {
+  const [ready, setReady] = useState(false);
+  const [popup, setPopup] = useState(false);
+  const bar = useRef<HTMLDivElement>(null);
+  const first = useRef(how.fresh ?? false);
+  const blocked = useRef(false);
+  useEffect(() => {
+    blocked.current = how.blocked ?? false;
+  }, [how.blocked]);
+  useEffect(() => {
+    const owner = makeOwner(first.current, () => blocked.current);
     window.stellarExtension = owner;
     setReady(true);
+    play(bar.current, [{ transform: "translateY(-100%)" }, {}], { duration: 420, easing: SPRING });
     const off = queryClient.getQueryCache().subscribe((event) => {
       if (event.type !== "updated" || event.query.queryKey[0] !== keys.focus[0]) return;
       if (owner.storage["sp.snapshot"]) owner.store({ "sp.snapshot": snapshot() });
@@ -163,25 +204,32 @@ export function Extension(props: ExtensionProps) {
       delete window.stellarExtension;
     };
   }, []);
-  const file = here(`/extension/pages/${page}.html`);
+  const site = how.address.replace(/^www\./, "").replace(/\/.*/, "");
   return (
-    <div
-      className={
-        page === "popup"
-          ? "fixed inset-0 z-[80] grid place-items-center bg-[#070615] pt-14"
-          : "fixed inset-0 z-[80] bg-[#070615]"
-      }
-      data-testid="demo-extension"
-    >
-      {ready && (
+    <div className="demo-browser">
+      {how.blocked && ready && (
         <iframe
-          title={page === "popup" ? "The extension's popup" : "The page shown instead of a site"}
-          src={page === "popup" ? file : `${file}?site=${SITE}#https://www.${SITE}/`}
-          className={
-            page === "popup"
-              ? "h-[600px] max-h-[calc(100dvh-72px)] w-[360px] max-w-full rounded-lg border-0 shadow-[0_0_0_1px_var(--sp-separator),0_24px_60px_rgba(0,0,0,0.5)]"
-              : "size-full border-0"
-          }
+          title="The page shown instead of a site"
+          src={`${here("/extension/pages/blocked.html")}?site=${site}#https://${how.address}`}
+          className="blocked"
+        />
+      )}
+      <div ref={bar} className="toolbar">
+        <span className="address">{how.address}</span>
+        <button
+          type="button"
+          aria-label="Stellar Focus, in the toolbar"
+          aria-expanded={popup}
+          onClick={() => setPopup((is) => !is)}
+        >
+          {ready && <ToolbarIcon />}
+        </button>
+      </div>
+      {popup && ready && (
+        <iframe
+          title="The extension's popup"
+          src={here("/extension/pages/popup.html")}
+          className="popup"
         />
       )}
     </div>

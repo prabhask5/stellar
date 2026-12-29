@@ -241,6 +241,7 @@ export function GoalListSheet({ list, index, goals, onClose }: GoalListSheetProp
         onOpenChange={setEditingList}
         list={shown.list}
         noun="goal list"
+        table="sp_goal_lists"
         defaultEmoji="🎯"
         onCreate={() => {}}
         onUpdate={updateGoalList}
@@ -250,8 +251,8 @@ export function GoalListSheet({ list, index, goals, onClose }: GoalListSheetProp
         }}
         deleteWarning={
           sorted.length === 0
-            ? "The list is empty."
-            : `Its ${sorted.length === 1 ? "goal is" : `${sorted.length} goals are`} deleted with it.`
+            ? "There is nothing in it."
+            : `Its ${sorted.length === 1 ? "goal goes" : `${sorted.length} goals go`} with it.`
         }
       />
     </>

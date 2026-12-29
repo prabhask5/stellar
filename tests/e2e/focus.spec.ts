@@ -392,8 +392,8 @@ test.describe("focus", () => {
     // Deleting an active list also switches it off.
     await page.getByRole("button", { name: "Edit Social" }).click();
     await page.getByRole("button", { name: "Delete" }).click();
-    await expect(page.getByText("Its 3 sites are removed with it.")).toBeVisible();
-    await page.getByRole("button", { name: "Delete" }).last().click();
+    await expect(page.getByText("Its 3 sites go with it.")).toBeVisible();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete the list" }).click();
     await expect(page.getByTestId("block-list")).toHaveCount(0);
     await expect
       .poll(

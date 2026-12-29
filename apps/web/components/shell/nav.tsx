@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/icons";
 import { Mark } from "@/components/ui/mark";
 import { play, SPRING } from "@/lib/client/motion";
+import { toSettingsList } from "@/lib/client/settings-list";
 import { SkyStatus } from "./sky-status";
 
 export interface NavItem {
@@ -155,11 +156,11 @@ export function SideNav() {
     >
       <Link
         href="/"
-        aria-label="Stellar Planner"
+        aria-label="Stellar"
         className="mx-3 mb-[22px] flex h-9 items-center justify-center gap-2.5 text-[17px] font-semibold tracking-[-0.012em] text-fg lg:justify-start lg:px-3"
       >
         <Mark />
-        <span className="hidden whitespace-nowrap lg:inline">Stellar Planner</span>
+        <span className="hidden whitespace-nowrap lg:inline">Stellar</span>
       </Link>
       <ul className="relative mx-3 flex flex-1 flex-col gap-1">
         <li aria-hidden="true" className="contents">
@@ -193,6 +194,11 @@ export function SideNav() {
           aria-current={settingsActive ? "page" : undefined}
           aria-label="Settings"
           title="Settings"
+          onClick={(e) => {
+            if (!settingsActive) return;
+            e.preventDefault();
+            toSettingsList();
+          }}
           className={cx(ITEM, settingsActive ? "font-semibold text-fg" : "text-fg-2 hover:text-fg")}
         >
           <GearIcon size={20} className={settingsActive ? "text-accent" : undefined} />

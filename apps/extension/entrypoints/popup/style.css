@@ -140,15 +140,15 @@ body {
   margin-top: 12px;
 }
 
-/* ── The PIN ───────────────────────────────────────────────────────────── */
-.pin {
+/* ── The passcode ───────────────────────────────────────────────────────────── */
+.passcode {
   flex: 1;
   display: flex;
   flex-direction: column;
   padding-top: 14px;
   text-align: center;
 }
-.pin__dots {
+.passcode__dots {
   display: flex;
   align-items: center;
   justify-content: center;

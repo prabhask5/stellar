@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import { buildOpenApi, OPERATIONS } from "@stellar/shared/openapi";
 import { fromRoot } from "../../support/paths.ts";
 
-const API = fromRoot("apps/web/app/api/v1");
+const API = fromRoot("apps/web/app/api");
+/** Where an operation is, from `/api` on. */
+const whole = (op: { base?: string; path: string }) => `${op.base ? "" : "/v1"}${op.path}`;
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;
 
 function routeFiles(dir: string, out: string[] = []): string[] {
@@ -32,6 +34,7 @@ describe("OpenAPI document", () => {
     for (const [path, item] of Object.entries(doc.paths)) {
       expect(path, path).toMatch(/^\//);
       for (const [method, op] of Object.entries(item)) {
+        if (method === "servers") continue;
         const where = `${method} ${path}`;
         expect(METHODS as readonly string[], where).toContain(method);
         expect(op.operationId, where).toBeTruthy();
@@ -47,30 +50,22 @@ describe("OpenAPI document", () => {
 
   it("describes every documented operation with a real route handler", () => {
     for (const op of OPERATIONS) {
-      const file = resolve(API, `.${op.path.replace(/\{(\w+)\}/g, "[$1]")}`, "route.ts");
+      const file = resolve(API, `.${whole(op).replace(/\{(\w+)\}/g, "[$1]")}`, "route.ts");
       expect(existsSync(file), `${op.method} ${op.path}`).toBe(true);
       expect(readFileSync(file, "utf8"), `${op.method} ${op.path}`).toMatch(
-        new RegExp(`export const ${op.method.toUpperCase()}\\b`),
+        new RegExp(`export (const|function|async function) ${op.method.toUpperCase()}\\b`),
       );
     }
   });
 
-  it("covers every route under apps/web/app/api/v1", () => {
-    const documented = new Set(OPERATIONS.map((o) => o.path));
-    // Web-app-only helpers that are not part of the public contract.
-    const internal = new Set([
-      "/auth/session",
-      "/auth/unlock",
-      "/auth/pin/change",
-      "/auth/logout-everywhere",
-      "/openapi.json",
-    ]);
+  it("covers every route under apps/web/app/api", () => {
+    const documented = new Set(OPERATIONS.map(whole));
     // Routes are discovered from the filesystem, so a new one is checked without editing this test.
     const files = routeFiles(API);
     expect(files.length).toBeGreaterThan(0);
     for (const file of files) {
-      const path = file.slice(API.length, -"/route.ts".length).replace(/\[(\w+)\]/g, "{$1}");
-      if (internal.has(path)) continue;
+      const path = file.slice(API.length, -"/route.ts".length).replace(/\[([\w.]+)\]/g, "{$1}");
+      if (path === "/{...path}") continue; // says that there is nothing
       expect(documented.has(path), path).toBe(true);
       // Every method the handler exports is described, not just the path.
       const source = readFileSync(file, "utf8");
@@ -81,7 +76,7 @@ describe("OpenAPI document", () => {
           )
         )
           expect(
-            OPERATIONS.some((o) => o.path === path && o.method === method),
+            OPERATIONS.some((o) => whole(o) === path && o.method === method),
             `${method} ${path}`,
           ).toBe(true);
     }
@@ -96,7 +91,9 @@ describe("OpenAPI document", () => {
       (m) => m[1] as string,
     );
     for (const name of refs) expect(doc.components.schemas[name], name).toBeDefined();
-    const ids = Object.values(doc.paths).flatMap((p) => Object.values(p).map((o) => o.operationId));
+    const ids = Object.values(doc.paths).flatMap((p) =>
+      Object.values(p).flatMap((o) => o.operationId ?? []),
+    );
     expect(new Set(ids).size).toBe(ids.length);
   });
 });

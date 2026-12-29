@@ -64,7 +64,7 @@ test.describe("regressions", () => {
         }),
     );
     await page.waitForTimeout(1500);
-    await expect(page.getByText("2 tasks completed")).toHaveCount(0);
+    await expect(page.getByText("2 tasks done.")).toHaveCount(0);
     await expect(page.getByTestId("task-row").filter({ hasText: "Twice" })).toBeVisible();
     expect((await sql(`select completed from sp_tasks where name = 'Twice'`))[0]?.completed).toBe(
       false,
@@ -92,7 +92,7 @@ test.describe("regressions", () => {
       return moved;
     });
     expect(seen).toEqual([0, 0, 0, 0]);
-    await expect(page.getByText("4 tasks completed")).toBeVisible();
+    await expect(page.getByText("4 tasks done.")).toBeVisible();
     await expect(
       page.getByRole("list", { name: "Today's tasks" }).getByTestId("task-row"),
     ).toHaveCount(1);
@@ -401,10 +401,10 @@ test.describe("regressions", () => {
     const page2 = await other.newPage();
     await Promise.all([page.goto("/focus"), page2.goto("/focus")]);
     await page.waitForTimeout(2500);
-    const pin = await request.post("/api/v1/auth/pin", {
-      data: { pin: "246810", device: { name: "api", kind: "ios" } },
+    const passcode = await request.post("/api/v1/auth/passcode", {
+      data: { passcode: "246810", device: { name: "api", kind: "ios" } },
     });
-    const token = (await pin.json()).session.access_token as string;
+    const token = (await passcode.json()).session.access_token as string;
     // Both buttons are found before anything is pressed. Looked up by name at press time,
     // the slower tab would search for "Start focus" on a button the winner has already
     // turned into Pause, and wait for it until the test timed out.
@@ -451,26 +451,57 @@ test.describe("regressions", () => {
   });
 
   // ── lock ──────────────────────────────────────────────────────────────────
-  test("nothing underneath the inactivity lock can be reached from the keyboard", async ({
+  test("an answer that was asked for before a press does not take the press back", async ({
     page,
-  }, info) => {
+  }) => {
+    await page.goto("/focus");
+    await arrived(page);
+    await page.getByRole("button", { name: "Start focus" }).click();
+    await page.getByRole("button", { name: "Pause" }).click();
+    const status = async () => (await sql(`select status from sp_focus_state`))[0]?.status;
+    await expect.poll(status).toBe("paused");
+    // Coming back to the app asks for the timer. The answer is on its way when Resume is pressed.
+    let answer = () => {};
+    const pressed = new Promise<void>((resolve) => (answer = resolve));
+    const asked = page.waitForRequest(/sp_focus_get/);
+    await page.route(/sp_focus_get/, async (route) => {
+      const response = await route.fetch();
+      await pressed;
+      await route.fulfill({ response });
+    });
+    const answered = page.waitForResponse(/sp_focus_get/);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await asked;
+    // Twice at once, by the keyboard: the second finds the timer as the first left it.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    for (const _ of [1, 2, 3])
+      await page.evaluate(() =>
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", bubbles: true })),
+      );
+    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+    await expect.poll(status).toBe("running");
+    answer();
+    await answered;
+    await page.waitForTimeout(500);
+    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  });
+
+  test("nothing underneath the lock can be reached from the keyboard", async ({ page }, info) => {
     test.skip(isTouch(info.project.name), "keyboard path");
     await sql(`update sp_settings set lock_after_minutes = 5`);
     await page.goto("/tasks");
     await hydrated(page);
     await page.getByLabel("Task name").click();
-    // The lock arms once the settings have loaded and stamps the time of last activity.
-    await page.waitForFunction(() => localStorage.getItem("sp-last-active") !== null);
+    // The device knows of it once the settings have loaded.
+    await page.waitForFunction(
+      () => JSON.parse(localStorage.getItem("sp-lock") ?? "{}").after === 5,
+    );
     await page.evaluate(() => {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i)!;
-        if (/active|lock/i.test(k) && !/pin/.test(k))
-          localStorage.setItem(k, String(Date.now() - 3_600_000));
-      }
+      localStorage.setItem("sp-lock-seen", String(Date.now() - 3_600_000));
       document.dispatchEvent(new Event("visibilitychange"));
     });
-    await expect(page.getByTestId("inactivity-lock")).toBeVisible({ timeout: 20_000 });
-    // Typing the PIN must not leak into the page below.
+    await expect(page.getByTestId("app-lock")).toBeVisible({ timeout: 20_000 });
+    // Typing the passcode must not leak into the page below.
     await page.keyboard.type("999999");
     await page.keyboard.press("Enter");
     await page.keyboard.press("ControlOrMeta+k");
@@ -601,16 +632,16 @@ test.describe("regressions", () => {
   });
 
   // ── server ────────────────────────────────────────────────────────────────
-  test("parallel wrong PINs cannot get more than five guesses evaluated", async ({
+  test("parallel wrong passcodes cannot get more than five guesses evaluated", async ({
     request,
   }, info) => {
     test.skip(info.project.name !== "desktop", "server behaviour, once");
     await sql(`delete from sp_auth_events`);
     const attempts = await Promise.all(
       Array.from({ length: 25 }, (_, i) =>
-        request.post("/api/v1/auth/pin", {
+        request.post("/api/v1/auth/passcode", {
           headers: { "x-forwarded-for": `10.9.${i}.1` },
-          data: { pin: String(100000 + i), device: { name: "x", kind: "ios" } },
+          data: { passcode: String(100000 + i), device: { name: "x", kind: "ios" } },
         }),
       ),
     );
@@ -628,10 +659,10 @@ test.describe("regressions", () => {
     await sql(
       `insert into sp_routine_logs (routine_id, date, user_id, completed) select id, ${today}, user_id, true from sp_routines`,
     );
-    const pin = await request.post("/api/v1/auth/pin", {
-      data: { pin: "246810", device: { name: "api", kind: "ios" } },
+    const passcode = await request.post("/api/v1/auth/passcode", {
+      data: { passcode: "246810", device: { name: "api", kind: "ios" } },
     });
-    const headers = { Authorization: `Bearer ${(await pin.json()).session.access_token}` };
+    const headers = { Authorization: `Bearer ${(await passcode.json()).session.access_token}` };
     const id = (await sql<{ id: string }>(`select id from sp_routines`))[0]!.id;
     expect((await request.delete(`/api/v1/routines/${id}`, { headers })).ok()).toBe(true);
     expect(await count(`sp_routines`)).toBe(0);

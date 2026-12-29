@@ -3,8 +3,9 @@ import { isGoalComplete, rankAtEnd, rankBetween } from "@stellar/shared";
 import { emitCosmic, noticed, type ScreenPoint } from "@stellar/universe/bus";
 import { findRow, getRows, patchRow, setRows, upsertRow } from "../cache";
 import { enqueue } from "../outbox";
-import { toast } from "../toast";
+import { undoable } from "../messages";
 import {
+  changed,
   currentUserId,
   insertRow,
   newId,
@@ -48,11 +49,9 @@ export function deleteGoalList(id: string): void {
   const removed = softDeleteRow("sp_goal_lists", id);
   if (!removed) return;
   setRows("sp_goals", (rows) => rows.filter((g) => g.list_id !== id));
-  toast(`Deleted “${removed.name}”`, {
-    undo: () => {
-      restoreRow("sp_goal_lists", removed);
-      for (const g of goals) upsertRow("sp_goals", g);
-    },
+  undoable(`“${removed.name}” deleted.`, () => {
+    restoreRow("sp_goal_lists", removed);
+    for (const g of goals) upsertRow("sp_goals", g);
   });
 }
 
@@ -166,7 +165,7 @@ export function setGoalAmount(id: string, amount: number, origin?: ScreenPoint):
     kind: "update",
     table: "sp_goals",
     id,
-    patch: { current_amount: patch.current_amount },
+    ...changed(current, { current_amount: patch.current_amount }),
   });
   celebrate(current, { ...current, ...patch }, origin);
 }
@@ -192,7 +191,7 @@ export function updateGoal(id: string, patch: GoalPatch): void {
     }
   }
   patchRow("sp_goals", id, { ...local, updated_at: nowIso() });
-  enqueue({ kind: "update", table: "sp_goals", id, patch: patch as Record<string, unknown> });
+  enqueue({ kind: "update", table: "sp_goals", id, ...changed(current, patch) });
 }
 
 export function moveGoal(id: string, before: number | null, after: number | null): void {
@@ -202,7 +201,5 @@ export function moveGoal(id: string, before: number | null, after: number | null
 export function deleteGoal(id: string): void {
   const removed = softDeleteRow("sp_goals", id);
   if (!removed) return;
-  toast("Goal deleted", {
-    undo: () => restoreRow("sp_goals", removed),
-  });
+  undoable(`“${removed.name}” deleted.`, () => restoreRow("sp_goals", removed));
 }

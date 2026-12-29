@@ -326,3 +326,13 @@ export const WifiOffIcon = make(
     <circle cx="12" cy="17.5" r="0.9" fill="currentColor" />
   </>,
 );
+/** Somebody, and a key: a passkey. */
+export const PasskeyIcon = make(
+  "Passkey",
+  <>
+    <circle cx="9" cy="8" r="4" />
+    <path d="M2.5 20c0-4 3-6 6.5-6 1.3 0 2.5.3 3.5.8" />
+    <circle cx="17.5" cy="13" r="2.8" />
+    <path d="M17.5 15.8V21l1.6-1.3M17.5 18l1.6-1" />
+  </>,
+);

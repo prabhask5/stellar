@@ -18,7 +18,7 @@ import {
   ensureConfigured,
   expect,
   type Insets,
-  PIN,
+  PASSCODE,
   signIn,
   sql,
   test,
@@ -240,14 +240,14 @@ test.describe("screenshots", () => {
         idleApp,
         connectShot,
         "3-connect.png",
-        "Connect in two steps<small>Enter the address of your own Stellar Planner, then your PIN. Nothing goes anywhere else.</small>",
+        "Connect in two steps<small>Enter the address of your own Stellar, then your passcode. Nothing goes anywhere else.</small>",
       );
 
       await popup.getByRole("button", { name: "Connect", exact: true }).click();
       await expect(
         popup.getByRole("status").filter({ hasText: "Found your planner" }),
       ).toBeVisible();
-      for (const digit of PIN)
+      for (const digit of PASSCODE)
         await popup.getByRole("button", { name: digit, exact: true }).click();
       await popup.getByRole("button", { name: "Connect", exact: true }).click();
       await expect(popup.getByTestId("timer-clock")).toHaveText("25:00", { timeout: 20_000 });

@@ -10,7 +10,7 @@ import {
 import { getConfig, readStoredConfig, type StoredConfig, updateStoredConfig } from "./config";
 import { ApiError } from "./http";
 import { clearLockout } from "./lockout";
-import { hashPin, isValidPin } from "./pin";
+import { hashPasscode, isValidPasscode } from "./passcode";
 import { adminClient } from "./supabase";
 
 export const OWNER_EMAIL = "owner@stellar.local";
@@ -87,7 +87,7 @@ export async function verifySchema(): Promise<VerifyResult> {
     message: ok
       ? `Database is ready (schema version ${version}).`
       : version === null
-        ? "The Stellar Planner tables were not found yet. Run the SQL, then verify again."
+        ? "The Stellar tables were not found yet. Run the SQL, then verify again."
         : `The database is at schema version ${version}; version ${LATEST_SCHEMA_VERSION} is needed. Run the SQL again.`,
   };
 }
@@ -119,6 +119,33 @@ async function reloadSchemaCache(): Promise<void> {
   const c = getConfig();
   if (c.databaseUrl) return; // the runner already notified PostgREST
   await pgMetaQuery("notify pgrst, 'reload schema';");
+}
+
+/**
+ * Runs one statement as the database's owner, by whichever way this instance has: the connection
+ * string, else pg-meta. Null when it has neither.
+ */
+export async function runSql(sql: string): Promise<unknown[] | null> {
+  const { databaseUrl } = requireSupabase();
+  if (databaseUrl) {
+    const pg = await connect(databaseUrl);
+    try {
+      return (await pg.query(sql)).rows as unknown[];
+    } finally {
+      await pg.end().catch(() => {});
+    }
+  }
+  if (!(await pgMetaAvailable())) return null;
+  const rows = await pgMetaQuery(sql);
+  return Array.isArray(rows) ? rows : [];
+}
+
+/** Whether there is any way to the database itself. Looked at once, then again after ten minutes. */
+let reach: { at: number; ok: Promise<boolean> } | null = null;
+export function canRunSql(): Promise<boolean> {
+  if (getConfig().databaseUrl) return Promise.resolve(true);
+  if (!reach || Date.now() - reach.at > 600_000) reach = { at: Date.now(), ok: pgMetaAvailable() };
+  return reach.ok;
 }
 
 /** True when the self-hosted pg-meta route answers for the service role. */
@@ -263,15 +290,16 @@ export function generateVapidKeys(): { publicKey: string; privateKey: string } {
   };
 }
 
-/** The "Create your PIN" step. Also the landing point after RESET_PIN. */
-export async function createPin(pin: string, confirm: string): Promise<void> {
+/** The "Create your passcode" step. Also the landing point after RESET_PASSCODE. */
+export async function createPasscode(passcode: string, confirm: string): Promise<void> {
   const c = getConfig();
   if (c.stage === "connect" || c.stage === "database")
     throw new ApiError("bad_request", "Finish connecting the database first.");
   if (c.stage === "complete")
-    throw new ApiError("forbidden", "A PIN is already set. Change it in Settings.");
-  if (!isValidPin(pin)) throw new ApiError("bad_request", "Your PIN must be 6 to 12 digits.");
-  if (pin !== confirm) throw new ApiError("bad_request", "The two PINs don't match.");
+    throw new ApiError("forbidden", "A passcode is already set. Change it in Settings.");
+  if (!isValidPasscode(passcode))
+    throw new ApiError("bad_request", "Your passcode must be 6 to 12 digits.");
+  if (passcode !== confirm) throw new ApiError("bad_request", "The two passcodes don't match.");
 
   // A reset re-keys the owner, which also invalidates every existing session.
   const owner = await ensureOwner();
@@ -279,8 +307,9 @@ export async function createPin(pin: string, confirm: string): Promise<void> {
   const vapid = stored?.vapid ?? generateVapidKeys();
   updateStoredConfig({
     ...owner,
-    pinHash: await hashPin(pin),
-    pinLength: pin.length,
+    passcodeHash: await hashPasscode(passcode),
+    passcodeLength: passcode.length,
+    passcodeVersion: (stored?.passcodeVersion ?? 0) + 1,
     vapid: { publicKey: vapid.publicKey, privateKey: vapid.privateKey },
     setupCompletedAt: stored?.setupCompletedAt ?? new Date().toISOString(),
   });

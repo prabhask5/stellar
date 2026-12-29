@@ -21,6 +21,8 @@ import {
 import { recordRealtimeEvent, recordRealtimeStatus } from "./diagnostics";
 import { rememberTimeZone } from "./data/core";
 import { withLight } from "./light";
+import { MESSAGES, say } from "./messages";
+import { isBusy, markElsewhere } from "./steady";
 import { hasPending } from "./outbox";
 import { type Present, presentDevices } from "../presence";
 import { readMeta, type SessionMeta } from "./session";
@@ -79,45 +81,80 @@ function applyChange(table: RealtimeTable, payload: RealtimePostgresChangesPaylo
   }
 
   if (table === "sp_settings") {
-    if (payload.eventType === "DELETE" || hasPending("sp_settings")) return;
-    const next = payload.new as unknown as Settings;
-    queryClient.setQueryData<Settings>(keys.settings, (prev) => (prev ? next : prev));
-    rememberTimeZone(next.timezone);
-    withLight((light) => light.elsewhere(next.changed_by, "settings"));
+    if (payload.eventType !== "DELETE") applySettings(payload.new);
     return;
   }
 
   const collection = table as CollectionTable;
-  if (payload.eventType === "DELETE") {
-    const old = payload.old as Row;
-    const id =
-      collection === "sp_routine_logs"
-        ? `${String(old.routine_id)}:${String(old.date)}`
-        : String(old.id ?? "");
-    if (!id || id.startsWith("undefined")) return;
-    removeRow(collection, id);
-    if (collection === "sp_routines") {
-      // Its logs were cascade-deleted with it.
-      queryClient.setQueryData<Collections["sp_routine_logs"][]>(
-        keys.table("sp_routine_logs"),
-        (rows) => (rows ?? []).filter((l) => l.routine_id !== id),
-      );
-    }
-  } else {
-    const row = payload.new;
-    if (!wanted(collection, row)) return;
-    // An app with an API token is not in this channel: what it changes is how it is first heard of.
-    if (typeof row.changed_by === "string") meet([row.changed_by]);
-    const before = findRow(collection, rowId(collection, row)) as Row | null;
-    // Looked at again when it is applied: a light may fly for most of a second first.
-    const apply = () => {
-      if (wanted(collection, row))
-        upsertRow(collection, row as unknown as Collections[typeof collection]);
-    };
-    let played = false;
-    withLight((light) => (played = light.fromAfar(collection, before, row, apply)));
-    if (!played) apply();
+  if (payload.eventType !== "DELETE") return applyRow(collection, payload.new);
+  const old = payload.old as Row;
+  const id =
+    collection === "sp_routine_logs"
+      ? `${String(old.routine_id)}:${String(old.date)}`
+      : String(old.id ?? "");
+  if (id && !id.startsWith("undefined")) applyGone(collection, id);
+}
+
+function applySettings(row: Row): void {
+  if (hasPending("sp_settings")) return;
+  const next = row as unknown as Settings;
+  queryClient.setQueryData<Settings>(keys.settings, (prev) => (prev ? next : prev));
+  rememberTimeZone(next.timezone);
+  withLight((light) => light.elsewhere(next.changed_by, "settings"));
+}
+
+function applyGone(collection: CollectionTable, id: string): void {
+  // A change of ours to it is still on its way: whether it lives is for the server to say then.
+  if (hasPending(`${collection}:${id}`)) return;
+  markElsewhere();
+  removeRow(collection, id);
+  if (collection === "sp_routines") {
+    // Its logs were cascade-deleted with it.
+    queryClient.setQueryData<Collections["sp_routine_logs"][]>(
+      keys.table("sp_routine_logs"),
+      (rows) => (rows ?? []).filter((l) => l.routine_id !== id),
+    );
   }
+}
+
+function applyRow(collection: CollectionTable, row: Row): void {
+  if (!wanted(collection, row)) return;
+  // An app with an API token is not in this channel: what it changes is how it is first heard of.
+  if (typeof row.changed_by === "string") meet([row.changed_by]);
+  const before = findRow(collection, rowId(collection, row)) as Row | null;
+  // Looked at again when it is applied: a light may fly for most of a second first.
+  const apply = () => {
+    if (!wanted(collection, row)) return;
+    markElsewhere();
+    upsertRow(collection, row as unknown as Collections[typeof collection]);
+    if (mineIs(row.changed_by) || !isBusy()) return;
+    const key = `${FLIP[collection] ?? "list"}:${rowId(collection, row)}`;
+    setTimeout(() => outOfSight(key), 80);
+  };
+  let played = false;
+  withLight((light) => (played = light.fromAfar(collection, before, row, apply)));
+  if (!played) apply();
+}
+
+/** What a row of a table is called on the page (`data-flip`). Every kind of list is a `list:`. */
+const FLIP: Partial<Record<CollectionTable, string>> = {
+  sp_tasks: "task",
+  sp_goals: "goal",
+  sp_routines: "routine",
+};
+const mineIs = (device: unknown): boolean => device === readMeta()?.deviceId;
+
+/** It is on this page, and further away than one can see: it is said, and nothing moves. */
+export function outOfSight(key: string): void {
+  const row = document.querySelector<HTMLElement>(`main [data-flip="${CSS.escape(key)}"]`);
+  const r = row?.getBoundingClientRect();
+  if (!row || !r || r.height === 0 || (r.bottom > 60 && r.top < window.innerHeight - 90)) return;
+  say(
+    MESSAGES.more(() => {
+      row.scrollIntoView({ block: "center", behavior: "smooth" });
+      setTimeout(() => withLight((light) => light.glow(row)), 500);
+    }),
+  );
 }
 
 /** A device this one has never heard of: the list of stars is out of date. */
@@ -139,6 +176,8 @@ function wanted(collection: CollectionTable, row: Row): boolean {
   const cached = findRow(collection, id) as { updated_at?: string | null } | null;
   const incoming = Date.parse(String(row.updated_at ?? ""));
   const current = Date.parse(String(cached?.updated_at ?? ""));
+  // Heard twice: by the live updates, and by asking what is new.
+  if (cached && row.updated_at === cached.updated_at && row.updated_at) return false;
   return !(cached && Number.isFinite(incoming) && Number.isFinite(current) && incoming < current);
 }
 
@@ -236,4 +275,48 @@ function subscribe(db: Db, meta: SessionMeta, deviceKind: "web" | "pwa"): () => 
     if (channel === ch) channel = null;
     useSync.setState({ realtime: "idle", devices: 1, here: [] });
   };
+}
+
+// ── asking what is new ──────────────────────────────────────────────────────
+
+interface Synced {
+  server_time: string;
+  reset: boolean;
+  settings: Row | null;
+  focus: { state: Row | null; settings: Row | null };
+  tables: Record<string, { data: Row[]; deleted_ids: string[] }>;
+}
+/** Up to when everything is known here. Null: all of it was just asked for anew, or never. */
+let known: string | null = null;
+
+/** Everything on this device is being read again: from now on only what is newer is asked for. */
+export const knownFrom = (at: number): void => void (known = new Date(at).toISOString());
+
+/**
+ * Asks what has changed since the last time, and applies it as if it had been heard live. The
+ * safety net under the live updates (see `startNet`): one request, and most of them bring nothing.
+ */
+export async function catchUp(): Promise<void> {
+  if (isDemo() || !known) return;
+  const db = await getSupabase();
+  const { data, error, status } = await db.rpc("sp_sync", { p_since: known });
+  if (error) throw Object.assign(new Error(error.message), { status, code: error.code });
+  const news = data as unknown as Synced;
+  if (news.reset) {
+    knownFrom(Date.parse(news.server_time));
+    return void queryClient.invalidateQueries();
+  }
+  known = news.server_time;
+  const user_id = readMeta()?.userId;
+  for (const [name, { data: rows, deleted_ids }] of Object.entries(news.tables)) {
+    const table = `sp_${name}` as CollectionTable;
+    for (const row of rows) applyRow(table, { ...row, user_id });
+    // One that was thrown away and brought back is there, whatever is said of it.
+    const there = new Set(rows.map((row) => rowId(table, row)));
+    for (const id of deleted_ids) if (!there.has(id) && findRow(table, id)) applyGone(table, id);
+  }
+  const settings = queryClient.getQueryData<Settings>(keys.settings);
+  if (news.settings && settings && news.settings.updated_at !== settings.updated_at)
+    applySettings({ ...news.settings, user_id });
+  if (news.focus.state) applyFocusState({ ...news.focus.state, user_id });
 }

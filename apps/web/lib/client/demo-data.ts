@@ -217,8 +217,9 @@ export function sampleData(): [QueryKey, unknown][] {
       phase: "focus",
       round: k + 1,
       planned_seconds: 1500,
-      actual_seconds: 1500,
-      completed: true,
+      actual_seconds: back === 0 && k === 1 ? 760 : 1500,
+      // One of today's was ended early.
+      completed: back !== 0 || k !== 1,
       started_at: at(-back, 9 + k),
       ended_at: at(-back, 9 + k),
     })),

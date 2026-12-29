@@ -10,6 +10,7 @@ import { TrashIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
 import { cx } from "@/components/ui/cx";
 import { toggleTask } from "@/lib/client/complete";
+import { wroteOver } from "@/lib/client/data/core";
 import { deleteTask, updateTask } from "@/lib/client/data/tasks";
 
 export interface TaskSheetProps {
@@ -38,11 +39,18 @@ export function TaskSheet({ task: current, onClose, lists, today, weekStart }: T
   // user changed it from that, so an open sheet never puts an old name or note back over an
   // edit made meanwhile on another device; untouched fields simply follow the task.
   const base = useRef({ name: "", description: "" });
+  const writing = useRef({ name, description });
+  useEffect(() => {
+    writing.current = { name, description };
+  });
+  /** What another device wrote into a field while the user was writing in it. */
+  const theirs = useRef<{ name?: string; description?: string }>({});
   useEffect(() => {
     if (task) {
       setName(task.name);
       setDescription(task.description ?? "");
       base.current = { name: task.name, description: task.description ?? "" };
+      theirs.current = {};
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task?.id]);
@@ -50,14 +58,17 @@ export function TaskSheet({ task: current, onClose, lists, today, weekStart }: T
     if (!task) return;
     const was = base.current.name;
     base.current.name = task.name;
-    setName((mine) => (mine === was ? task.name : mine));
+    if (writing.current.name.trim() !== was && task.name !== was) theirs.current.name = task.name;
+    else setName(task.name);
   }, [task?.name]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!task) return;
-    const theirs = task.description ?? "";
+    const now = task.description ?? "";
     const was = base.current.description;
-    base.current.description = theirs;
-    setDescription((mine) => (mine === was ? theirs : mine));
+    base.current.description = now;
+    if (writing.current.description.trim() !== was.trim() && now !== was)
+      theirs.current.description = now;
+    else setDescription(now);
   }, [task?.description]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Going to the background may be the last thing this page does: save what was typed.
@@ -74,11 +85,18 @@ export function TaskSheet({ task: current, onClose, lists, today, weekStart }: T
 
   if (!task) return null;
 
+  const both = (column: "name" | "description", mine: string) => {
+    const other = theirs.current[column];
+    delete theirs.current[column];
+    if (other !== undefined && other.trim() !== mine)
+      wroteOver("sp_tasks", task.id, column, mine, other);
+  };
   const commitName = () => {
     const trimmed = name.trim();
     if (!trimmed) setName(task.name);
     else if (trimmed !== base.current.name) {
       base.current.name = trimmed;
+      both("name", trimmed);
       updateTask(task.id, { name: trimmed });
     }
   };
@@ -86,6 +104,7 @@ export function TaskSheet({ task: current, onClose, lists, today, weekStart }: T
     const next = description.trim();
     if (next !== base.current.description.trim()) {
       base.current.description = next;
+      both("description", next);
       updateTask(task.id, { description: next || null });
     }
   };

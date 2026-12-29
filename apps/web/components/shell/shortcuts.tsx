@@ -18,7 +18,7 @@ function typing(target: EventTarget | null): boolean {
   );
 }
 
-/** Global keys: N new task, 1–5 pages. (Space on Focus and ⌘K live with their features.) */
+/** Global keys: / search, N new task, 1–5 pages. (Space on Focus and ⌘K live with their features.) */
 export function Shortcuts() {
   const router = useRouter();
   const pathname = usePath();
@@ -27,7 +27,16 @@ export function Shortcuts() {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(e.target)) return;
       // Leave keys alone while a dialog, sheet or the lock screen is open.
-      if (document.querySelector('[role="dialog"]') || useUi.getState().locked) return;
+      if (
+        document.querySelector('[role="dialog"], [role="alertdialog"]') ||
+        useUi.getState().locked
+      )
+        return;
+      if (e.key === "/") {
+        e.preventDefault();
+        useUi.getState().setCommandOpen(true);
+        return;
+      }
       if (e.key === "n" || e.key === "N") {
         e.preventDefault();
         if (pathname !== "/tasks") router.push(here("/tasks"));

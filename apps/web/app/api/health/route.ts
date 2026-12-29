@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getConfig } from "@/lib/server/config";
 import { schedulerRunning } from "@/lib/server/scheduler";
-import { APP_VERSION } from "@/lib/server/version";
+import { APP_BUILD, APP_VERSION } from "@/lib/version";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +21,7 @@ export function GET() {
     {
       status: "ok",
       version: APP_VERSION,
+      build: APP_BUILD,
       ...state,
       scheduler: schedulerRunning(),
       time: new Date().toISOString(),

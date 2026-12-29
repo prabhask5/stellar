@@ -6,7 +6,7 @@ import {
   clearLockout,
   ensureConfigured,
   expect,
-  PIN,
+  PASSCODE,
   SHOTS_DIR,
   sql,
   test,
@@ -44,7 +44,8 @@ async function connect(popup: Page, appUrl: string): Promise<void> {
   await popup.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(popup.getByRole("status").filter({ hasText: "Found your planner" })).toBeVisible();
   // The last digit sends it.
-  for (const digit of PIN) await popup.getByRole("button", { name: digit, exact: true }).click();
+  for (const digit of PASSCODE)
+    await popup.getByRole("button", { name: digit, exact: true }).click();
   await expect(popup.getByTestId("timer-clock")).toHaveText("25:00", { timeout: 20_000 });
 }
 
@@ -100,7 +101,7 @@ test.describe("browser extension", () => {
     );
   });
 
-  test("connects with URL and PIN, mirrors the timer, and hard-blocks sites during focus", async ({
+  test("connects with URL and passcode, mirrors the timer, and hard-blocks sites during focus", async ({
     baseURL,
   }) => {
     const { context, id, dir } = await launch(baseURL!);
@@ -110,14 +111,12 @@ test.describe("browser extension", () => {
       await popup.goto(`chrome-extension://${id}/popup.html`);
       await expect(popup.getByRole("heading", { name: "Find your planner" })).toBeVisible();
 
-      // A wrong PIN is refused with the server's generic message.
+      // A wrong passcode is refused with the server's generic message.
       await popup.getByLabel("Address").fill(baseURL!);
       await popup.getByRole("button", { name: "Connect", exact: true }).click();
       for (const digit of "000000")
         await popup.getByRole("button", { name: digit, exact: true }).click();
-      await expect(
-        popup.getByRole("alert").filter({ hasText: "That PIN didn't work" }),
-      ).toBeVisible();
+      await expect(popup.getByRole("alert").filter({ hasText: "Not that one." })).toBeVisible();
       await popup.getByRole("button", { name: "Use a different address" }).click();
 
       await connect(popup, baseURL!);

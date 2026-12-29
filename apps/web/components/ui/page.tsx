@@ -75,7 +75,7 @@ export function Page({
   useEffect(() => {
     const main = ref.current;
     if (!main || typeof IntersectionObserver === "undefined") return;
-    if (window.matchMedia("(min-width: 768px)").matches) return;
+    if (window.matchMedia("(min-width: 900px)").matches) return;
     const h1 = main.querySelector("h1");
     if (titleEl.current) titleEl.current.textContent = (h1?.textContent ?? "").trim();
     if (!h1 || h1 === watched.current) return;

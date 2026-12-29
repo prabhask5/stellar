@@ -811,7 +811,7 @@ describe.skipIf(!available)("database behaviour", () => {
       expect(n.rows[0].n).toBe(2);
       await expect(
         asUser(db, b, (q) => q('select sp_import(\'{"format":"other"}\'::jsonb)')),
-      ).rejects.toThrow(/not a Stellar Planner export/);
+      ).rejects.toThrow(/not a Stellar export/);
     });
   });
 });

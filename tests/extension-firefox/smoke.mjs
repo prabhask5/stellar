@@ -22,7 +22,7 @@ const { version } = JSON.parse(
 const XPI = path.join(root, `apps/extension/.output/stellar-focus-${version}-firefox.zip`);
 const PORT = process.env.SMOKE_PORT ?? "3101";
 const APP = `http://127.0.0.1:${PORT}`;
-const PIN = "246810";
+const passcode = "246810";
 const DATA_DIR = path.join(here, ".tmp/data");
 const GECKO_ID = "stellar-focus@stellar.local";
 const UUID = "5e1a7000-0000-4000-8000-000000000001";
@@ -93,7 +93,11 @@ async function prepare() {
   const migrated = await post("/api/setup/migrate");
   if (!migrated.includes('"type":"result","ok":true'))
     throw new Error(`Migrations failed: ${migrated.slice(-300)}`);
-  await post("/api/setup/pin", { pin: PIN, confirm: PIN, device: { name: "Smoke", kind: "web" } });
+  await post("/api/setup/passcode", {
+    passcode: passcode,
+    confirm: passcode,
+    device: { name: "Smoke", kind: "web" },
+  });
   await seed({ databaseUrl: env.DATABASE_URL });
   // An idle timer and no extension device left from an earlier run.
   const db = new pg.Client({ connectionString: env.DATABASE_URL });
@@ -219,7 +223,7 @@ try {
     return await driver.wait(async () => (await text("[role='alert']")) || false, 20_000);
   });
 
-  await step("connect: URL then PIN", async () => {
+  await step("connect: URL then passcode", async () => {
     const input = await driver.findElement(By.css("input"));
     await input.clear();
     await input.sendKeys(APP);
@@ -228,7 +232,7 @@ try {
       until.elementLocated(By.xpath("//*[@role='status'][contains(., 'Found your planner')]")),
       20_000,
     );
-    for (const d of PIN) await click(`//button[normalize-space()='${d}']`);
+    for (const d of passcode) await click(`//button[normalize-space()='${d}']`);
     // Its last digit sends it.
     await driver.wait(until.elementLocated(By.css("[data-testid='timer-clock']")), 25_000);
     await driver.wait(

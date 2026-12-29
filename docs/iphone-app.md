@@ -1,23 +1,23 @@
 # What an iPhone app needs from the server
 
-Two things: the server's address, and an API token (`sp_…`, from **Settings → API tokens**). Every request goes to that one address with `Authorization: Bearer sp_…`. There is no PIN, no Supabase address or key, and no second host. If something like Cloudflare Access stands in front of the planner, only `/api` has to be open.
+Two things: the server's address, and an API token (`sp_…`, from **Settings → API tokens**). Every request goes to that one address with `Authorization: Bearer sp_…`. There is no passcode, no Supabase address or key, and no second host. If something like Cloudflare Access stands in front of the planner, only `/api` has to be open.
 
 This page is the order in which to use the API. The full description of every endpoint is at `/api/v1/openapi.json` on a running instance.
 
 ## 1. Connect
 
-1. `GET /api/v1/instance` needs no token. It says whether there is a planner at this address, that it is set up, and whether it can send Apple pushes (`applePush`).
+1. `GET /api/v1/instance` needs no token. It says whether there is a planner at this address, that it is set up, and whether it can send Apple pushes (`apple_push`).
 2. `POST /api/v1/devices` with `{ "name": "Ada's iPhone" }` makes the phone a device of the owner's. The answer has its `id` and its `star`. From now on every change made with this token carries that id in `changed_by`, and the phone is in the web app's sky and in Settings. Sending it again changes the name and nothing else, so send it on every launch.
 3. Keep the address and the token in the Keychain.
 
-| Answer           | What it means                                                                                                                                                                    |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `401`            | The token is wrong or was revoked. Its device and its push tokens are gone, too. Ask for a new token                                                                             |
-| `403`            | Not for a token: signing in and out with the PIN, changing it, the connection, making and revoking tokens, and what only a browser or the owner's settings need (web push, keys) |
-| `429`, `503`     | Wait for as long as `Retry-After` says                                                                                                                                           |
-| `409` on a write | See section 4                                                                                                                                                                    |
+| Answer           | What it means                                                                                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `401`            | The token is wrong or was stopped. Its device and its push tokens are gone, too. Ask for a new token                                                         |
+| `403`            | Not for a token: signing in and out, the passcode and passkeys, making and stopping tokens, saying where the database is, and web push, which is a browser's |
+| `429`, `503`     | Wait for as long as `Retry-After` says                                                                                                                       |
+| `409` on a write | See section 4                                                                                                                                                |
 
-To leave, `DELETE /api/v1/devices/{id}` with its own id takes the phone off the list of devices and forgets its push tokens. The token still works until the owner revokes it.
+To leave, `DELETE /api/v1/devices/{id}` with its own id takes the phone off the list of devices and forgets its push tokens. The token still works until the owner stops it.
 
 ## 2. Fill the local store, then keep up
 
@@ -51,7 +51,7 @@ The rules for the phone:
 
 1. Do the first sync, then open `/live`.
 2. On `ready` and on every `change`, sync from the last cursor. Skip it when the event's `server_time` is not newer than the cursor you have.
-3. When the stream ends or fails, open it again after 1 second, then 2, 4 and so on up to 30. Sync after every reconnect. A `401` is final: the token was revoked.
+3. When the stream ends or fails, open it again after 1 second, then 2, 4 and so on up to 30. Sync after every reconnect. A `401` is final: the token was stopped.
 4. Nothing for 45 seconds, not even a beat, means the line is dead. Close it and go to 3.
 5. If `/live` is missing (`404`, an older server) or keeps failing, sync every 2 seconds while the app is open.
 6. In the background, close the stream. On coming back, connect and sync.
@@ -87,7 +87,7 @@ Every change goes into the phone's own store and into a queue on the phone first
 | `PUT /routines/{id}/logs/{date}` | It sets the day's result                                               |
 | `POST /focus/actions`            | `expectedVersion`: a late action answers `409` with the timer as it is |
 
-An answer of `400`, `403` or `404` is final: drop the change and sync. Anything else, or no answer, is worth another try later.
+An answer of `400`, `403` or `404` is final: take the change out of the queue, keep what the owner wrote where they can look at it, and sync. Anything else, or no answer, is worth another try later.
 
 The phone's own writes come back as a `change` like anybody's. While the queue still holds a change to a row, keep the phone's version of that row over the one in the sync.
 

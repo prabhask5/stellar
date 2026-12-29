@@ -3,19 +3,21 @@
  * send to its own server is answered here (see `ask` in demo.ts), and so is every table that is
  * not in memory yet. Nothing leaves the browser.
  *
- * `world` says how things are going out there. The demo's scenes (components/demo) change it to
+ * `world` says how things are going out there. The demo's journeys (components/demo) change it to
  * show what cannot be seen on a good day: a server that takes its time or does not answer, a
- * wrong key, tables that cannot be made, a PIN that is locked out.
+ * wrong key, tables that cannot be made, a passcode that is locked out.
  */
-import type { ApiToken, DeviceInfo } from "@stellar/shared";
+import type { ApiToken, DeviceInfo, Passkey } from "@stellar/shared";
+import { APP_VERSION } from "../version";
 import type { QueryKey } from "@tanstack/react-query";
 import { getRows, keys, queryClient } from "./cache";
 import { sampleData } from "./demo-data";
 import { pretend, type RequestRecord } from "./diagnostics";
+import { writeLock } from "./lock";
 import type { PushStatus, TestPushResult } from "./push";
 import { useSync } from "./sync-store";
 
-export const DEMO_PIN = "123456";
+export const DEMO_PASSCODE = "123456";
 
 export interface World {
   /** What is not in memory yet: answered at once, still on its way, or not coming. */
@@ -24,21 +26,29 @@ export interface World {
   empty: boolean;
   /** How long an answer takes. */
   ms: number;
+  /** One table after another, so far apart: what a new device has to wait for. */
+  trickle: number;
   /** The server does not answer at all. */
   silent: boolean;
   /** How far setup has come. */
   setup: "new" | "connected" | "tables" | "reset" | "complete";
   /** The keys and the secret come from the environment. */
   env: boolean;
-  /** RESET_PIN is still set. */
-  resetPin: boolean;
+  /** RESET_PASSCODE is still set. */
+  resetPasscode: boolean;
   keys: "right" | "wrong" | "unreachable";
+  /** Supabase tells of changes as they happen. */
+  live: boolean;
+  /** There is nothing new in a file that is brought in. */
+  known: boolean;
   migrate: "works" | "fails" | "drops" | "by-hand";
   /** The SQL that was run by hand has arrived. */
   verified: boolean;
-  /** PIN attempts left before it locks, and for how long it does. */
+  /** Passcode attempts left before it locks, and for how long it does. */
   attempts: number;
   lockSeconds: number;
+  /** There are passkeys, one of them of this device. */
+  passkeys: boolean;
   push: "off" | "on" | "blocked" | "needs-install" | "unsupported";
   pushTest: "arrives" | "outdated" | "refused";
   /** The connection as Settings finds it. */
@@ -47,7 +57,7 @@ export interface World {
   tokens: boolean;
   /** Signed in long ago, and not here now. */
   oldDevices: boolean;
-  /** A Postgres connection string is saved: devices can be signed out one by one. */
+  /** The server has a way to the database itself: devices can be signed out one by one. */
   database: boolean;
 }
 
@@ -55,15 +65,19 @@ const GOOD_DAY: World = {
   tables: "here",
   empty: false,
   ms: 260,
+  trickle: 0,
   silent: false,
   setup: "new",
   env: false,
-  resetPin: false,
+  resetPasscode: false,
   keys: "right",
+  live: true,
+  known: false,
   migrate: "works",
   verified: true,
   attempts: 5,
   lockSeconds: 30,
+  passkeys: false,
   push: "off",
   pushTest: "arrives",
   connection: "good",
@@ -82,6 +96,10 @@ const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOSt
 let sample = new Map<string, unknown>();
 let devices: DeviceInfo[] = [];
 let tokens: ApiToken[] = [];
+let passkeys: Passkey[] = [];
+/** The one there is by now. */
+let passcode = DEMO_PASSCODE;
+export const demoPasscode = (): string => passcode;
 let made = 0;
 let asking = new Set<() => void>();
 
@@ -107,6 +125,7 @@ const token = (id: string, name: string, hint: string, used: number | null): Api
 export function reset(change: Partial<World> = {}): void {
   Object.assign(world, GOOD_DAY, change);
   made = 0;
+  asked = 0;
   sample = new Map(
     sampleData().map(([key, data]) => [
       JSON.stringify(key),
@@ -114,6 +133,7 @@ export function reset(change: Partial<World> = {}): void {
     ]),
   );
   accounts();
+  locks();
   release();
 }
 
@@ -128,12 +148,45 @@ function unused(key: QueryKey, data: unknown): unknown {
 }
 
 /** Another list of devices or of tokens, while everything else stays as it is. */
-export function remake(how: Pick<Partial<World>, "oldDevices" | "tokens">): void {
+export function remake(how: Pick<Partial<World>, "oldDevices" | "tokens" | "passkeys">): void {
   Object.assign(world, how);
   accounts();
 }
 
+const passkey = (id: string, name: string, added: number, used: number | null): Passkey => ({
+  id,
+  name,
+  host: window.location.hostname,
+  created_at: ago(added),
+  last_used_at: used === null ? null : ago(used),
+});
+
+/** What the lock checks the demo's passcode against, as `makeVerifier` would have it. */
+const VERIFIER =
+  "$argon2id$v=19$m=32768,t=2,p=1$c3RlbGxhciBkZW1vIDAxLg$mJaX6EAquyVHHm5GS8FKh1ovNNdBbgDRnbXHxKELCpA";
+
+/** The device knows the passcode there is, and the lock is off. */
+function locks(): void {
+  writeLock({
+    verifier: VERIFIER,
+    length: DEMO_PASSCODE.length,
+    after: null,
+    version: 1,
+    stale: false,
+    fails: 0,
+    until: 0,
+    passkeys: world.passkeys ? ["demo-passkey-1"] : [],
+  });
+}
+
 function accounts(): void {
+  passcode = DEMO_PASSCODE;
+  passkeys = world.passkeys
+    ? [
+        passkey("demo-passkey-1", "Safari on iPhone", 40, 1),
+        passkey("demo-passkey-2", "Chrome on Mac", 60 * 24 * 24, 60 * 24),
+      ]
+    : [];
   devices = [
     device("This browser", "web", 0),
     device("iPhone", "pwa", 1),
@@ -176,51 +229,38 @@ export function seed(): void {
     if (world.tables === "here") queryClient.setQueryData(queryKey, data);
     else void queryClient.resetQueries({ queryKey, exact: true });
   }
-  for (const queryKey of [keys.devices, keys.apiTokens, ["connection"], ["apple-push"]])
+  for (const queryKey of [
+    keys.devices,
+    keys.apiTokens,
+    ["passkeys"],
+    ["connection"],
+    ["apple-push"],
+  ])
     void queryClient.invalidateQueries({ queryKey });
-}
-
-const BOOT = "sp-demo-boot";
-export interface Boot {
-  world?: Partial<World>;
-  /** Nothing is stored on this device: the flight home. */
-  fresh?: boolean;
-}
-
-/** The app is about to be opened anew, like this. */
-export function bootWith(boot: Boot): void {
-  try {
-    sessionStorage.setItem(BOOT, JSON.stringify(boot));
-  } catch {
-    // Without storage the app opens on a good day.
-  }
 }
 
 let begun = false;
 
 /**
  * The app has opened. Asked by its pages and by the demo's controls, whichever come first; and
- * by the pages again when they are come back to from the PIN screen or setup. Then everything is
+ * by the pages again when they are come back to from the passcode screen or setup. Then everything is
  * as it was left.
  */
 export function begin(): void {
   if (begun) return;
   begun = true;
-  let boot: Boot = {};
-  try {
-    boot = JSON.parse(sessionStorage.getItem(BOOT) ?? "{}") as Boot;
-    sessionStorage.removeItem(BOOT);
-  } catch {
-    // ignored
-  }
-  reset(boot.world);
+  reset();
   seed();
   pretend(traffic());
-  useSync.setState({ realtime: "connected", devices: 3, fresh: boot.fresh ?? false });
+  useSync.setState({ realtime: "connected", devices: 3 });
 }
+
+/** How many tables were asked for since the journey began. */
+let asked = 0;
 
 /** One table, for whoever does not have it in memory. */
 export async function sampleOf(key: QueryKey): Promise<unknown> {
+  if (world.trickle > 0) await wait(world.trickle * ++asked);
   while (world.tables === "coming") await new Promise<void>((go) => asking.add(go));
   if (world.tables === "lost") {
     await wait(world.ms);
@@ -279,16 +319,16 @@ const setupState = () => ({
     {
       new: "connect",
       connected: "database",
-      tables: "pin",
-      reset: "pin",
+      tables: "passcode",
+      reset: "passcode",
       complete: "complete",
     } as const
   )[world.setup],
   configured: world.setup === "complete",
   firstRun: world.setup !== "reset",
-  pinReset: world.setup === "reset",
-  resetPinEnv: world.resetPin,
-  version: "1.0.0",
+  passcodeReset: world.setup === "reset",
+  resetPasscodeEnv: world.resetPasscode,
+  version: APP_VERSION,
   latestSchemaVersion: MIGRATIONS.length,
   appSecretSource: world.env ? "env" : "file",
   fromEnv: {
@@ -334,7 +374,25 @@ function checks(url: string) {
           "Use SERVICE_ROLE_KEY. It is only stored on this server, encrypted.",
         )
       : check("service", "Service role key", true, "The service role key works."),
+    ...(wrong
+      ? []
+      : [check("live", "Live updates", world.live, "Changes are told as they happen.")]),
   ];
+}
+
+/** One field of the setup, as the real one would find it. */
+function checkField(field: string, body: Body): { ok: boolean | null; message: string } {
+  const right = { ok: true, message: "" };
+  if (field === "url")
+    return world.keys === "unreachable"
+      ? { ok: false, message: "Nothing answers there (ECONNREFUSED)." }
+      : right;
+  if (field === "serviceRoleKey" && body.serviceRoleKey === body.anonKey)
+    return {
+      ok: false,
+      message: "That is the anon key again. The service role key is the other one.",
+    };
+  return right;
 }
 
 /** By the names of the real ones, in their order (a unit test compares them). */
@@ -356,6 +414,7 @@ export const MIGRATIONS = [
   "api_tokens",
   "live",
   "every_action",
+  "passcode_and_lock",
 ];
 
 /** The making of the tables, told line by line as it happens. */
@@ -417,17 +476,17 @@ const verify = () =>
           ok: false,
           schemaVersion: null,
           latestVersion: MIGRATIONS.length,
-          message: "The Stellar Planner tables were not found yet. Run the SQL, then verify again.",
+          message: "The Stellar tables were not found yet. Run the SQL, then verify again.",
         },
   );
 
-function checkPin(pin: unknown): Response {
-  if (world.attempts > 0 && pin === DEMO_PIN) {
+function checkPasscode(typed: unknown): Response {
+  if (world.attempts > 0 && typed === passcode) {
     world.attempts = GOOD_DAY.attempts;
-    return json({ ok: true });
+    return json({ ok: true, passcode_version: 1 });
   }
   world.attempts = Math.max(0, world.attempts - 1);
-  if (world.attempts > 0) return refuse(401, "unauthorized", "That PIN didn't work. Try again.");
+  if (world.attempts > 0) return refuse(401, "unauthorized", "Not that one.");
   // The next one may be right again.
   world.attempts = 1;
   return refuse(
@@ -475,12 +534,21 @@ type Body = Record<string, unknown>;
 function route(method: string, path: string, body: Body): Response {
   switch (`${method} ${path}`) {
     case "GET /api/v1/instance":
-      return json({ name: "Stellar Planner", pinLength: DEMO_PIN.length });
+      return json({
+        name: "Stellar",
+        version: APP_VERSION,
+        api_version: 1,
+        configured: world.setup === "complete" || world.setup === "new",
+        passcode_length: passcode.length,
+        passcode_version: 1,
+        passkeys: passkeys.map((p) => p.id),
+        apple_push: world.apple,
+      });
     case "GET /api/setup/state":
       return json(setupState());
     case "POST /api/setup/connect": {
       const all = checks(String(body.url || URL_SHOWN));
-      const ok = all.every((c) => c.ok);
+      const ok = all.every((c) => c.ok || c.id === "live");
       if (ok && !body.dryRun) world.setup = "connected";
       return json({ ok, url: URL_SHOWN, saved: ok, checks: all });
     }
@@ -502,17 +570,37 @@ function route(method: string, path: string, body: Body): Response {
         hasDatabaseUrl: world.database,
         fromEnv: { supabaseUrl: false, anonKey: false, serviceRoleKey: false, databaseUrl: false },
         appSecretSource: world.env ? "env" : "file",
-        resetPinEnv: world.resetPin,
-        version: "1.0.0",
+        resetPasscodeEnv: world.resetPasscode,
+        updates: world.database ? "itself" : "manual",
+        version: APP_VERSION,
       });
     }
-    case "POST /api/v1/auth/pin":
-    case "POST /api/v1/auth/unlock":
-      return checkPin(body.pin);
-    case "POST /api/v1/auth/pin/change":
-      return checkPin(body.current_pin);
+    case "POST /api/setup/check":
+      return json(checkField(String(body.field), body));
+    case "POST /api/setup/passcode":
+      passcode = String(body.passcode);
+      return json({ ok: true });
+    case "GET /api/v1/auth/passkeys":
+      return json({ data: passkeys });
+    case "POST /api/v1/auth/passkey/options":
+    case "POST /api/v1/auth/passkeys/options":
+      return json({ challenge: "" });
+    case "POST /api/v1/auth/passkey":
+      return json({ ok: true });
+    case "POST /api/v1/auth/passkeys": {
+      const row = passkey(`demo-passkey-${++made}`, String(body.name), 0, null);
+      passkeys = [...passkeys, row];
+      return json(row, 201);
+    }
+    case "POST /api/v1/auth/passcode":
+      return checkPasscode(body.passcode);
+    case "POST /api/v1/auth/passcode/change": {
+      const answer = checkPasscode(body.current_passcode);
+      if (answer.ok) passcode = String(body.new_passcode);
+      return answer;
+    }
     case "GET /api/health":
-      return json({ status: "ok", version: "1.0.0" });
+      return json({ status: "ok", version: APP_VERSION });
     case "GET /api/v1/devices":
       return json({ data: devices, can_revoke: world.database });
     case "GET /api/v1/tokens":
@@ -537,9 +625,10 @@ function route(method: string, path: string, body: Body): Response {
     case "GET /api/v1/export":
       return json(exported());
     case "POST /api/v1/import":
-      return json({ imported: { tasks: 24, goals: 6, routines: 4, routine_logs: 118 } });
+      return json({
+        imported: world.known ? {} : { tasks: 24, goals: 6, routines: 4, routine_logs: 118 },
+      });
     // What only has to have been heard.
-    case "POST /api/setup/pin":
     case "PUT /api/v1/settings":
     case "POST /api/v1/auth/logout":
     case "POST /api/v1/auth/logout-everywhere":
@@ -549,6 +638,7 @@ function route(method: string, path: string, body: Body): Response {
     const id = path.slice(path.lastIndexOf("/") + 1);
     devices = devices.filter((d) => d.id !== id);
     tokens = tokens.filter((t) => t.id !== id);
+    passkeys = passkeys.filter((p) => p.id !== id);
     return json({ ok: true });
   }
   return refuse(404, "not_found", "Not available in the demo.");

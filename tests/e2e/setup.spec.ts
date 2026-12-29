@@ -5,10 +5,10 @@ import {
   ANON_KEY,
   clearLockout,
   DATABASE_URL,
-  enterPin,
+  enterPasscode,
   expect,
   hydrated,
-  PIN,
+  PASSCODE,
   resetInstance,
   SERVICE_KEY,
   SHOTS_DIR,
@@ -18,7 +18,7 @@ import {
   uniqueIp,
 } from "./support/helpers";
 
-test.describe("setup wizard", () => {
+test.describe("setup", () => {
   test.beforeEach(async () => {
     await resetInstance();
     clearLockout();
@@ -31,83 +31,101 @@ test.describe("setup wizard", () => {
     }
     const instance = await (await request.get("/api/v1/instance")).json();
     expect(instance).toMatchObject({
-      name: "Stellar Planner",
-      apiVersion: 1,
+      name: "Stellar",
+      api_version: 1,
       configured: false,
       supabaseUrl: null,
       supabaseAnonKey: null,
     });
-    const pin = await request.post("/api/v1/auth/pin", {
-      data: { pin: PIN, device: { name: "x", kind: "web" } },
+    const passcode = await request.post("/api/v1/auth/passcode", {
+      data: { passcode: PASSCODE, device: { name: "x", kind: "web" } },
     });
-    expect(pin.status()).toBe(503);
-    expect((await pin.json()).error.code).toBe("not_configured");
+    expect(passcode.status()).toBe(503);
+    expect((await passcode.json()).error.code).toBe("not_configured");
   });
 
-  test("full flow: connect, migrate, PIN, profile, done", async ({ page, shot }, info) => {
+  test("three pages: where it lives, a passcode, and what it wants to know", async ({
+    page,
+    shot,
+  }, info) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Stellar Planner" })).toBeVisible();
-    await expect(page.getByText("/data/secret")).toBeVisible();
-    await shot("setup-1-welcome");
-    await page.getByRole("button", { name: "Get started" }).click();
+    const at = (step: string) => page.locator(`[data-testid="setup"][data-at="${step}"]`);
+    await expect(at("connect")).toBeVisible();
+    await expect(page.getByText("1 of 3")).toBeVisible();
+    await shot("setup-1");
 
-    // Connect: a sloppy URL is normalised, and the checks say so.
-    await expect(page.getByRole("heading", { name: "Connect your Supabase" })).toBeVisible();
-    await page.getByLabel("Address").fill(`  ${SUPABASE_URL.replace("http://", "")}/rest/v1/  `);
-    await page.getByLabel("Public key").fill("not-a-real-key");
-    await page.getByLabel("Secret key").fill(SERVICE_KEY);
-    await page.getByRole("button", { name: "Check and continue" }).click();
-    const checks = page.getByTestId("checks");
-    await expect(checks.locator('[data-ok="false"]').first()).toBeVisible();
-    await expect(checks).toContainText(`Found Supabase at ${SUPABASE_URL}`);
-    await expect(checks).toContainText("rejected the anon key");
-    await shot("setup-2-connect-error");
+    // Each field is looked at as it is left, and says in words what is wrong. A sloppy address is put
+    // right.
+    const address = page.getByLabel("Supabase address");
+    const publicKey = page.getByLabel("Anon key");
+    const secret = page.getByLabel("Service role key");
+    await address.fill(`  ${SUPABASE_URL.replace("http://", "")}/rest/v1/  `);
+    await address.blur();
+    await publicKey.fill(ANON_KEY);
+    await secret.fill(ANON_KEY);
+    await secret.blur();
+    await expect(page.getByText("That is the anon key again.")).toBeVisible();
+    await shot("setup-1-wrong");
+    await secret.fill(SERVICE_KEY);
+    await secret.blur();
+    await expect(page.getByText("That is the anon key again.")).toHaveCount(0);
+    await publicKey.fill("not-a-real-key");
+    await page.getByRole("button", { name: "Connect" }).click();
+    await expect(page.getByTestId("setup-said")).not.toBeEmpty();
+    await expect(page.getByTestId("checks").locator("[data-ok]")).toHaveCount(1);
+    await publicKey.fill(ANON_KEY);
+    await page.getByText("The tables can’t be made with the keys alone?").click();
+    await page.getByLabel("Postgres connection string").fill(DATABASE_URL);
+    await page.getByRole("button", { name: "Connect" }).click();
 
-    await page.getByLabel("Public key").fill(ANON_KEY);
-    await page.getByLabel(/Postgres connection string/).fill(DATABASE_URL);
-    await page.getByRole("button", { name: "Check and continue" }).click();
+    // It ticks off what it reached, and goes on by itself.
+    await expect(page.getByTestId("checks").locator("[data-ok]")).toHaveCount(4, {
+      timeout: 30_000,
+    });
+    await expect(at("passcode")).toBeVisible();
+    expect(
+      (await sql<{ n: number }>("select max(version)::int as n from sp_schema_version"))[0]!.n,
+    ).toBe(LATEST_SCHEMA_VERSION);
 
-    // Database: migrations run automatically with a progress list.
-    await expect(page.getByRole("heading", { name: "The tables are there" })).toBeVisible();
-    await expect(page.getByTestId("db-ready")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId("migrations").locator("li")).toHaveCount(LATEST_SCHEMA_VERSION);
-    await expect(page.getByTestId("migrations").locator('[data-status="failed"]')).toHaveCount(0);
-    await shot("setup-3-database");
-    await page.getByRole("button", { name: "Continue" }).click();
+    // Back, and nothing typed is lost.
+    await page.getByRole("button", { name: "Back" }).click();
+    await expect(at("connect")).toBeVisible();
+    await expect(address).toHaveValue(SUPABASE_URL);
+    await expect(publicKey).toHaveValue(ANON_KEY);
+    await expect(secret).toHaveValue(SERVICE_KEY);
+    await page.getByRole("button", { name: /^(Connect|Go on)$/ }).click();
+    await expect(at("passcode")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("2 of 3")).toBeVisible();
 
-    // PIN: entered twice; a mismatch starts over.
-    await expect(page.getByRole("heading", { name: "Create your PIN" })).toBeVisible();
-    await expect(page.getByLabel("Keypad")).toBeVisible();
-    await shot("setup-4-pin");
-    // Six digits are sent by the last of them; more are asked for.
-    await page.getByRole("button", { name: "Use a longer PIN" }).click();
-    await enterPin(page, `${PIN}7`, info.project.name);
-    await expect(page.getByRole("button", { name: "Next" })).toBeVisible();
-    await page.getByRole("button", { name: "Delete" }).click();
-    await page.getByRole("button", { name: "Next" }).click();
-    await expect(page.getByRole("heading", { name: "Enter it again" })).toBeVisible();
-    await enterPin(page, "111111", info.project.name);
-    await expect(page.getByText("Those didn't match. Start again.")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Create your PIN" })).toBeVisible();
-    await page.getByRole("button", { name: "Use 6 digits" }).click();
-    await enterPin(page, PIN, info.project.name);
-    await expect(page.getByRole("heading", { name: "Enter it again" })).toBeVisible();
-    await enterPin(page, PIN, info.project.name);
+    // Six digits, or up to twelve; sent by the last, and once more to be sure. Another one the second
+    // time starts over.
+    const dots = page.getByTestId("choosing").getByRole("status");
+    await shot("setup-2");
+    for (let i = 7; i <= 12; i++) {
+      await page.getByRole("button", { name: /^Longer/ }).click();
+      await expect(dots).toHaveAccessibleName(`0 of ${i} digits`);
+    }
+    await expect(page.getByRole("button", { name: /^Longer/ })).toHaveCount(0);
+    await enterPasscode(page, "123456789012", info.project.name);
+    await expect(page.locator('[data-ask="again"]')).toBeVisible();
+    await enterPasscode(page, "123456789013", info.project.name);
+    await expect(page.getByText("That was another one. From the start.")).toBeVisible();
+    await expect(page.locator('[data-ask="fresh"]')).toBeVisible();
+    await expect(dots).toHaveAccessibleName("0 of 6 digits");
+    await enterPasscode(page, PASSCODE, info.project.name);
+    await expect(page.locator('[data-ask="again"]')).toBeVisible();
+    await enterPasscode(page, PASSCODE, info.project.name);
 
-    // About you
-    await expect(page.getByRole("heading", { name: "About you" })).toBeVisible({ timeout: 20_000 });
-    await expect(page).toHaveURL(/step=profile/);
-    await page.getByLabel("Time zone").selectOption("Europe/Berlin");
-    await page.getByRole("radio", { name: "Sunday" }).click();
-    await page.getByLabel("Birthdate").fill("1990-05-17");
-    await page.getByLabel("Lifespan").fill("90");
-    await shot("setup-5-profile");
-    await page.getByRole("button", { name: "Continue" }).click();
-
-    // Done
-    await expect(page.getByRole("heading", { name: "You’re all set" })).toBeVisible();
+    // A passkey is offered where there can be one: not at an address that is a number.
+    await expect(at("days")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText("3 of 3")).toBeVisible();
+    await expect(page.getByText("Two things to do on your server")).toBeVisible();
     await expect(page.getByText("GOTRUE_DISABLE_SIGNUP=true")).toBeVisible();
-    await shot("setup-6-done");
+    await expect(page.getByText("/data").first()).toBeVisible();
+    await page.getByLabel("Time zone").selectOption("Europe/Berlin");
+    await page.getByLabel("The week starts on").selectOption("0");
+    await page.getByLabel("Birthdate").fill("1990-05-17");
+    await shot("setup-3");
     await page.getByRole("button", { name: "Enter your universe" }).click();
     await expect(page).toHaveURL(/\/$/);
 
@@ -124,7 +142,7 @@ test.describe("setup wizard", () => {
       timezone: "Europe/Berlin",
       week_start: 0,
       birthdate: "1990-05-17",
-      lifespan_years: 90,
+      lifespan_years: 85,
     });
     const devices = await sql(
       "select name, kind, auth_session_id is not null as linked from sp_devices where user_id = $1",
@@ -133,7 +151,9 @@ test.describe("setup wizard", () => {
     expect(devices).toHaveLength(1);
     expect(devices[0]).toMatchObject({ kind: "web", linked: true });
     const events = await sql("select kind from sp_auth_events where user_id = $1", [owner!.id]);
-    expect(events.map((e) => e.kind)).toContain("pin_success");
+    expect(events.map((e) => e.kind)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/_success$/)]),
+    );
 
     // The session cookie is httpOnly and the instance is now discoverable.
     const cookies = await page.context().cookies();
@@ -146,13 +166,13 @@ test.describe("setup wizard", () => {
       supabaseUrl: SUPABASE_URL,
       supabaseAnonKey: ANON_KEY,
     });
-    expect(instance.vapidPublicKey).toBeTruthy();
+    expect(instance).toMatchObject({ passcode_length: 6, passkeys: [] });
 
     // Setup is closed for good.
     await page.goto("/setup");
     await expect(page).toHaveURL(/\/$/);
-    const again = await page.request.post("/api/setup/pin", {
-      data: { pin: "999999", confirm: "999999", device: { name: "x", kind: "web" } },
+    const again = await page.request.post("/api/setup/passcode", {
+      data: { passcode: "999999", confirm: "999999", device: { name: "x", kind: "web" } },
     });
     expect(again.status()).toBe(403);
   });
@@ -182,32 +202,52 @@ test.describe("setup wizard", () => {
     });
     await page.goto("/setup");
     await hydrated(page);
-    await page.getByRole("button", { name: "Get started" }).click();
-    await page.getByLabel("Address").fill(SUPABASE_URL);
-    await page.getByLabel("Public key").fill(ANON_KEY);
-    await page.getByLabel("Secret key").fill(SERVICE_KEY);
-    await page.getByRole("button", { name: "Check and continue" }).click();
+    await page.getByLabel("Supabase address").fill(SUPABASE_URL);
+    await page.getByLabel("Anon key").fill(ANON_KEY);
+    await page.getByLabel("Service role key").fill(SERVICE_KEY);
+    await page.getByRole("button", { name: "Connect" }).click();
 
-    await expect(
-      page.getByText("Open your Supabase Studio SQL editor, paste, and run it."),
-    ).toBeVisible();
-    const script = await page.getByLabel("Setup SQL").inputValue();
+    // It says how else.
+    const hand = page.getByTestId("by-hand");
+    await expect(hand).toBeVisible({ timeout: 20_000 });
+    const script = await hand.getByLabel("The SQL").inputValue();
     expect(script).toContain("create table if not exists public.sp_schema_version");
     expect(script).toContain("sp_timer_action");
-    await shot("setup-3-database-manual");
+    await shot("setup-1-by-hand");
 
-    // Before the SQL has been run, Verify explains what is missing.
+    // Before the SQL has been run it explains what is missing.
     await sql("drop table if exists public.sp_schema_version cascade");
     await sql("notify pgrst, 'reload schema'");
-    await page.getByRole("button", { name: "Verify" }).click();
-    await expect(page.getByText(/were not found yet|Run the SQL/)).toBeVisible({ timeout: 15_000 });
+    const look = hand.getByRole("button", { name: "Check again" });
+    await look.click();
+    await expect(hand.getByRole("alert")).toContainText(/not found|Run the SQL|not there/i, {
+      timeout: 15_000,
+    });
 
-    // The owner pastes the script into Studio (here: straight into Postgres) and verifies again.
+    // The owner pastes the script into Studio (here: straight into Postgres) and looks again.
     await sql(script);
-    await page.getByRole("button", { name: "Verify" }).click();
-    await expect(page.getByTestId("db-ready")).toBeVisible({ timeout: 15_000 });
-    await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByRole("heading", { name: "Create your PIN" })).toBeVisible();
+    await look.click();
+    await expect(page.locator('[data-testid="setup"][data-at="passcode"]')).toBeVisible({
+      timeout: 15_000,
+    });
     await context.close();
+  });
+
+  test("whoever has not chosen a passcode comes back to where they were", async ({ page }) => {
+    await page.request.post("/api/setup/connect", {
+      data: {
+        url: SUPABASE_URL,
+        anonKey: ANON_KEY,
+        serviceRoleKey: SERVICE_KEY,
+        databaseUrl: DATABASE_URL,
+      },
+    });
+    await (await page.request.post("/api/setup/migrate")).text();
+    await page.goto("/");
+    await expect(page.locator('[data-testid="setup"][data-at="passcode"]')).toBeVisible();
+    // What the server keeps of the connection is never told: it is to be typed again, or left.
+    await page.getByRole("button", { name: "Back" }).click();
+    await expect(page.getByLabel("Service role key")).toHaveValue("");
+    expect(await page.content()).not.toContain(SERVICE_KEY);
   });
 });

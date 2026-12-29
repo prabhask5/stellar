@@ -17,6 +17,8 @@ interface Param {
 
 interface Operation {
   method: Method;
+  /** Where the path begins, when it is not `/api/v1`. */
+  base?: "/api";
   path: string;
   tag: string;
   summary: string;
@@ -24,6 +26,10 @@ interface Operation {
   public?: boolean;
   /** It answers for as long as the caller listens (`text/event-stream`), each event with this. */
   stream?: boolean;
+  /** The answer is this and not JSON. */
+  type?: string;
+  /** Still answered for a version before this one. */
+  deprecated?: boolean;
   /** Needs a session: an API token is refused. */
   session?: boolean;
   path_params?: Param[];
@@ -55,13 +61,118 @@ const zRoutineDays = z.object({
     .describe("Keyed by routine id"),
 });
 
+const zFromEnv = z.record(z.string(), z.boolean()).describe("What the environment decides");
+const zFieldCheck = z.object({
+  ok: z.boolean().nullable().describe("Null when it can't be told yet"),
+  message: z.string().describe("What is wrong with it, or nothing"),
+});
+const zConnectInput = z.object({
+  url: z.string().max(2000).default(""),
+  anonKey: z.string().max(4000).default(""),
+  serviceRoleKey: z.string().max(4000).default(""),
+  databaseUrl: z.string().max(4000).default(""),
+  dryRun: z.boolean().default(false).describe("Look, and save nothing"),
+});
+
 /** Named schemas, emitted under `components.schemas`. */
 export const SCHEMAS: Record<string, z.ZodType> = {
   Error: s.zErrorBody,
   Ok: zOk,
   Instance: s.zInstance,
-  PinRequest: s.zPinRequest,
-  PinResponse: s.zPinResponse,
+  PasscodeRequest: s.zPasscodeRequest,
+  PasscodeResponse: s.zPasscodeResponse,
+  PasskeyRequest: s.zPasskeyRequest,
+  PasskeyCreate: s.zPasskeyCreate,
+  PasskeyList: z.object({ data: z.array(s.zPasskey) }),
+  Passkey: s.zPasskey,
+  PasskeyOptions: s.zPasskeyOptions,
+  PasscodeChange: s.zChangePasscodeRequest,
+  PasscodeChanged: z.object({
+    ok: z.literal(true),
+    passcode_version: z.number().int().describe("What `GET /instance` says from now on"),
+  }),
+  OldPasscodeRequest: z.object({ pin: z.string().min(1).max(64), device: s.zDeviceInput }),
+  OldUnlockRequest: z.object({ pin: z.string().min(1).max(64) }),
+  WebSession: z.object({
+    access_token: z.string(),
+    expires_at: z.number().int().describe("Seconds since 1970"),
+    user_id: s.zId,
+    device_id: s.zId.nullable(),
+    supabase_url: z.string(),
+    supabase_anon_key: z.string(),
+    vapid_public_key: z.string().nullable(),
+    server_time: s.zTimestamp,
+  }),
+  OpenApi: z.looseObject({ openapi: z.string() }),
+  Health: z.object({
+    status: z.literal("ok"),
+    version: z.string(),
+    build: z.string().describe("Another one with every build, also of the same version"),
+    configured: z.boolean(),
+    stage: z.string(),
+    scheduler: z.boolean(),
+    time: s.zTimestamp,
+  }),
+  SetupState: z.object({
+    stage: z.enum(["connect", "database", "passcode", "complete"]),
+    configured: z.boolean(),
+    firstRun: z.boolean(),
+    passcodeReset: z.boolean(),
+    resetPasscodeEnv: z.boolean(),
+    version: z.string(),
+    latestSchemaVersion: z.number().int(),
+    appSecretSource: z.string(),
+    fromEnv: zFromEnv,
+    hasDatabaseUrl: z.boolean(),
+    supabaseUrl: z.string().nullable(),
+  }),
+  SetupCheckRequest: zConnectInput
+    .omit({ databaseUrl: true, dryRun: true })
+    .extend({ field: z.enum(["url", "anonKey", "serviceRoleKey"]) }),
+  SetupCheck: zFieldCheck,
+  SetupConnectRequest: zConnectInput,
+  SetupConnect: z.object({
+    ok: z.boolean(),
+    url: z.string().nullable(),
+    saved: z.boolean(),
+    checks: z.array(
+      z.object({
+        id: z.string(),
+        label: z.string(),
+        ok: z.boolean(),
+        message: z.string(),
+        hint: z.string().optional(),
+      }),
+    ),
+  }),
+  SetupPasscodeRequest: z.object({
+    passcode: s.zPasscode,
+    confirm: s.zPasscode,
+    device: s.zDeviceInput,
+  }),
+  SetupPasscode: z.object({
+    ok: z.literal(true),
+    device_id: s.zId,
+    reset: z.boolean(),
+    resetPasscodeEnv: z.boolean(),
+  }),
+  SetupProgress: z.looseObject({ type: z.enum(["plan", "progress", "result"]) }),
+  SetupSql: z.string(),
+  SetupVerify: z.looseObject({ ok: z.boolean() }),
+  Connection: z.object({
+    supabaseUrl: z.string(),
+    reachable: z.boolean(),
+    schemaVersion: z.number().int().nullable(),
+    latestSchemaVersion: z.number().int(),
+    upToDate: z.boolean(),
+    updates: z.enum(["itself", "manual"]).describe("Whether the server can update the tables"),
+    hasDatabaseUrl: z.boolean(),
+    fromEnv: zFromEnv,
+    appSecretSource: z.string(),
+    resetPasscodeEnv: z.boolean(),
+    publicAppUrl: z.string().nullable(),
+    version: z.string(),
+  }),
   RefreshRequest: s.zRefreshRequest,
   Session: s.zSession,
   RefreshResponse: z.object({ session: s.zSession }),
@@ -210,21 +321,79 @@ export const OPERATIONS: Operation[] = [
     path: "/instance",
     tag: "Instance",
     summary: "Discover an instance",
-    description: "Public. Returns the Supabase URL and anon key a client needs for Realtime.",
+    description: "Public. The Supabase address and anon key are for Stellar Focus.",
     public: true,
     response: "Instance",
   },
   {
     method: "post",
-    path: "/auth/pin",
+    path: "/auth/passcode",
     tag: "Auth",
-    summary: "Sign in with the PIN",
+    summary: "Sign in with the passcode",
     description:
       "Rate limited; repeated failures lock sign-in for a growing interval (`423 locked`). Extension and iOS clients receive `session`; the web app receives httpOnly cookies instead.",
     public: true,
-    body: "PinRequest",
-    response: "PinResponse",
+    body: "PasscodeRequest",
+    response: "PasscodeResponse",
     errors: [401, 423, 429],
+  },
+  {
+    method: "post",
+    path: "/auth/passkey/options",
+    tag: "Auth",
+    summary: "What to ask the browser for a passkey",
+    description: "Pass it on to `navigator.credentials.get`. Good for five minutes and one answer.",
+    public: true,
+    response: "PasskeyOptions",
+    errors: [429],
+  },
+  {
+    method: "post",
+    path: "/auth/passkey",
+    tag: "Auth",
+    summary: "Sign in with a passkey",
+    description:
+      "Works while wrong passcodes have to wait. The answer is the same as for the passcode.",
+    public: true,
+    body: "PasskeyRequest",
+    response: "PasscodeResponse",
+    errors: [401, 403, 429],
+  },
+  {
+    method: "get",
+    path: "/auth/passkeys",
+    session: true,
+    tag: "Auth",
+    summary: "List the passkeys",
+    response: "PasskeyList",
+  },
+  {
+    method: "post",
+    path: "/auth/passkeys/options",
+    session: true,
+    tag: "Auth",
+    summary: "What to ask the browser to make a passkey",
+    response: "PasskeyOptions",
+  },
+  {
+    method: "post",
+    path: "/auth/passkeys",
+    session: true,
+    tag: "Auth",
+    summary: "Add a passkey",
+    body: "PasskeyCreate",
+    response: "Passkey",
+    status: 201,
+  },
+  {
+    method: "delete",
+    path: "/auth/passkeys/{id}",
+    session: true,
+    tag: "Auth",
+    summary: "Remove a passkey",
+    path_params: [{ name: "id", description: "The passkey's own id", required: true }],
+    response: "Ok",
+    errors: [404],
   },
   {
     method: "post",
@@ -257,7 +426,7 @@ export const OPERATIONS: Operation[] = [
     tag: "Auth",
     summary: "Name the device the caller is on",
     description:
-      "For an app with an API token: it becomes a device with a star of its own, what it changes carries its id in `changed_by`, and it can register for Apple pushes. Call it again to rename it. Revoking the token removes the device.",
+      "For an app with an API token: it becomes a device with a star of its own, what it changes carries its id in `changed_by`, and it can register for Apple pushes. Call it again to rename it. Stopping the token removes the device.",
     body: "DeviceRegister",
     response: "Device",
     status: 201,
@@ -589,7 +758,6 @@ export const OPERATIONS: Operation[] = [
   {
     method: "get",
     path: "/push/apple/key",
-    session: true,
     tag: "Push",
     summary: "Whether the server can send Apple pushes",
     response: "ApplePushStatus",
@@ -597,7 +765,6 @@ export const OPERATIONS: Operation[] = [
   {
     method: "put",
     path: "/push/apple/key",
-    session: true,
     tag: "Push",
     summary: "Set the Apple push key",
     description: "The key is checked, stored encrypted on the server and never returned.",
@@ -608,7 +775,6 @@ export const OPERATIONS: Operation[] = [
   {
     method: "delete",
     path: "/push/apple/key",
-    session: true,
     tag: "Push",
     summary: "Forget the Apple push key",
     response: "ApplePushStatus",
@@ -630,7 +796,7 @@ export const OPERATIONS: Operation[] = [
     tag: "Data",
     summary: "Hear at once that something has changed",
     description:
-      "Server-sent events for as long as you listen. `ready`: the server hears changes now. `change`: something `GET /sync` answers with has changed. Both carry only the newest cursor; pull with it unless yours is as new. A comment comes every 20 seconds: after 45 seconds of nothing, connect again. The stream ends when the token is revoked or the session ends.",
+      "Server-sent events for as long as you listen. `ready`: the server hears changes now. `change`: something `GET /sync` answers with has changed. Both carry only the newest cursor; pull with it unless yours is as new. A comment comes every 20 seconds: after 45 seconds of nothing, connect again. The stream ends when the token is stopped or the session ends.",
     response: "LiveCursor",
     stream: true,
   },
@@ -650,16 +816,169 @@ export const OPERATIONS: Operation[] = [
     body: "Export",
     response: "Ok",
   },
+  {
+    method: "get",
+    path: "/auth/session",
+    session: true,
+    tag: "Auth",
+    summary: "The web app's session",
+    description: "For the web app's own cookie: a short-lived access token for Realtime.",
+    response: "WebSession",
+    errors: [400, 503],
+  },
+  {
+    method: "post",
+    path: "/auth/passcode/change",
+    session: true,
+    tag: "Auth",
+    summary: "Change the passcode",
+    body: "PasscodeChange",
+    response: "PasscodeChanged",
+    errors: [423],
+  },
+  {
+    method: "post",
+    path: "/auth/logout-everywhere",
+    session: true,
+    tag: "Auth",
+    summary: "End every session on every device",
+    description: "API tokens go on working.",
+    response: "Ok",
+  },
+  {
+    method: "post",
+    path: "/auth/pin",
+    tag: "Auth",
+    summary: "What `/auth/passcode` was called until version 1.0",
+    public: true,
+    deprecated: true,
+    body: "OldPasscodeRequest",
+    response: "PasscodeResponse",
+    errors: [401, 423, 429],
+  },
+  {
+    method: "post",
+    path: "/auth/unlock",
+    session: true,
+    tag: "Auth",
+    summary: "How a page of version 1.0 unlocks itself",
+    deprecated: true,
+    body: "OldUnlockRequest",
+    response: "Ok",
+    errors: [423],
+  },
+  {
+    method: "get",
+    path: "/openapi.json",
+    tag: "Instance",
+    summary: "This description",
+    public: true,
+    response: "OpenApi",
+  },
+  {
+    method: "get",
+    base: "/api",
+    path: "/health",
+    tag: "Instance",
+    summary: "Whether the server is up, and which build it is",
+    public: true,
+    response: "Health",
+  },
+  {
+    method: "get",
+    base: "/api",
+    path: "/setup/connection",
+    tag: "Connection",
+    summary: "Where the data is, and whether its tables are current",
+    description: "Never a key.",
+    response: "Connection",
+  },
+  {
+    method: "post",
+    base: "/api",
+    path: "/setup/connect",
+    tag: "Connection",
+    summary: "Test the connection, or set it",
+    description:
+      'With `dryRun` it only looks, and what is left out is taken from what is set: `{"dryRun": true}` is *Test it* in Settings. Without, it needs a session once the setup is over, and saves when every check passes. Open to anybody until there is a passcode.',
+    body: "SetupConnectRequest",
+    response: "SetupConnect",
+    errors: [403],
+  },
+  {
+    method: "post",
+    base: "/api",
+    path: "/setup/migrate",
+    tag: "Connection",
+    summary: "Update the tables",
+    description: "One JSON object to a line, while it goes on. Running it again changes nothing.",
+    type: "application/x-ndjson",
+    response: "SetupProgress",
+  },
+  {
+    method: "get",
+    base: "/api",
+    path: "/setup/state",
+    tag: "Setup",
+    summary: "How far the setup is",
+    public: true,
+    response: "SetupState",
+  },
+  {
+    method: "post",
+    base: "/api",
+    path: "/setup/check",
+    session: true,
+    tag: "Setup",
+    summary: "Look at one field of the setup",
+    description: "Open to anybody until there is a passcode.",
+    body: "SetupCheckRequest",
+    response: "SetupCheck",
+  },
+  {
+    method: "get",
+    base: "/api",
+    path: "/setup/sql",
+    session: true,
+    tag: "Setup",
+    summary: "The script that makes the tables, to run by hand",
+    description: "Open to anybody until there is a passcode.",
+    type: "text/plain",
+    response: "SetupSql",
+  },
+  {
+    method: "post",
+    base: "/api",
+    path: "/setup/verify",
+    session: true,
+    tag: "Setup",
+    summary: "Look whether the tables are there",
+    description: "Open to anybody until there is a passcode.",
+    response: "SetupVerify",
+  },
+  {
+    method: "post",
+    base: "/api",
+    path: "/setup/passcode",
+    tag: "Setup",
+    summary: "Choose the first passcode",
+    description: "Refused once there is one.",
+    public: true,
+    body: "SetupPasscodeRequest",
+    response: "SetupPasscode",
+    errors: [403, 429],
+  },
 ];
 
 const ERROR_TEXT: Record<number, string> = {
   400: "The request was not valid",
-  401: "Missing, expired or revoked session or token",
+  401: "Missing, expired or ended session, or a token that was stopped",
   403: "An API token is not enough: this needs a session",
   404: "Not found",
   409: "The state changed first",
   423: "Sign-in is temporarily locked",
-  429: "Too many requests",
+  429: "Too many requests: come again after `Retry-After` seconds",
+  503: "Not set up yet: come again after `Retry-After` seconds",
 };
 
 /** JSON Schema for a zod schema, as request input or response output. */
@@ -688,6 +1007,16 @@ function relax(node: unknown): unknown {
 }
 
 const REQUEST_SCHEMAS = new Set(OPERATIONS.map((o) => o.body).filter(Boolean));
+
+const server = (base: string) => ({
+  url: `{appUrl}${base}`,
+  variables: {
+    appUrl: {
+      default: "https://planner.example.com",
+      description: "Where your instance is served",
+    },
+  },
+});
 
 export function buildOpenApi(version = "1.0.0"): Record<string, unknown> {
   const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
@@ -721,23 +1050,27 @@ export function buildOpenApi(version = "1.0.0"): Record<string, unknown> {
       [String(op.status ?? 200)]: {
         description: "Success",
         content: {
-          [op.stream ? "text/event-stream" : "application/json"]: { schema: ref(op.response) },
+          [op.type ?? (op.stream ? "text/event-stream" : "application/json")]: {
+            schema: ref(op.response),
+          },
         },
       },
     };
     const errors = new Set([
       ...(op.body || op.query ? [400] : []),
-      ...(op.public ? [] : [401, 429]),
+      ...(op.public ? [] : [401, 429, 503]),
       ...(op.session ? [403] : []),
       ...(op.errors ?? []),
     ]);
     for (const status of [...errors].sort())
       responses[String(status)] = errorResponse(ERROR_TEXT[status] ?? "Error");
-    (paths[op.path] ??= {})[op.method] = {
+    const path = (paths[op.path] ??= op.base ? { servers: [server(op.base)] } : {});
+    path[op.method] = {
       operationId: `${op.method}${op.path.replace(/[{}]/g, "").replace(/[/-]+(\w)/g, (_, c: string) => c.toUpperCase())}`,
       tags: [op.tag],
       summary: op.summary,
       ...(op.description ? { description: op.description } : {}),
+      ...(op.deprecated ? { deprecated: true } : {}),
       ...(op.public ? { security: [] } : {}),
       ...(parameters.length ? { parameters } : {}),
       ...(op.body
@@ -763,22 +1096,12 @@ export function buildOpenApi(version = "1.0.0"): Record<string, unknown> {
   return {
     openapi: "3.1.0",
     info: {
-      title: "Stellar Planner API",
+      title: "Stellar API",
       version,
       description:
-        "REST API of a self-hosted Stellar Planner instance. Send `Authorization: Bearer <token>`: an API token made in Settings (it begins `sp_`), which is enough for a whole app, or the access token `POST /auth/pin` returns. Row-level security applies to both. Errors are `{ error: { code, message } }`. List endpoints accept `updated_since` and return `deleted_ids` for delta sync.",
+        "REST API of a self-hosted Stellar instance. Send `Authorization: Bearer <token>`: an API token made in Settings (it begins `sp_`), which is enough for a whole app, or the access token `POST /auth/passcode` returns. Row-level security applies to both. Errors are `{ error: { code, message } }`. List endpoints accept `updated_since` and return `deleted_ids` for delta sync.",
     },
-    servers: [
-      {
-        url: "{appUrl}/api/v1",
-        variables: {
-          appUrl: {
-            default: "https://planner.example.com",
-            description: "Where your instance is served",
-          },
-        },
-      },
-    ],
+    servers: [server("/api/v1")],
     security: [{ bearer: [] }],
     tags: [...new Set(OPERATIONS.map((o) => o.tag))].map((name) => ({ name })),
     paths,
@@ -788,7 +1111,7 @@ export function buildOpenApi(version = "1.0.0"): Record<string, unknown> {
           type: "http",
           scheme: "bearer",
           description:
-            "An API token from Settings, or the Supabase access token (a JWT) from `POST /auth/pin`",
+            "An API token from Settings, or the Supabase access token (a JWT) from `POST /auth/passcode`",
         },
       },
       schemas,

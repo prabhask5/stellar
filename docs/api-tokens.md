@@ -1,18 +1,18 @@
 # API tokens
 
-A token lets a program of yours use the planner's API without your PIN: an iPhone app, a Shortcut, a script, a button on the wall.
+A token lets a program of yours use the planner's API without your passcode: an iPhone app, a Shortcut, a script, a button on the wall.
 
 ## Make one
 
-In the planner, open **Settings → API tokens**, say what it is for and press **Make a token**. It begins `sp_` and is shown only once, so copy it then. The bin beside it revokes it: whatever uses it is shut out at once.
+In the planner, open **Settings → API tokens**, say what the new one is for and press **Make a token**. It begins `sp_` and is shown only once, beside your planner's address, so copy it then. **Stop it** shuts out whatever uses it, at once.
 
-Give every program its own token, so that you can revoke one and leave the others.
+Give every program its own token, so that you can stop one and leave the others.
 
 |           | A token                                                                                                                                                                                                                                               |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Can**   | Read and change your tasks, goals, routines, events, focus timer, block lists, quotes and settings; export and import; hear about changes as they happen (`/live`); be a device of yours with its own star, and get push notifications as that device |
-| **Can't** | Sign in, change the PIN, sign your other devices out, change the connection, make or revoke tokens (`403`)                                                                                                                                            |
-| **Lasts** | Until you revoke it, or sign its device out. Its device and push notifications go with it. "Sign out everywhere" leaves it working                                                                                                                    |
+| **Can't** | Sign in, change the passcode, sign your other devices out, point the planner at another Supabase, make or stop tokens (`403`)                                                                                                                         |
+| **Lasts** | Until you stop it, or sign its device out. Its device and push notifications go with it. "Sign out everywhere" leaves it working                                                                                                                      |
 | **Limit** | 1,200 requests a minute each, and 20 open live streams on the server                                                                                                                                                                                  |
 
 ## Use it
@@ -26,7 +26,7 @@ curl https://planner.example.com/api/v1/tasks \
   -d '{ "name": "Water the plants", "due_date": "2027-01-04" }'
 ```
 
-The answer is `201` with the task. Without a `due_date` it has no date, and you find it under **All**. Everything else the API can do is at `/api/v1/openapi.json` on your own address. A failure is `{ "error": { "code", "message" } }`: `401` for a token that is wrong or revoked, `400` with the reason when something in the request isn't right.
+The answer is `201` with the task. Without a `due_date` it has no date, and you find it under **All**. Everything else the API can do is at `/api/v1/openapi.json` on your own address. A failure is `{ "error": { "code", "message" } }`: `401` for a token that is wrong or was stopped, `400` with the reason when something in the request isn't right.
 
 ## An iPhone app
 

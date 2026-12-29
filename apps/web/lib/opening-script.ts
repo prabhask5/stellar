@@ -1,0 +1,26 @@
+/** The app has been opened in this tab: what comes after that is getting about in it. */
+const OPENED_KEY = "sp-opened";
+/** An app that is here within this shows nothing while it comes. */
+const PATIENT_MS = 700;
+/** Whatever goes wrong with it, the opening is over by then. */
+const MOST_MS = 4000;
+
+/**
+ * Runs before the page is painted, and before any other script is there.
+ *
+ * The opening: started from its icon or in a new tab, and not come back to, loaded again or led to
+ * by a link, the app opens. A canvas over the page is drawn on by a worker; the page under it is
+ * ready as early as without it. A tap or a key ends it. In the demo a journey shows it.
+ *
+ * Both stand in an element of the page that React leaves alone: one it does not know would make it
+ * draw the whole page a second time.
+ *
+ * The way: when the whole app is not there after the opening, or after a moment without one,
+ * planets go round their sun in the middle of the screen until it is.
+ */
+export const OPENING_SCRIPT = `(function(){try{var d=document,h=d.documentElement,s=sessionStorage,q=matchMedia("(prefers-reduced-motion:reduce)").matches,demo=/^\\/demo(\\/|$)/.test(location.pathname),n=performance.getEntriesByType("navigation")[0],b=s.getItem("${OPENED_KEY}"),dense=Math.min(2,devicePixelRatio||1);s.setItem("${OPENED_KEY}","1");
+var over=d.getElementById("sp-over"),on=function(kind,el){var c=d.createElement("canvas");el.append(c);var w=new Worker((demo?"/demo":"")+"/opening-worker.js"),o=c.transferControlToOffscreen();w.postMessage({kind:kind,canvas:o,width:innerWidth,height:innerHeight,dense:dense},[o]);return w};
+var way=function(){if("ready"in h.dataset||q)return;var e=d.createElement("div");e.className="sp-way";e.ariaHidden="true";over.append(e);var w=on("way",e);new MutationObserver(function(_,m){if(!("ready"in h.dataset))return;m.disconnect();e.style.opacity="0";setTimeout(function(){w.terminate();e.remove()},360)}).observe(h,{attributes:true})};
+if(!HTMLCanvasElement.prototype.transferControlToOffscreen)return;
+if(b||demo||location.pathname!=="/"||location.search||location.hash||!n||n.type!=="navigate"||d.visibilityState!=="visible"||q)return void setTimeout(way,${PATIENT_MS});
+var e=d.createElement("div");e.className="sp-opening";e.ariaHidden="true";over.append(e);var w=on("opening",e),k=["keydown","pointerdown"],end=function(){clearTimeout(t);w.terminate();e.remove();k.forEach(function(x){removeEventListener(x,end,true)});way()},t=setTimeout(end,${MOST_MS});w.onerror=end;w.onmessage=function(m){if(m.data==="drawn")e.style.background="none";else end()};k.forEach(function(x){addEventListener(x,end,true)})}catch(e){}})()`;

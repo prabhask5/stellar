@@ -3,8 +3,8 @@ import { dayCompletion, isScheduled, rankAtEnd, type RoutineSchedule } from "@st
 import { emitCosmic, noticed, type ScreenPoint } from "@stellar/universe/bus";
 import { findRow, getRows, patchRow, removeRow, setRows, upsertRow } from "../cache";
 import { enqueue } from "../outbox";
-import { toast } from "../toast";
-import { currentToday, currentUserId, insertRow, newId, nowIso } from "./core";
+import { said } from "../messages";
+import { changed, currentToday, currentUserId, insertRow, newId, nowIso } from "./core";
 
 export interface RoutineInput {
   name: string;
@@ -76,7 +76,7 @@ export function updateRoutine(id: string, input: RoutineInput): void {
         l.routine_id === id && measureChanged ? { ...l, completed: false, amount: 0 } : l,
       ),
   );
-  enqueue({ kind: "update", table: "sp_routines", id, patch: fields });
+  enqueue({ kind: "update", table: "sp_routines", id, ...changed(current, fields) });
 }
 
 /** Hard delete: removes the routine and all of its history. The UI confirms first. */
@@ -157,7 +157,7 @@ export function setRoutineLog(
   if (completed && !(existing?.completed ?? false)) {
     if (!wasDayComplete && (dayFraction(date) ?? 0) >= 1) {
       emitCosmic({ type: "routine_day_complete", date, origin });
-      if (date === currentToday()) toast("Every routine is done.", { tone: "success" });
+      if (date === currentToday()) said("Every routine is done.");
     } else emitCosmic({ type: "routine_checked", id: routineId, origin });
   } else noticed(routineId, origin);
 }

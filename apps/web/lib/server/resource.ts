@@ -76,8 +76,13 @@ export function fail(error: PgError): never {
   if (code === "PGRST116" || code === "P0002") throw new ApiError("not_found", "Not found.");
   if (code === "42501" || code === "PGRST301") throw new ApiError("forbidden", "Not allowed.");
   if (code === "23505") throw new ApiError("conflict", "That already exists.");
-  if (code.startsWith("22") || code.startsWith("23") || code === "P0001")
-    throw new ApiError("bad_request", error.message);
+  // Raised by a rule of ours, in words of ours.
+  if (code === "P0001") throw new ApiError("bad_request", error.message);
+  if (code === "23503")
+    throw new ApiError("bad_request", "It belongs to something that isn’t there.");
+  if (code === "23502") throw new ApiError("bad_request", "Something it needs is missing.");
+  if (code.startsWith("22") || code.startsWith("23"))
+    throw new ApiError("bad_request", "One of the values can’t be kept like that.");
   throw new ApiError("upstream_error", error.message);
 }
 

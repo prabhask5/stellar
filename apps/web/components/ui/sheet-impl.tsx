@@ -47,6 +47,8 @@ export interface SheetProps {
   leading?: ReactNode;
   /** Beside Close. */
   actions?: ReactNode;
+  /** It is a question: its answers are what closes it, and there is no cross. */
+  alert?: boolean;
   "data-testid"?: string;
 }
 
@@ -406,7 +408,7 @@ const GAP = 8;
 
 /**
  * A sheet that hugs its content, near the bottom edge on phones (drag it down to dismiss) and
- * in the middle of the page from 768px up. It respects the home indicator and the keyboard.
+ * in the middle of the page from 900px up. It respects the home indicator and the keyboard.
  * Focus is trapped and restored by Radix Dialog.
  */
 export function Sheet(props: SheetProps) {
@@ -438,6 +440,7 @@ function Pane({
   className,
   leading,
   actions,
+  alert,
   "data-testid": testId,
 }: SheetProps) {
   const wide = useIsWide();
@@ -484,6 +487,7 @@ function Pane({
       >
         <m.div
           ref={setSheetEl}
+          role={alert ? "alertdialog" : "dialog"}
           data-testid={testId}
           className={cx(
             "sp-sheet fixed z-[61] flex flex-col overflow-hidden rounded-hero outline-none",
@@ -525,9 +529,11 @@ function Pane({
                 </Dialog.Description>
               </div>
               {actions}
-              <IconButton label="Close" size={36} onClick={close} className="shrink-0">
-                <XIcon size={17} />
-              </IconButton>
+              {!alert && (
+                <IconButton label="Close" size={36} onClick={close} className="shrink-0">
+                  <XIcon size={17} />
+                </IconButton>
+              )}
             </div>
             <div
               ref={scrollerRef}

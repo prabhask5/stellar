@@ -204,7 +204,7 @@ export function resync(): Promise<void> {
       if (error || !data.session) {
         // The session is really gone (revoked, signed out everywhere). Without it the timer
         // cannot be followed any more, so a cached "paused focus" must not block for ever.
-        await setStatus("needs_pin");
+        await setStatus("needs_passcode");
         await setSnapshot(null);
         await apply(null);
         return;
@@ -217,7 +217,7 @@ export function resync(): Promise<void> {
         subscribe(db, connection.userId, connection.deviceId);
       } catch (err) {
         if (isAuthFailure(err) && !isOffline(err)) {
-          await setStatus("needs_pin");
+          await setStatus("needs_passcode");
           await setSnapshot(null);
           await apply(null);
           return;

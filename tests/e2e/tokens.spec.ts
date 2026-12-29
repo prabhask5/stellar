@@ -9,7 +9,7 @@ import {
   ensureConfigured,
   expect,
   hydrated,
-  PIN,
+  PASSCODE,
   signIn,
   sql,
   SUPABASE_URL,
@@ -27,9 +27,9 @@ const bearer = (token: string) => ({
 
 /** A session of its own, as an iPhone app has. */
 async function session(request: APIRequestContext): Promise<string> {
-  const res = await request.post(`${V1}/auth/pin`, {
+  const res = await request.post(`${V1}/auth/passcode`, {
     headers: { "x-forwarded-for": uniqueIp() },
-    data: { pin: PIN, device: { name: "Token test", kind: "ios" } },
+    data: { passcode: PASSCODE, device: { name: "Token test", kind: "ios" } },
   });
   expect(res.status()).toBe(200);
   return (await res.json()).session.access_token;
@@ -93,7 +93,7 @@ test.describe("API tokens, asked from outside", () => {
     expect(gone.status()).toBe(200);
     const after = await request.get(`${V1}/tasks`, { headers: mine });
     expect(after.status()).toBe(401);
-    expect((await after.json()).error.message).toContain("revoked");
+    expect((await after.json()).error.message).toContain("stopped");
     const again = await request.delete(`${V1}/tokens/${made.id}`, { headers: bearer(owner) });
     expect(again.status()).toBe(404);
     const log = await sql<{ kind: string }>(
@@ -114,7 +114,7 @@ test.describe("API tokens, asked from outside", () => {
       const path = op.path
         .replace("{date}", "2026-01-01")
         .replace(/\{\w+\}/g, op.path.startsWith("/tokens") ? id : randomUUID());
-      const res = await request.fetch(`${V1}${path}`, {
+      const res = await request.fetch(`${op.base ?? V1}${path}`, {
         method: op.method,
         headers: { ...bearer(token), "content-type": "application/json" },
         ...(op.method === "get" ? {} : { data: "[]" }),
@@ -126,20 +126,25 @@ test.describe("API tokens, asked from outside", () => {
         expect(res.status(), what).toBeLessThan(500);
       }
     }
-    // What is not in the description: the PIN, everybody's sessions, and the connection.
+    // The passcode, everybody's sessions, and saying where the database is.
     for (const path of [
-      "/api/v1/auth/pin/change",
+      "/api/v1/auth/passcode/change",
       "/api/v1/auth/logout-everywhere",
       "/api/v1/auth/unlock",
       "/api/setup/connect",
-      "/api/setup/migrate",
-      "/api/setup/verify",
     ])
       expect((await request.post(path, { headers: bearer(token), data: {} })).status(), path).toBe(
         403,
       );
-    for (const path of ["/api/setup/connection", "/api/setup/sql"])
-      expect((await request.get(path, { headers: bearer(token) })).status(), path).toBe(403);
+    // How the connection is may be asked, and tested.
+    const connection = await request.get("/api/setup/connection", { headers: bearer(token) });
+    expect(connection.status()).toBe(200);
+    expect(await connection.text()).not.toMatch(/eyJ|postgres(ql)?:/);
+    const dry = await request.post("/api/setup/connect", {
+      headers: bearer(token),
+      data: { dryRun: true },
+    });
+    expect((await dry.json()).ok).toBe(true);
     // It is still there: it could not even revoke itself.
     expect(await sql("select id from sp_api_tokens")).toEqual([{ id }]);
   });
@@ -177,7 +182,7 @@ test.describe("API tokens, asked from outside", () => {
   });
 });
 
-test("Settings: a token is made, shown once, used and revoked", async ({
+test("Settings: a token is made, shown once, used and stopped", async ({
   page,
   context,
   request,
@@ -190,18 +195,19 @@ test("Settings: a token is made, shown once, used and revoked", async ({
   await page.goto("/settings#tokens");
   await hydrated(page);
   await arrived(page);
-  const section = page.getByRole("region", { name: "API tokens" });
-  const list = section.getByTestId("api-tokens");
-  const make = section.getByRole("button", { name: "Make a token" });
-  await expect(make).toBeDisabled();
-  await section.getByLabel("What the new token is for").fill("My Shortcut");
-  await make.click();
+  const list = page.getByTestId("api-tokens");
+  await page.getByLabel("What is the new one for?").fill("My Shortcut");
+  await page.getByRole("button", { name: "Make a token" }).click();
 
-  const card = section.getByRole("group", { name: "The token for My Shortcut" });
-  const token = await card.getByRole("code").innerText();
-  expect(token).toMatch(/^sp_[\w-]{43}$/);
+  // Shown once, beside the address, both to be copied.
+  const card = page.getByRole("group", { name: "The new token" });
+  await expect(card).toContainText("For My Shortcut");
+  await expect(card).toContainText("The token is shown only now.");
+  await expect(card).toContainText(new URL(page.url()).origin);
+  const token = /sp_[\w-]{43}/.exec(await card.innerText())![0];
+  const copy = card.getByRole("button", { name: "Copy: Token" });
+  await expect(card.getByRole("button", { name: "Copy: Address" })).toBeVisible();
   // All of it is in sight: on a phone, above the tab bar.
-  const copy = card.getByRole("button", { name: "Copy token" });
   await expect
     .poll(() =>
       copy.evaluate((el) => {
@@ -210,7 +216,7 @@ test("Settings: a token is made, shown once, used and revoked", async ({
       }),
     )
     .toBe(true);
-  await expect(list).toContainText(`${token.slice(0, 7)}… · never used`);
+  await expect(list).toContainText(`${token.slice(0, 7)}…, never used`);
   await expectInvariants(page, "a new API token");
 
   const res = await request.post(`${V1}/tasks`, {
@@ -220,16 +226,22 @@ test("Settings: a token is made, shown once, used and revoked", async ({
   expect(res.status()).toBe(201);
 
   // Never again: not on the page, and not in what the app keeps on this device.
-  await card.getByRole("button", { name: "Done" }).click();
-  await expect(card).toHaveCount(0);
   await page.reload();
   await hydrated(page);
+  await expect(card).toHaveCount(0);
   await expect(list).toContainText("My Shortcut");
-  await expect(list).toContainText("used just now");
+  await expect(list).toContainText("used today");
   expect(await page.content()).not.toContain(token);
 
-  await list.getByRole("button", { name: "Revoke My Shortcut" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Revoke" }).click();
+  await list.getByRole("button", { name: "Stop it: My Shortcut" }).click();
+  const asked = page.getByRole("alertdialog");
+  await expect(asked).toContainText("Stop “My Shortcut”?");
+  await expect(asked).toContainText("Whatever uses it is shut out at once.");
+  await asked.getByRole("button", { name: "Stay" }).click();
+  await expect(asked).toHaveCount(0);
+  await expect(list).toContainText("My Shortcut");
+  await list.getByRole("button", { name: "Stop it: My Shortcut" }).click();
+  await asked.getByRole("button", { name: "Stop it" }).click();
   await expect(list).not.toContainText("My Shortcut");
   expect((await request.get(`${V1}/tasks`, { headers: bearer(token) })).status()).toBe(401);
 });

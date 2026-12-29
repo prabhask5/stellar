@@ -1,7 +1,8 @@
 import { normalizeSupabaseUrl } from "@stellar/shared";
 import { decodeJwt } from "./supabase";
 
-export type CheckId = "url" | "auth" | "rest" | "service";
+/** `live`: whether changes are told as they happen. Stellar works without it, and says so. */
+export type CheckId = "url" | "auth" | "rest" | "service" | "live";
 
 export interface Check {
   id: CheckId;
@@ -227,5 +228,94 @@ export async function probeSupabase(input: ProbeInput): Promise<ProbeResult> {
     }
   }
 
-  return { ok: checks.every((c) => c.ok), url, checks };
+  const ok = checks.every((c) => c.ok);
+  if (ok) {
+    const live = await answersLive(url, anonKey);
+    checks.push({
+      id: "live",
+      label: "Live updates",
+      ok: live,
+      message: live
+        ? "Changes are told as they happen."
+        : "Your Supabase does not tell of changes as they happen. Stellar asks every half a minute instead.",
+      ...(live ? {} : { hint: "Is its Realtime service running, and let through by the gateway?" }),
+    });
+  }
+  return { ok, url, checks };
+}
+
+/** Whether Supabase Realtime lets a channel be joined. */
+function answersLive(url: string, anonKey: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = new WebSocket(
+      `${url.replace(/^http/, "ws")}/realtime/v1/websocket?apikey=${encodeURIComponent(anonKey)}&vsn=1.0.0`,
+    );
+    const done = (answered: boolean) => {
+      clearTimeout(timer);
+      socket.close();
+      resolve(answered);
+    };
+    const timer = setTimeout(() => done(false), 5000);
+    socket.onopen = () =>
+      socket.send(
+        JSON.stringify({ topic: "realtime:sp-setup", event: "phx_join", payload: {}, ref: "1" }),
+      );
+    socket.onmessage = (message) => {
+      const { event, payload } = JSON.parse(String(message.data)) as {
+        event?: string;
+        payload?: { status?: string };
+      };
+      if (event === "phx_reply") done(payload?.status === "ok");
+    };
+    socket.onerror = () => done(false);
+  });
+}
+
+export type FieldName = "url" | "anonKey" | "serviceRoleKey";
+/** `ok` is null when it can't be told yet: it takes another field that is not there. */
+export interface FieldCheck {
+  ok: boolean | null;
+  message: string;
+}
+const NAMES: Record<string, string> = { anon: "anon", service_role: "service role" };
+
+/** Looks at one field of the setup as it is left, and says what is wrong with it in words. */
+export async function probeField(field: FieldName, input: ProbeInput): Promise<FieldCheck> {
+  const wrong = (message: string): FieldCheck => ({ ok: false, message });
+  const right: FieldCheck = { ok: true, message: "" };
+  const unknown: FieldCheck = { ok: null, message: "" };
+  const address = normalizeSupabaseUrl(input.url);
+  if (field === "url") {
+    if (!address.ok) return wrong(address.message);
+    // It wants a key before it says anything, and that is an answer.
+    const answer = await get(`${address.value.url}/auth/v1/health`, {});
+    if ("error" in answer) return wrong(`Nothing answers there (${answer.error}).`);
+    return answer.status === 404 || answer.status >= 500
+      ? wrong(`Something answers there, and it is not a Supabase (HTTP ${answer.status}).`)
+      : right;
+  }
+  const anon = field === "anonKey";
+  const key = input[field].trim();
+  const [wanted, other] = anon ? ["anon", "service_role"] : ["service_role", "anon"];
+  const role = roleOf(key);
+  if (role === other) {
+    const again = key === (anon ? input.serviceRoleKey : input.anonKey).trim() ? " again" : "";
+    return wrong(
+      `That is the ${NAMES[other!]} key${again}. The ${NAMES[wanted!]} key is the other one.`,
+    );
+  }
+  if (role !== wanted)
+    return wrong(`That does not look like ${anon ? "an anon" : "a service role"} key.`);
+  if (!address.ok) return unknown;
+  const { url } = address.value;
+  const answer = await get(
+    anon
+      ? `${url}/auth/v1/health`
+      : `${url}/auth/v1/admin/users/00000000-0000-0000-0000-000000000000`,
+    keyHeaders(key),
+  );
+  if ("error" in answer) return unknown;
+  return answer.status === 200 || answer.status === 404
+    ? right
+    : wrong("It was refused. Copy it again from your Supabase settings.");
 }

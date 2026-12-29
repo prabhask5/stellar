@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect } from "react";
-import { LockScreen } from "@/components/auth/lock-screen";
+import { SignIn } from "@/components/auth/sign-in";
 import { here } from "@/lib/client/demo";
 
 /** Where to go after signing in: only same-origin paths are honoured. */
@@ -13,7 +13,7 @@ function nextPath(): string {
 
 export function LockRoute() {
   const router = useRouter();
-  // The app is fetched while the PIN is typed, so it is there when the card has flown past.
+  // The app is fetched while the passcode is typed, so it is there when the card has flown past.
   useEffect(() => void import("@/components/shell/app-shell").catch(() => {}), []);
   const onSuccess = useCallback(() => {
     // Without leaving the document, so the galaxy on screen is the one you fly into. The
@@ -24,5 +24,5 @@ export function LockRoute() {
       .then((r) => r.active?.postMessage({ type: "WARM_SHELL" }))
       .catch(() => {});
   }, [router]);
-  return <LockScreen mode="login" onSuccess={onSuccess} />;
+  return <SignIn onSuccess={onSuccess} />;
 }

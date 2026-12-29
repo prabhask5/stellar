@@ -1,8 +1,8 @@
 import { LATEST_SCHEMA_VERSION } from "@stellar/db";
-import { getConfig, resetPinRequested } from "@/lib/server/config";
+import { getConfig, resetPasscodeRequested } from "@/lib/server/config";
 import { api, json } from "@/lib/server/http";
 import { appSecret } from "@/lib/server/secret";
-import { APP_VERSION } from "@/lib/server/version";
+import { APP_VERSION } from "@/lib/version";
 
 export const dynamic = "force-dynamic";
 
@@ -14,8 +14,8 @@ export const GET = api(async () => {
     stage: c.stage,
     configured: c.configured,
     firstRun,
-    pinReset: !firstRun && c.stage === "pin",
-    resetPinEnv: resetPinRequested(),
+    passcodeReset: !firstRun && c.stage === "passcode",
+    resetPasscodeEnv: resetPasscodeRequested(),
     version: APP_VERSION,
     latestSchemaVersion: LATEST_SCHEMA_VERSION,
     appSecretSource: appSecret().source,

@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { clearSessionCookies } from "@/lib/server/auth";
+import { clearSessionCookies, markHere } from "@/lib/server/auth";
 import { getConfig } from "@/lib/server/config";
 import { ApiError, api, errorResponse, json } from "@/lib/server/http";
 import { authenticate, decodeJwt, DEVICE_COOKIE } from "@/lib/server/supabase";
@@ -14,15 +14,16 @@ export const dynamic = "force-dynamic";
 export const GET = api(async (req) => {
   const config = getConfig();
   if (!config.configured)
-    return errorResponse("not_configured", "Stellar Planner has not been set up yet.");
+    return errorResponse("not_configured", "Stellar has not been set up yet.");
   if (req.headers.get("authorization"))
-    return errorResponse("bad_request", "This endpoint is for the web app's cookie session.");
+    return errorResponse("forbidden", "This is for the web app and its cookie, not for a token.");
   // Verified against the auth server, so a revoked or signed-out session ends here
   // rather than living on until its access token expires.
   const auth = await authenticate(req, { verify: true }).catch(async (err) => {
-    if (err instanceof ApiError && err.code === "unauthorized") await clearSessionCookies();
+    if (err instanceof ApiError && err.code === "unauthorized") await clearSessionCookies(false);
     throw err;
   });
+  await markHere(req);
   const claims = decodeJwt(auth.token);
   const store = await cookies();
   return json({

@@ -3,29 +3,15 @@
 import type { DeviceInfo } from "@stellar/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { type CSSProperties, useState } from "react";
-import { IconButton } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm";
-import { CodeIcon, LaptopIcon, PhoneIcon, PuzzleIcon, XIcon } from "@/components/ui/icons";
+import { Key } from "@/components/ui/key";
 import { api, ApiRequestError } from "@/lib/client/api";
+import { askFirst } from "@/lib/client/ask-first";
 import { keys } from "@/lib/client/cache";
 import { type SkyDevice, useDeviceList, useSkyDevices } from "@/lib/client/data/devices";
 import { useMinute } from "@/lib/client/data/hooks";
-import { toast, toastError } from "@/lib/client/toast";
-import { relativeTime, Section } from "./parts";
-
-const KIND: Record<DeviceInfo["kind"], string> = {
-  web: "Browser",
-  pwa: "Installed app",
-  extension: "Browser extension",
-  // `ios` is the legacy name for devices that sign in through the REST API.
-  ios: "API client",
-};
-
-function iconOf(name: string, kind?: DeviceInfo["kind"]) {
-  if (kind === "extension") return PuzzleIcon;
-  if (/iphone|ipad|android|phone/i.test(name)) return PhoneIcon;
-  return kind === "ios" ? CodeIcon : LaptopIcon;
-}
+import { leaveDevice, signOutHere } from "@/lib/client/sign-out";
+import { useSync } from "@/lib/client/sync-store";
+import { Note, relativeTime, Row, Rows } from "./parts";
 
 const colour = (star: number) => ({ "--c": `var(--sp-star-${star % 8})` }) as CSSProperties;
 
@@ -128,105 +114,131 @@ function Orrery({ devices }: { devices: readonly SkyDevice[] }) {
   );
 }
 
-/** Every device that is signed in, as its star. */
-export function DevicesSection() {
+/** What would be lost is counted as it is asked, and not when the page was opened. */
+function unsent(): string {
+  const { pending, refused, twice } = useSync.getState();
+  const n = pending + refused + twice;
+  if (n === 0) return "";
+  return ` ${n === 1 ? "One change has" : `${n} changes have`} not been sent yet, and would be lost.`;
+}
+
+/** Where the owner is signed in: each device as its star, with when it was last seen. */
+export function Devices() {
   const list = useDeviceList();
   const devices = useSkyDevices();
   const now = useMinute();
   const client = useQueryClient();
-  const [revoking, setRevoking] = useState<DeviceInfo | null>(null);
+  const [said, setSaid] = useState("");
+  const [busy, setBusy] = useState(false);
   const info = new Map(list.data?.data.map((d) => [d.id, d]));
-  const can = list.data?.can_revoke ?? false;
+  const can = list.data?.can_revoke ?? true;
 
-  const revoke = async (device: DeviceInfo) => {
+  const signOut = async (device: DeviceInfo) => {
+    const token = device.kind === "ios";
+    const sure = await askFirst({
+      question: `Sign out ${device.name}?`,
+      about: token
+        ? "Its token is stopped, too. It needs a new one to come back."
+        : "It has to sign in again to come back.",
+      verb: "Sign out",
+    });
+    if (!sure) return;
     try {
       await api(`/api/v1/devices/${device.id}`, { method: "DELETE" });
-      toast(`Signed out ${device.name}`, { tone: "success" });
-      await client.invalidateQueries({ queryKey: keys.devices });
-    } catch (err) {
-      toastError(err instanceof ApiRequestError ? err.message : "Could not revoke that device.");
+      setSaid(`${device.name} is signed out.`);
+    } catch (error) {
+      setSaid(error instanceof ApiRequestError ? error.message : "It could not be signed out.");
     }
+    void client.invalidateQueries({ queryKey: keys.devices });
+    void client.invalidateQueries({ queryKey: keys.apiTokens });
+  };
+
+  const leave = async (everywhere: boolean) => {
+    if (busy) return;
+    const sure = await askFirst(
+      everywhere
+        ? {
+            question: "Sign out everywhere?",
+            about: `Every device is signed out, this one too. Tokens go on working.${unsent()}`,
+            verb: "Sign out",
+          }
+        : {
+            question: "Sign out here?",
+            about: `Your planner is taken off this device. It stays in your Supabase.${unsent()}`,
+            verb: "Sign out",
+          },
+    );
+    if (!sure) return;
+    setBusy(true);
+    if (!everywhere) return signOutHere();
+    try {
+      await api("/api/v1/auth/logout-everywhere", { method: "POST" });
+    } catch (error) {
+      setBusy(false);
+      return setSaid(
+        error instanceof ApiRequestError && error.code !== "network"
+          ? error.message
+          : "Your server can’t be reached. Nothing was signed out.",
+      );
+    }
+    await leaveDevice(true);
   };
 
   return (
-    <Section id="devices" title="Your devices">
-      <div className="glass wash-lilac rounded-card px-2 pb-2.5 pt-3">
-        <Orrery devices={devices} />
-        <ul className="sp-ink sp-lines mt-1" aria-label="Devices" data-testid="devices">
+    <>
+      <Orrery devices={devices} />
+      <div data-testid="devices">
+        <Rows label="Devices">
           {devices.map((d) => {
             const more = info.get(d.id);
-            const Icon = iconOf(d.name, more?.kind);
             const seen = more && relativeTime(more.last_seen_at, now || undefined);
-            const state = d.current
-              ? "This one"
-              : d.online
-                ? "Here now"
-                : seen && `Seen ${lower(seen)}`;
-            // "Firefox extension" has said what it is.
-            const kind = more && !(more.kind === "extension" && /extension/i.test(d.name));
             return (
-              <li
+              <Row
                 key={d.id}
-                className="sp-row flex min-h-[68px] items-center gap-3.5 py-2 pl-3 pr-1.5"
-                data-online={d.online || undefined}
-              >
-                <span
-                  className="sp-orb"
-                  data-bone="0.92"
-                  data-online={d.online || undefined}
-                  style={colour(d.star)}
-                  aria-hidden="true"
-                >
-                  <Icon size={20} strokeWidth={1.7} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 font-medium text-fg">{d.name}</span>
-                  <span className="mt-0.5 block text-[13px] leading-[18px] text-fg-2">
-                    <span className={d.online ? "sp-here" : undefined} style={colour(d.star)}>
-                      {state}
-                    </span>
-                    {kind && ` · ${KIND[more.kind]}`}
-                  </span>
-                </span>
-                {/* Always as wide, so that all of them stand under one another. */}
-                <span className="flex size-11 shrink-0 items-center justify-center">
-                  {!d.current && more && can && (
-                    <IconButton
-                      label={`Revoke ${d.name}`}
-                      variant="plain"
-                      className="sp-quiet"
-                      onClick={() => setRevoking(more)}
+                item
+                leading={
+                  <span
+                    className="sp-dot shrink-0"
+                    data-away={d.online || d.current ? undefined : ""}
+                    style={colour(d.star)}
+                    aria-hidden="true"
+                  />
+                }
+                name={d.name}
+                about={d.current || d.online ? "Here now" : seen ? `Last seen ${seen}` : "\u00a0"}
+                end={
+                  d.current ? (
+                    <b className="shrink-0 text-[14px] font-semibold text-success">This one</b>
+                  ) : more && can ? (
+                    <Key
+                      small
+                      aria-label={`Sign out: ${d.name}`}
+                      onClick={() => void signOut(more)}
                     >
-                      <XIcon size={16} strokeWidth={2.2} />
-                    </IconButton>
-                  )}
-                </span>
-              </li>
+                      Sign out
+                    </Key>
+                  ) : null
+                }
+              />
             );
           })}
-        </ul>
-        <p className="px-3.5 pb-2 pt-3 text-[13px] leading-[18px] text-fg-2">
-          Each device is a star in the sky, in this colour. What you do on it comes from there.
-          {list.data && !can && (
-            <>
-              {" "}
-              To sign out a single device, add the Postgres connection string under Connection.
-              “Sign out everywhere” always works.
-            </>
-          )}
-        </p>
+        </Rows>
       </div>
-      <ConfirmDialog
-        open={revoking !== null}
-        onOpenChange={(o) => !o && setRevoking(null)}
-        title={`Sign out ${revoking?.name ?? "device"}?`}
-        body="It will need your PIN to connect again. This can take up to an hour to reach a device that is in use right now."
-        confirmLabel="Revoke"
-        onConfirm={() => revoking && void revoke(revoking)}
-      />
-    </Section>
+      <div className="mt-[22px] grid grid-cols-2 gap-2.5">
+        <Key disabled={busy} className="!px-1.5" onClick={() => void leave(false)}>
+          Sign out here
+        </Key>
+        <Key disabled={busy} className="!px-1.5" onClick={() => void leave(true)}>
+          Sign out everywhere
+        </Key>
+      </div>
+      <Note live>{said || "Tokens go on working. Stop them under API tokens."}</Note>
+      {!can && (
+        <Note>
+          To sign out one device alone, your server needs a way to the database itself: its
+          connection string, as <code>DATABASE_URL</code>.
+        </Note>
+      )}
+    </>
   );
 }
-
-/** In the middle of a line; a month keeps its capital. */
-const lower = (when: string) => when.replace(/^(Just|Yesterday)/, (w) => w.toLowerCase());

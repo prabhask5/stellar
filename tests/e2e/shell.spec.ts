@@ -55,15 +55,18 @@ test.describe("app shell", () => {
   });
 
   test("settings persist, and Undo restores a removed quote", async ({ page, shot }) => {
-    await page.goto("/settings");
-    await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+    test.slow();
+    await page.goto("/settings#general");
+    await expect(page.getByRole("heading", { name: "General", level: 1 })).toBeVisible();
     await page.getByLabel("Time zone").selectOption("Asia/Tokyo");
     await page.getByRole("radio", { name: "Sun" }).click();
     await page.getByLabel("Birthdate").fill("1988-02-29");
     await page.getByLabel("Expected lifespan").fill("95");
     await page.getByLabel("Expected lifespan").blur();
-    await page.getByRole("radio", { name: /Balanced/ }).click();
-    await page.getByLabel("Lock after inactivity").selectOption("60");
+    await page.goto("/settings#sky");
+    await page.getByRole("radio", { name: "Balanced" }).click();
+    await page.goto("/settings#passcode");
+    await page.getByLabel("Ask for it when you come back after").selectOption("60");
     await expect
       .poll(
         async () =>
@@ -82,14 +85,14 @@ test.describe("app shell", () => {
         lock_after_minutes: 60,
       });
 
-    await page.getByLabel("Quote", { exact: true }).fill("Stay curious.");
-    await page.getByLabel("Author").fill("Me");
-    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.goto("/settings#quotes");
+    await page.getByLabel("A line worth remembering").fill("Stay curious.");
+    await page.getByLabel("Who said it").fill("Me");
+    await page.getByRole("button", { name: "Add it", exact: true }).click();
     const quotes = page.getByRole("list", { name: "Your quotes" });
     await expect(quotes).toContainText("Stay curious.");
     await quotes.getByRole("button", { name: /Remove quote/ }).click();
-    await expect(page.getByText("Quote removed")).toBeVisible();
-    await page.getByRole("button", { name: "Undo" }).click();
+    await page.locator(".sp-message").getByRole("button", { name: "Undo" }).click();
     await expect(quotes).toContainText("Stay curious.");
     await expect
       .poll(
@@ -98,15 +101,21 @@ test.describe("app shell", () => {
       )
       .toBe(1);
 
+    await page.goto("/settings#devices");
     await expect(page.getByTestId("devices")).toContainText("This one");
-    await expect(page.getByTestId("connection")).toContainText("Connected");
+    await expect(page.getByRole("button", { name: "Sign out here" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign out everywhere" })).toBeVisible();
+    await page.goto("/settings#connection");
+    await expect(page.getByTestId("connection")).toContainText("All is well.");
     await expect(page.getByTestId("connection")).toContainText(new URL(SUPABASE_URL).host);
     await shot("settings");
 
     // Reload: everything comes back from the server (and from the persisted cache first).
+    await page.goto("/settings#general");
     await page.reload();
     await expect(page.getByLabel("Time zone")).toHaveValue("Asia/Tokyo");
-    await expect(page.getByRole("radio", { name: /Balanced/ })).toHaveAttribute(
+    await page.goto("/settings#sky");
+    await expect(page.getByRole("radio", { name: "Balanced" })).toHaveAttribute(
       "aria-checked",
       "true",
     );
@@ -115,35 +124,76 @@ test.describe("app shell", () => {
     );
   });
 
-  test("the buttons below the connection hold still while its log fills", async ({ page }) => {
+  test("Settings is a list of pages, and the way back leads there from each", async ({
+    page,
+  }, info) => {
     await page.goto("/settings");
     await hydrated(page);
+    const title = page.getByRole("heading", { level: 1 });
+    await expect(title).toHaveText("Settings");
+    for (const name of ["Passcode", "Devices", "API tokens", "Connection", "About"]) {
+      await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+      await expect(title).toHaveText(name);
+      // The browser's own way back, and the page's.
+      if (name === "Devices") await page.goBack();
+      else await page.getByTestId("way-back").click();
+      await expect(title).toHaveText("Settings");
+    }
+    // From one of its pages, *Settings* beside the app is the list again.
+    if (!isPhone(info.project.name) && (page.viewportSize()?.width ?? 0) >= 900) {
+      await page.getByRole("button", { name: /^Connection/ }).click();
+      await expect(title).toHaveText("Connection");
+      await page.getByRole("link", { name: "Settings" }).filter({ visible: true }).click();
+      await expect(title).toHaveText("Settings");
+      expect(
+        Math.round((await page.locator("main .sp-rows, main .glass").first().boundingBox())!.width),
+      ).toBeLessThanOrEqual(640);
+    }
+  });
+
+  test("Connection says how things are in a sentence, fills without moving, and its report has no keys", async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    if (browserName === "chromium")
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto("/settings#connection");
+    await hydrated(page);
     await arrived(page);
-    const exporting = page.getByRole("button", { name: "Export" });
+    const connection = page.getByTestId("connection");
+    await expect(connection).toContainText("All is well.");
+    // What is asked meanwhile goes on the tape, and nothing below it moves.
+    const below = connection.getByRole("heading", { name: "Your Supabase" });
     const place = () =>
-      exporting.evaluate((el) => Math.round(el.getBoundingClientRect().top + window.scrollY));
-    const log = page.getByRole("region", { name: "Recent requests" }).getByRole("listitem");
-    await expect(log).toHaveText(["Nothing yet."]);
-    const before = await place();
-    // It is read once it is seen.
-    await exporting.scrollIntoViewIfNeeded();
-    await page.getByTestId("diagnostics").scrollIntoViewIfNeeded();
-    await expect(log.nth(4)).toBeAttached();
+      below.evaluate((el) => Math.round(el.getBoundingClientRect().top + window.scrollY));
+    const tape = connection.getByRole("list", { name: "The last requests" }).getByRole("listitem");
+    const [before, many] = [await place(), await tape.count()];
+    await connection.getByRole("button", { name: "Test it" }).click();
+    await expect(connection).toContainText("All of it works.", { timeout: 15_000 });
+    await expect.poll(() => tape.count()).toBeGreaterThan(many);
     expect(await place()).toBe(before);
+    if (browserName !== "chromium") return;
+    await connection.getByRole("button", { name: "Copy a report" }).click();
+    const report = await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toContain("Stellar")
+      .then(() => page.evaluate(() => navigator.clipboard.readText()));
+    expect(report).not.toMatch(/eyJ|sp_[\w-]{20}|postgres(ql)?:\/\//);
   });
 
   test("export downloads everything and import merges it back", async ({ page }) => {
     await sql(
       "insert into sp_tasks (user_id, name) select id, 'Exported task' from auth.users where email = 'owner@stellar.local'",
     );
-    await page.goto("/settings");
+    await page.goto("/settings#data");
     await hydrated(page);
     await arrived(page);
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Export" }).click(),
     ]);
-    expect(download.suggestedFilename()).toMatch(/^stellar-planner-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(download.suggestedFilename()).toMatch(/^stellar-\d{4}-\d{2}-\d{2}\.json$/);
     const path = await download.path();
     const { readFileSync } = await import("node:fs");
     const dump = JSON.parse(readFileSync(path, "utf8"));
@@ -152,8 +202,8 @@ test.describe("app shell", () => {
 
     await sql("delete from sp_tasks where name = 'Exported task'");
     await page.getByLabel("Import file").setInputFiles(path);
-    await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
-    await expect(page.getByText(/Imported \d+ items/)).toBeVisible();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Bring it in" }).click();
+    await expect(page.getByText(/\d+ came in\./)).toBeVisible();
     expect(
       (await sql("select count(*)::int as n from sp_tasks where name = 'Exported task'"))[0]?.n,
     ).toBe(1);
@@ -163,11 +213,13 @@ test.describe("app shell", () => {
       mimeType: "application/json",
       buffer: Buffer.from('{"hello":1}'),
     });
-    await expect(page.getByText("That file is not a Stellar Planner export.")).toBeVisible();
+    await expect(page.getByText("That file is not a Stellar export.")).toBeVisible();
     await sql("delete from sp_tasks where name = 'Exported task'");
   });
 
-  test("command bar adds a task and jumps between pages", async ({ page }, info) => {
+  test("the search adds a task and jumps between pages, and / opens it too", async ({
+    page,
+  }, info) => {
     test.skip(isPhone(info.project.name), "⌘K is a desktop feature");
     await page.goto("/settings");
     await hydrated(page);
@@ -180,7 +232,7 @@ test.describe("app shell", () => {
       "true",
     );
     await page.keyboard.press("Enter");
-    await expect(page.getByText("Task added for today")).toBeVisible();
+    await expect(page.getByText("Added for today.")).toBeVisible();
     await expect
       .poll(
         async () =>
@@ -192,7 +244,7 @@ test.describe("app shell", () => {
       )
       .toBe(true);
 
-    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.press("/");
     await input.fill("universe");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/$/);
@@ -244,7 +296,7 @@ test.describe("app shell", () => {
     // Counted from when it is done here: the press itself waits for the row to stand still.
     await expect(card1.getByRole("checkbox").first()).toBeChecked();
     await expect(card2.getByText("Synced task")).toBeHidden({ timeout: 4000 });
-    await expect(page.getByText("Task completed")).toBeVisible();
+    await expect(page.getByText("One task done.")).toBeVisible();
     await expect(card1.getByText("1 / 1")).toBeVisible();
 
     // Undo travels too.

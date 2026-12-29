@@ -1,7 +1,15 @@
 // tests/live/check.mjs looks at a planner that is in use, through its API. Here it looks at this
 // one: it has to pass, to leave everything as it was, and to notice when something is wrong.
 import { execFile } from "node:child_process";
-import { ensureConfigured, expect, PIN, sql, test, uniqueIp, wipeData } from "./support/helpers";
+import {
+  ensureConfigured,
+  expect,
+  PASSCODE,
+  sql,
+  test,
+  uniqueIp,
+  wipeData,
+} from "./support/helpers";
 import { fromRoot } from "../support/paths";
 
 const OWNER = "(select id from auth.users where email = 'owner@stellar.local')";
@@ -60,9 +68,9 @@ test("the check of a live planner passes, and leaves everything as it was", asyn
     `insert into sp_events (user_id, name, date) values (${OWNER}, 'Theirs too', '2030-05-01')`,
   );
   const from = { "x-forwarded-for": uniqueIp() };
-  const signedIn = await request.post("/api/v1/auth/pin", {
+  const signedIn = await request.post("/api/v1/auth/passcode", {
     headers: from,
-    data: { pin: PIN, device: { name: "Live check", kind: "ios" } },
+    data: { passcode: PASSCODE, device: { name: "Live check", kind: "ios" } },
   });
   const { session } = await signedIn.json();
   const { id, token } = await (

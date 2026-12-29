@@ -320,8 +320,10 @@ test.describe("routines", () => {
     // Delete confirms with the exact consequence, then removes the routine and its logs.
     await item.click();
     await sheet.getByRole("button", { name: "Delete" }).click();
-    await expect(page.getByText("This removes the routine and all of its history.")).toBeVisible();
-    await page.getByRole("button", { name: "Delete routine" }).click();
+    await expect(
+      page.getByText("All of its history goes with it. This can’t be undone."),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Delete the routine" }).click();
     await expect(page.getByTestId("routine-item")).toHaveCount(0);
     await expect
       .poll(

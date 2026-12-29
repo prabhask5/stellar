@@ -1,6 +1,6 @@
 # Stellar Focus
 
-The browser extension for [Stellar Planner](../../README.md). It puts your focus timer in the toolbar and blocks the sites on your active block lists while a focus phase runs. One codebase ([WXT](https://wxt.dev), Manifest V3) for Chrome and Chromium browsers (Edge, Brave, Arc) and for Firefox.
+The browser extension for [Stellar](../../README.md). It puts your focus timer in the toolbar and blocks the sites on your active block lists while a focus phase runs. One codebase ([WXT](https://wxt.dev), Manifest V3) for Chrome and Chromium browsers (Edge, Brave, Arc) and for Firefox.
 
 <p>
   <img src="../../.github/assets/screenshots/extension-popup.jpg" alt="The Stellar Focus popup with a running focus timer" width="270">
@@ -12,7 +12,7 @@ The browser extension for [Stellar Planner](../../README.md). It puts your focus
 - **Chrome, Edge, Brave, Arc:** [Chrome Web Store](https://chromewebstore.google.com/detail/stellar-focus/bbmpcnffjjmnjedignkaocpifhiaoemf)
 - **Firefox:** [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/stellar-focus/)
 
-Every Stellar Planner instance also serves the packages it was built with under **Settings → Extension**, for loading by hand.
+Every Stellar instance also serves the packages it was built with under **Settings → Extension**, for loading by hand.
 
 ## What it does
 
@@ -25,10 +25,10 @@ Block lists, and which of them are active, are managed on the app's **Focus** pa
 
 ## How it connects
 
-1. Click the toolbar icon and enter the address where you open Stellar Planner.
-2. Enter your PIN.
+1. Click the toolbar icon and enter the address where you open Stellar.
+2. Enter your passcode.
 
-The extension asks the instance where its Supabase is (`GET /api/v1/instance`), signs in with the PIN (`POST /api/v1/auth/pin`), and from then on reads the timer straight from your Supabase over Realtime. It appears under **Settings → Security** in the app, where you can revoke it; **Disconnect** in the popup's settings unlinks it from the browser side.
+The extension asks the instance where its Supabase is (`GET /api/v1/instance`), signs in with the passcode (`POST /api/v1/auth/passcode`), and from then on reads the timer straight from your Supabase over Realtime. It appears under **Settings → Security** in the app, where you can revoke it; **Disconnect** in the popup's settings unlinks it from the browser side.
 
 - **Sync.** The background keeps nothing in memory. It re-syncs on browser start, every 30 seconds, when the network returns, when the popup or block page opens, and on every Realtime event.
 - **Offline.** The extension remembers when the phase ends. Without a network it keeps blocking until that moment and then stops by itself. A paused phase keeps blocking until the extension can sync again.
@@ -48,7 +48,7 @@ Firefox treats this host access as optional and asks for it when you connect. Fi
 
 ## Privacy
 
-The extension talks only to your Stellar Planner instance and your Supabase. Nothing goes to the developer or any third party, and there are no analytics. The one kind of data it handles is authentication information: the PIN you type and the session it earns are sent to your own instance. Full policy: <https://privacy.prabhas.io/stellar-focus>
+The extension talks only to your Stellar instance and your Supabase. Nothing goes to the developer or any third party, and there are no analytics. The one kind of data it handles is authentication information: the passcode you type and the session it earns are sent to your own instance. Full policy: <https://privacy.prabhas.io/stellar-focus>
 
 ## Development
 

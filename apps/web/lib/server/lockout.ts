@@ -2,7 +2,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dataPath } from "./paths";
 
 /**
- * Escalating PIN lockout, persisted so a restart does not reset it.
+ * Escalating passcode lockout, persisted so a restart does not reset it.
  * 5 failed attempts → 30s; every further failure doubles it; capped at 1 hour.
  */
 export interface LockoutState {

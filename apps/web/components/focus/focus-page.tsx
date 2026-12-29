@@ -13,6 +13,7 @@ import { Chip } from "@/components/ui/chip";
 import { BellIcon, ExitFullscreenIcon, FullscreenIcon, SlidersIcon } from "@/components/ui/icons";
 import { Page, PageHeader } from "@/components/ui/page";
 import { SegmentedControl } from "@/components/ui/segmented";
+import { type FocusCache, keys, queryClient } from "@/lib/client/cache";
 import { timerAction } from "@/lib/client/data/focus";
 import { focusStats } from "@/lib/client/data/focus-stats";
 import { SAMPLE_BLOCKING, SAMPLE_FOCUS } from "@/lib/client/data/sample";
@@ -23,7 +24,7 @@ import { FocusStats } from "./stats";
 import { PhaseStrip, TimerControls, TimerFace } from "./timer";
 
 const IOS_HINT =
-  "On iPhone, add Stellar Planner to your Home Screen first; notifications work from the installed app.";
+  "On iPhone, add Stellar to your Home Screen first; notifications work from the installed app.";
 
 const RANGES = [
   { value: "7", label: "7 days" },
@@ -69,14 +70,15 @@ export function FocusPage() {
       // A sheet has the keyboard; the fullscreen timer (also a dialog) is ours.
       if (document.querySelector('[role="dialog"]:not([data-focus-fullscreen])')) return;
       if (useUi.getState().locked) return;
-      if (!loaded) return;
-      const s = loaded.state;
+      // As it is now: a second press can be quicker than the page is drawn again.
+      const s = queryClient.getQueryData<FocusCache>(keys.focus)?.state;
+      if (!s) return;
       e.preventDefault();
       timerAction(s.status === "running" ? "pause" : s.status === "paused" ? "resume" : "start");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [loaded]);
+  }, []);
 
   // Home-screen shortcut "Start focus" opens here with ?start=1.
   const shortcutDone = useRef(false);

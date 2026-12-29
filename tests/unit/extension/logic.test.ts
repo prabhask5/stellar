@@ -258,7 +258,7 @@ describe("toolbar icon", () => {
     expect(icon({ status: "awaiting", phase: "short_break" }).kind).toBe("ready");
     expect(icon({}, T0 + 26 * 60_000).kind).toBe("ready");
     expect(iconFor(null, "disconnected", T0).kind).toBe("off");
-    expect(iconFor(snap({}), "needs_pin", T0).kind).toBe("off");
+    expect(iconFor(snap({}), "needs_passcode", T0).kind).toBe("off");
     // Offline the last known timer still runs, and is still shown.
     expect(iconFor(snap({}), "offline", T0).kind).toBe("focus");
   });

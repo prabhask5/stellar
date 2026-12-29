@@ -27,7 +27,7 @@ export interface Snapshot {
   fetchedAt: number;
 }
 
-export type LinkStatus = "disconnected" | "connected" | "offline" | "needs_pin";
+export type LinkStatus = "disconnected" | "connected" | "offline" | "needs_passcode";
 
 export type Message =
   | { type: "connected" }

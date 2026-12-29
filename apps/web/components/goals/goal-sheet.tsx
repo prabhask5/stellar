@@ -8,6 +8,7 @@ import { cx } from "@/components/ui/cx";
 import { FieldShell, inputClass, TextField } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
+import { settled, useOpened } from "@/lib/client/data/draft";
 import { createGoal, deleteGoal, updateGoal } from "@/lib/client/data/goals";
 
 export interface GoalSheetProps {
@@ -19,7 +20,8 @@ export interface GoalSheetProps {
 }
 
 /** Add or edit a goal: name, description, Todo / Progress, and for progress goals a total and an optional unit. */
-export function GoalSheet({ open, onOpenChange, listId, goal }: GoalSheetProps) {
+export function GoalSheet({ open, onOpenChange, listId, goal: current = null }: GoalSheetProps) {
+  const goal = useOpened(open, current);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [type, setType] = useState<"todo" | "progress">("todo");
@@ -51,7 +53,7 @@ export function GoalSheet({ open, onOpenChange, listId, goal }: GoalSheetProps) 
       total_amount: type === "progress" ? amount : null,
       unit: type === "progress" ? unit.trim() || null : null,
     };
-    if (goal) updateGoal(goal.id, fields);
+    if (goal) updateGoal(goal.id, settled("sp_goals", goal, fields));
     else createGoal({ list_id: listId, ...fields });
     onOpenChange(false);
   };

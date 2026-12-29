@@ -1,5 +1,7 @@
-import { DemoError, isDemo } from "./demo";
+import { beginAnew } from "./anew";
+import { DemoError, here as inDemo, isDemo } from "./demo";
 import { api, ApiRequestError } from "./api";
+import { useSync } from "./sync-store";
 
 /** What the page knows about its session. The refresh token never reaches JavaScript. */
 export interface WebSession {
@@ -39,7 +41,6 @@ const REFRESH_MARGIN_S = 90;
 let current: WebSession | null = null;
 let inflight: Promise<WebSession> | null = null;
 let skewMs = 0;
-let signedOut = false;
 
 /** Server clock estimate: local clock corrected by the last observed skew. */
 export function serverNow(): number {
@@ -86,22 +87,32 @@ function fresh(session: WebSession | null): session is WebSession {
   return session !== null && session.expiresAt - serverNow() / 1000 > REFRESH_MARGIN_S;
 }
 
-/** Sends the browser to the PIN screen, remembering where it was. */
+/** To the keypad, and back to where one was. */
 export function goToLock(): void {
-  if (signedOut || typeof window === "undefined" || isDemo()) return;
-  signedOut = true;
-  clearSessionState();
-  const here = window.location.pathname + window.location.search;
+  if (typeof window === "undefined") return;
+  if (isDemo()) return beginAnew(inDemo("/lock"));
+  const here = window.location.pathname + window.location.search + window.location.hash;
   const next =
     here && here !== "/" && !here.startsWith("/lock") ? `?next=${encodeURIComponent(here)}` : "";
-  // The server no longer accepts this device (revoked, signed out everywhere, expired): the
-  // copy of the owner's data kept for offline use must not outlive the session. Changes
-  // still in the outbox stay; they are sent after the PIN is entered again.
-  const leave = () => window.location.replace(`/lock${next}`);
-  void import("./persist")
-    .then((m) => m.clearCachedData())
-    .catch(() => {})
-    .then(leave);
+  // A new page on purpose: the app begins again with a session of its own.
+  window.location.assign(new URL(`/lock${next}`, window.location.origin));
+}
+
+/**
+ * The server no longer knows this device: it was signed out from another one, or everywhere, or was
+ * away for too long. Everything that is on it can still be read and written, and signing in sends
+ * the rest. Only a device with nothing on it goes to the keypad by itself.
+ */
+function ended(): void {
+  if (isDemo() || useSync.getState().signedOut) return;
+  current = null;
+  const { fresh: empty, pending } = useSync.getState();
+  // (One that nobody has signed in on since it was cleared has nothing, however it looks.)
+  if ((empty || !readMeta()) && pending === 0) {
+    clearSessionState();
+    return goToLock();
+  }
+  useSync.setState({ signedOut: true });
 }
 
 async function fetchSession(): Promise<WebSession> {
@@ -130,7 +141,7 @@ async function fetchSession(): Promise<WebSession> {
 
 /**
  * The current session, refreshed through the server when it is close to
- * expiring. Rejects with `unauthorized` when the PIN is needed again and with
+ * expiring. Rejects with `unauthorized` when the passcode is needed again and with
  * `network` when offline.
  */
 export function getSession(force = false): Promise<WebSession> {
@@ -143,7 +154,7 @@ export function getSession(force = false): Promise<WebSession> {
           err instanceof ApiRequestError &&
           (err.code === "unauthorized" || err.code === "not_configured")
         ) {
-          goToLock();
+          ended();
         }
         throw err;
       })

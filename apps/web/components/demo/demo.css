@@ -1,0 +1,514 @@
+/* Demo mode: its sign, the list of the journeys, and the bar and the hand of the one that plays. All of
+   it lies over the page, which keeps no room for it. */
+/* Clear of the status bar, and of the blur that iOS lays below it on a Home Screen. */
+html {
+  --demo-top: calc(max(8px, var(--sat)) + 2px + max(0px, var(--edge) - 10px));
+}
+.demo-slip,
+.demo-bar,
+.demo-pane span {
+  --sl: var(--sp-bar);
+  --slb: rgba(246, 199, 110, 0.45);
+}
+.demo-slip {
+  position: fixed;
+  top: var(--demo-top);
+  left: 50%;
+  z-index: 118;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 46px;
+  padding: 0 6px 0 16px;
+  border: 1px solid var(--slb);
+  border-radius: 23px;
+  background: var(--sl);
+  color: var(--sp-text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  translate: -50% 0;
+}
+.demo-slip p {
+  margin-right: 8px;
+}
+.demo-slip button {
+  height: 44px;
+  padding: 0 12px;
+  text-decoration: underline 1.5px;
+  text-underline-offset: 4px;
+}
+.demo-slip .show {
+  width: 88px;
+  text-align: center;
+}
+.demo-slip .out {
+  position: relative;
+  height: 32px;
+  border-radius: 16px;
+  background: var(--sp-text-primary);
+  color: var(--sl);
+  text-decoration: none;
+}
+.demo-slip .out::after {
+  position: absolute;
+  inset: -6px 0;
+  content: "";
+}
+/* On a Home Screen a page begins right where the sign is: it begins below it, while there is one. */
+@media (max-width: 899px) and (display-mode: standalone) {
+  html:has(.demo-slip) {
+    --page-top: calc(var(--sat) + var(--edge) + 44px);
+  }
+}
+@media (max-width: 899px) {
+  html.sp-insets-installed:has(.demo-slip) {
+    --page-top: calc(var(--sat) + var(--edge) + 44px);
+  }
+  /* Setup begins at the very top in Safari as well. */
+  html:has(.demo-slip) main:has(> [data-testid="setup"]) {
+    padding-top: calc(var(--demo-top) + 46px);
+  }
+}
+
+/* The bar of a journey. Its box and the line are drawn (bar.tsx), and its keys stand on them. */
+.demo-bar {
+  --far: var(--sp-accent);
+  position: fixed;
+  inset: 0;
+  z-index: 125;
+  overflow: hidden;
+  color: var(--sp-text-primary);
+  pointer-events: none;
+}
+.demo-bar > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+}
+.demo-bar rect {
+  fill: var(--sl);
+  stroke: var(--slb);
+  stroke-width: 1;
+}
+.demo-bar .line path {
+  stroke: color-mix(in srgb, var(--sp-text-primary) 27%, transparent);
+}
+.demo-bar .line .done {
+  stroke: var(--far);
+}
+.demo-bar .stands {
+  fill: var(--sp-text-primary);
+  opacity: 0;
+}
+.demo-bar .face {
+  position: absolute;
+  top: var(--demo-top);
+  right: 8px;
+  left: 8px;
+  height: 108px;
+  max-width: 386px;
+  margin-inline: auto;
+  padding: 0 6px;
+  transform-origin: 50% 0;
+  pointer-events: auto;
+}
+.demo-bar .curl {
+  position: absolute;
+  top: calc(var(--demo-top) + 54px);
+  right: 12px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  pointer-events: auto;
+}
+.demo-bar [inert] {
+  pointer-events: none;
+}
+.demo-bar .keys-row,
+.demo-bar .said-row {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  height: 42px;
+}
+.demo-bar .said-row {
+  align-items: center;
+  gap: 0;
+  height: 46px;
+  padding-left: 10px;
+}
+.demo-bar p {
+  flex: 1;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 17px;
+}
+.demo-bar p span {
+  display: block;
+  animation: demo-said 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes demo-said {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+}
+.demo-bar .face button {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 42px;
+  border-radius: 12px;
+}
+.demo-bar .said-row button {
+  width: 42px;
+  height: 44px;
+}
+.demo-bar button:disabled {
+  opacity: 0.32;
+}
+@media (hover: hover) {
+  .demo-bar .face button:not(:disabled):hover {
+    background: color-mix(in srgb, var(--sp-text-primary) 13%, transparent);
+  }
+}
+.demo-bar button svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.3;
+}
+/* What takes a finger for the line. */
+.demo-bar .along {
+  position: absolute;
+  inset: auto 10px 0;
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: none;
+}
+@media (min-width: 900px) {
+  .demo-slip,
+  .demo-bar .face {
+    top: 12px;
+  }
+  .demo-bar .face {
+    max-width: 420px;
+  }
+  .demo-bar .curl {
+    top: 5px;
+  }
+}
+
+/* The journeys. */
+.demo-list {
+  position: fixed;
+  inset: 0;
+  z-index: 117;
+  padding: calc(var(--demo-top) + 60px) 20px calc(var(--sab) + 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+.demo-list > h2,
+.demo-list > p {
+  text-shadow: 0 1px 8px var(--sp-bg-void);
+}
+.demo-journey {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+  text-align: left;
+}
+.demo-list li + li {
+  border-top: 1px solid var(--sp-separator);
+}
+.demo-journey b {
+  flex: none;
+  width: 21px;
+  /* (In Safari "10" is a hair wider than that, and would be broken in two.) */
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--sp-accent);
+}
+.demo-journey small {
+  display: block;
+  margin-top: 2px;
+  color: var(--sp-text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 19px;
+}
+@media (min-width: 900px) {
+  .demo-list {
+    inset: 66px auto auto calc(50% - 230px);
+    width: 460px;
+    max-height: calc(100dvh - 90px);
+    padding: 16px 20px 18px;
+    border-radius: 22px;
+    background: #141035;
+    box-shadow:
+      0 16px 50px rgba(0, 0, 0, 0.27),
+      0 0 0 1px var(--sp-separator);
+  }
+}
+
+/* Lies over the app while a journey plays: touched, everything stands still. */
+.demo-pane {
+  position: fixed;
+  inset: 0;
+  z-index: 119;
+  cursor: default;
+  touch-action: none;
+}
+.demo-pane span {
+  position: absolute;
+  bottom: calc(var(--sab) + 44px);
+  left: 50%;
+  padding: 14px 18px;
+  border: 1px solid var(--slb);
+  border-radius: 14px;
+  background: var(--sl);
+  color: var(--sp-text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  translate: -50% 0;
+  transition: opacity 200ms;
+}
+.demo-pane span[data-on] {
+  opacity: 1;
+}
+
+/* The name of a journey, or of a part of it: over the sky, with the app away. */
+.demo-card {
+  position: fixed;
+  inset: 0;
+  z-index: 118;
+  padding: calc(50dvh - 62px) max(28px, calc(50% - 320px)) 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms;
+}
+.demo-card[data-on] {
+  opacity: 1;
+}
+.demo-card h2 {
+  margin-bottom: 14px;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 40px;
+  text-shadow: 0 1px 8px var(--sp-bg-void);
+}
+@media (min-width: 900px) {
+  .demo-card h2 {
+    font-size: 60px;
+    line-height: 66px;
+  }
+}
+.demo-card hr {
+  height: 2px;
+  margin-bottom: 16px;
+  border: 0;
+  background: linear-gradient(90deg, var(--sp-accent), transparent);
+}
+.demo-card p {
+  font-size: 17px;
+  line-height: 24px;
+  text-shadow: 0 1px 8px var(--sp-bg-void);
+  white-space: pre-line;
+}
+html body > :not(.sp-sky, .sp-universe, #sp-over, [data-demo-tools]) {
+  transition: opacity 220ms;
+}
+html[data-card] body > :not(.sp-sky, .sp-universe, #sp-over, [data-demo-tools]),
+html[data-card] .sp-hand,
+html[data-card] .demo-board,
+html[data-card] .demo-browser {
+  opacity: 0;
+}
+/* Under the list of the journeys as well, where that is as wide as the page. */
+@media (max-width: 899px) {
+  html:has(.demo-list) body > :not(.sp-sky, .sp-universe, #sp-over, [data-demo-tools]) {
+    opacity: 0;
+  }
+}
+/* The one who uses the app while you watch (ghost.ts). */
+.sp-hand,
+.sp-hand-ring {
+  position: fixed;
+  z-index: 118;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.sp-hand {
+  opacity: 0;
+  transition:
+    opacity 0.4s,
+    scale 0.16s var(--out);
+}
+.sp-hand[data-seen] {
+  opacity: 1;
+}
+.sp-hand[data-kind="finger"] {
+  width: 42px;
+  height: 42px;
+  margin: -21px 0 0 -21px;
+  border-radius: 50%;
+  background: rgb(255 238 208 / 0.3);
+  box-shadow:
+    inset 0 0 0 1.5px rgb(255 244 224 / 0.85),
+    0 3px 16px rgb(0 0 0 / 0.45);
+}
+.sp-hand[data-kind="pointer"] {
+  width: 20px;
+  height: 27px;
+  background: #fff8ea;
+  clip-path: polygon(0 0, 0 78%, 24% 60%, 42% 100%, 60% 92%, 43% 54%, 74% 52%);
+  transform-origin: 0 0;
+}
+.sp-hand[data-down] {
+  scale: 0.78;
+}
+.sp-hand-ring {
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px rgb(255 226 180 / 0.8);
+  animation: sp-hand-ring 0.55s var(--out) both;
+}
+@keyframes sp-hand-ring {
+  from {
+    opacity: 0.9;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+
+/* What stands in for the phone's keyboard, which no page can bring up by itself. */
+.demo-board {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 116;
+  display: grid;
+  grid-template-rows: repeat(4, 43px);
+  align-content: start;
+  gap: 11px;
+  height: 336px;
+  padding: 55px 4px 0;
+  border-radius: 26px 26px 0 0;
+  /* As dark as the page: Safari takes the colour of what lies at its foot for its own bar there, and
+     keeps it when that has gone. */
+  background: var(--sp-bg-void);
+  box-shadow: 0 -1px 0 var(--sp-separator);
+  animation: demo-board 360ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.demo-board[data-down] {
+  animation: demo-board 300ms cubic-bezier(0.5, 0, 0.6, 1) reverse both;
+}
+@keyframes demo-board {
+  from {
+    transform: translateY(100%);
+  }
+}
+.demo-board div {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.demo-board i {
+  flex: 0 1 34px;
+  border-radius: 8px;
+  background: #6b6b70;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+}
+.demo-board i[data-on] {
+  background: #9a9aa0;
+}
+.demo-board div:nth-child(3) i:is(:first-child, :last-child) {
+  flex-basis: 46px;
+}
+.demo-board div:last-child i {
+  flex: 0 0 92px;
+}
+.demo-board div:last-child i:nth-child(2) {
+  flex: 1;
+}
+
+/* The browser around the page, while a journey is about the extension in it. */
+.demo-browser {
+  position: fixed;
+  inset: 0;
+  z-index: 114;
+  pointer-events: none;
+}
+.demo-browser .toolbar {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding: 0 16px;
+  background: #2b2a33;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+}
+.demo-browser .address {
+  flex: 1;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: #1c1b22;
+  color: #fbfbfe;
+  font-size: 14px;
+  line-height: 32px;
+}
+.demo-browser .toolbar button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+}
+.demo-browser .toolbar button[aria-expanded="true"] {
+  background: rgba(251, 251, 254, 0.14);
+}
+.demo-browser iframe {
+  position: absolute;
+  border: 0;
+  pointer-events: auto;
+}
+.demo-browser .popup {
+  top: 54px;
+  right: 14px;
+  width: 360px;
+  height: min(600px, calc(100dvh - 72px));
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px var(--sp-separator),
+    0 24px 60px rgba(0, 0, 0, 0.5);
+}
+.demo-browser .blocked {
+  inset: 48px 0 0;
+  width: 100%;
+  height: calc(100% - 48px);
+}

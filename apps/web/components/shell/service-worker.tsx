@@ -1,71 +1,109 @@
 "use client";
 
 import { useEffect } from "react";
-import { here } from "@/lib/client/demo";
-import { toast } from "@/lib/client/toast";
+import { ask, here, isDemo } from "@/lib/client/demo";
+import { MESSAGES, say } from "@/lib/client/messages";
+import { useSync } from "@/lib/client/sync-store";
+
+/** How often an app that is in front the whole time asks which build its server runs. */
+const ASK_MS = 30_000;
 
 /**
- * Registers the service worker (production builds only) and runs the update
- * flow: when a new version has installed in the background, a toast offers
- * "Reload"; choosing it activates the new worker and reloads once.
+ * Registers the service worker (production builds only) and says when there is a new version. It
+ * looks when the app is opened, when it comes back to the screen, and when the live updates come
+ * back; and an app that stays open asks its server for the name of the build it runs. The new
+ * version is loaded when the owner says "Reload", and never by itself.
  */
 export function ServiceWorker() {
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
-    let reloading = false;
+    /** This page asked for the new version, so it loads itself again with it. */
+    let asked = false;
     /**
      * Whether this page already runs on its own worker. The demo is within the reach of the
      * app's, which has it until the demo's own arrives: that is no new version of anything.
      */
     const url = new URL(here("/sw.js"), window.location.origin).href;
     const controlled = () => navigator.serviceWorker.controller?.scriptURL === url;
+    const wasControlled = controlled();
+    const stops: (() => void)[] = [];
+    let registration: ServiceWorkerRegistration | undefined;
 
-    const offerUpdate = (registration: ServiceWorkerRegistration) => {
-      if (!registration.waiting || !controlled()) return;
-      toast("New version available", {
-        id: "sw-update",
-        duration: 60 * 60 * 1000,
-        action: {
-          label: "Reload",
-          run: () => registration.waiting?.postMessage({ type: "SKIP_WAITING" }),
-        },
-      });
+    const offer = () => {
+      if (!controlled()) return;
+      say(
+        MESSAGES.version(() => {
+          asked = true;
+          if (registration?.waiting) registration.waiting.postMessage({ type: "SKIP_WAITING" });
+          // Another window has let the new one in already.
+          else window.location.reload();
+        }),
+      );
     };
-
     const onControllerChange = () => {
-      // Fires when the new worker takes over after "Reload". Guard against a reload loop.
-      if (reloading) return;
-      reloading = true;
-      window.location.reload();
+      if (asked) window.location.reload();
+      // Asked for in another window: this one goes on as it is, until its owner says so too.
+      else if (wasControlled) offer();
     };
-    if (controlled())
-      navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
+    navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
+    stops.push(() =>
+      navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange),
+    );
 
-    let interval: ReturnType<typeof setInterval> | null = null;
+    const look = () => void registration?.update().catch(() => undefined);
+    /** The build the server ran when it was asked first. */
+    let build: string | undefined;
+    const askBuild = async () => {
+      if (isDemo() || document.visibilityState !== "visible" || !navigator.onLine) return;
+      try {
+        const res = await ask("/api/health", {
+          cache: "no-store",
+          signal: AbortSignal.timeout(8000),
+        });
+        const now = ((await res.json()) as { build?: string }).build;
+        build ??= now;
+        // (Every time, until it is found: a server that has only just started may miss the first.)
+        if (now !== build) look();
+      } catch {
+        // It is being started anew, or there is no way to it: asked again soon.
+      }
+    };
+
     const register = async () => {
       try {
-        const registration = await navigator.serviceWorker.register(here("/sw.js"), {
+        const made = await navigator.serviceWorker.register(here("/sw.js"), {
           scope: here("/"),
           updateViaCache: "none",
         });
-        offerUpdate(registration);
-        registration.addEventListener("updatefound", () => {
-          const installing = registration.installing;
+        registration = made;
+        if (made.waiting) offer();
+        made.addEventListener("updatefound", () => {
+          const installing = made.installing;
           // An update replaces a worker that already controls this page. That is decided
           // now, when the new worker is found: on a first install nothing controls the page
           // yet, but the worker can have taken control by the time "installed" is heard,
           // and the first visit would be told there is a new version.
           const replacing = controlled();
           installing?.addEventListener("statechange", () => {
-            if (replacing && installing.state === "installed") offerUpdate(registration);
+            if (replacing && installing.state === "installed") offer();
           });
         });
-        // Look for a new version when the app comes back to the foreground, and hourly.
-        const check = () =>
-          document.visibilityState === "visible" &&
-          void registration.update().catch(() => undefined);
-        document.addEventListener("visibilitychange", check);
-        interval = setInterval(check, 60 * 60 * 1000);
+        const onVisible = () => {
+          if (document.visibilityState !== "visible") return;
+          look();
+          void askBuild();
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        const timer = setInterval(() => void askBuild(), ASK_MS);
+        const offLive = useSync.subscribe((now, before) => {
+          if (now.realtime === "connected" && before.realtime !== "connected") look();
+        });
+        stops.push(() => {
+          document.removeEventListener("visibilitychange", onVisible);
+          clearInterval(timer);
+          offLive();
+        });
+        void askBuild();
         // Once active, cache every app route so each opens offline.
         const ready = await navigator.serviceWorker.ready;
         const warm = () => ready.active?.postMessage({ type: "WARM_SHELL" });
@@ -77,10 +115,8 @@ export function ServiceWorker() {
     };
     if (document.readyState === "complete") void register();
     else window.addEventListener("load", () => void register(), { once: true });
-
     return () => {
-      navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
-      if (interval) clearInterval(interval);
+      for (const stop of stops) stop();
     };
   }, []);
   return null;

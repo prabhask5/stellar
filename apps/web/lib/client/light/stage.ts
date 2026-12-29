@@ -6,7 +6,7 @@
 import { calm, OUT, play, SOFT, SPRING } from "../motion";
 import { flare, heart, lightNow, panesMove, panesRest } from "./glass";
 
-const phone = (): boolean => window.innerWidth < 768;
+const phone = (): boolean => window.innerWidth < 900;
 const all = <T extends Element = HTMLElement>(root: ParentNode, selector: string): T[] => [
   ...root.querySelectorAll<T>(selector),
 ];

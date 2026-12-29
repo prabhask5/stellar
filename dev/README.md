@@ -1,6 +1,6 @@
 # Local Supabase stacks
 
-Stellar Planner needs a Supabase to talk to. These two stacks are for development and tests only. **Their keys are public, dev-only values: never point them at production data, and never reuse them.**
+Stellar needs a Supabase to talk to. These two stacks are for development and tests only. **Their keys are public, dev-only values: never point them at production data, and never reuse them.**
 
 ## `supabase/`: the lean stack (default)
 
@@ -17,7 +17,7 @@ pnpm stack:up      # build and start, waits until healthy
 pnpm stack:down    # stop and delete its data
 ```
 
-Use the values in `dev.env` in the setup wizard when running `pnpm dev`.
+Use the values in `dev.env` in `/setup` when running `pnpm dev`.
 
 ## `supabase-official/`: the official images
 

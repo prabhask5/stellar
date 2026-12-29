@@ -44,6 +44,8 @@ export interface UniverseHost {
   setPage: (page: PageView) => void;
   setQuality: (setting: QualitySetting) => void;
   setFocusing: (focusing: boolean) => void;
+  /** The sky stands still, or goes on (see `held` in state.ts). */
+  hold: (how: false | "still" | "unseen") => void;
   setDevices: (devices: readonly DeviceStar[]) => void;
   setSurroundings: (on: boolean) => void;
   /** Where the interface's glass is (see `frost.ts`), in pixels of the viewport. */
@@ -411,6 +413,9 @@ export function createUniverseHost(options: UniverseHostOptions): UniverseHost {
       if (next === focusing) return;
       focusing = next;
       send?.({ type: "focus", active: focusing });
+    },
+    hold(how) {
+      send?.({ type: "hold", how });
     },
     setDevices(next) {
       devices = next;

@@ -32,7 +32,7 @@ export default defineConfig({
     short_name: "Stellar",
     // 132 characters at most (Chrome Web Store).
     description:
-      "A focus timer in your toolbar that blocks distracting sites while you focus. The companion to a self-hosted Stellar Planner.",
+      "A focus timer in your toolbar that blocks distracting sites while you focus. The companion to a self-hosted Stellar.",
     // storage: connection + last known timer state. alarms: resync and timed unblock.
     // declarativeNetRequest: redirect rules. tabs: redirect tabs already open on a blocked site.
     permissions: ["storage", "alarms", "declarativeNetRequest", "tabs"],
@@ -51,7 +51,7 @@ export default defineConfig({
               id: "stellar-focus@stellar.local",
               // 140 is the first Firefox with built-in data consent, which new add-ons must use.
               strict_min_version: "140.0",
-              // The PIN you type, and the session it earns, go to the Stellar Planner
+              // The passcode you type, and the session it earns, go to the Stellar
               // instance you name: that is "authentication information" in Mozilla's terms.
               // Nothing else leaves the browser, and nothing goes to the developer.
               data_collection_permissions: { required: ["authenticationInfo"] },

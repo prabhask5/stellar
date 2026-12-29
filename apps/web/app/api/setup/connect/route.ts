@@ -17,8 +17,8 @@ const zBody = z.object({
 
 /** Normalises the URL, probes the instance and, when every check passes, saves the connection. */
 export const POST = api(async (req) => {
-  await guardSetup(req);
   const body = zBody.parse(await readJson(req));
+  await guardSetup(req, { tokens: body.dryRun });
   const current = getConfig();
   // Values supplied through the environment win and are not editable here.
   const input = {

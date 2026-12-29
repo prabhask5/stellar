@@ -2,6 +2,7 @@
 
 import { Component, type ReactNode } from "react";
 import { calm, play, SOFT } from "@/lib/client/motion";
+import { isElsewhere } from "@/lib/client/steady";
 
 interface Props {
   /** Changes when something was added, removed or moved. Between changes nothing is measured. */
@@ -31,14 +32,26 @@ export class Slide extends Component<Props> {
   }
 
   override getSnapshotBeforeUpdate(before: Props): Places | null {
-    if (before.order === this.props.order || calm() || document.hidden) return null;
+    if (before.order === this.props.order || document.hidden) return null;
     // The first rows of a page that was waiting are revealed by light, not slid.
     if (this.root?.closest("[data-waiting]")) return null;
     return new Map(this.near().map(([el, r]) => [el.dataset.flip!, r]));
   }
 
+  /** Done on another device, further up than one can see: the page is moved along with it. */
+  private hold(old: Places): void {
+    if (window.scrollY <= 0 || !isElsewhere()) return;
+    const first = this.near().find(([el]) => (old.get(el.dataset.flip!)?.top ?? -1) >= 0);
+    const was = first && old.get(first[0].dataset.flip!);
+    const moved = was ? first[1].top - was.top : 0;
+    if (was && was.top < window.innerHeight && Math.abs(moved) >= 1)
+      window.scrollBy({ top: moved, behavior: "instant" });
+  }
+
   override componentDidUpdate(_: Props, __: unknown, old: Places | null): void {
     if (!old) return;
+    this.hold(old);
+    if (calm()) return;
     const now = this.near();
     const parents = new Map(now.map(([el, r]) => [el, r]));
     for (const [el, r] of now) {

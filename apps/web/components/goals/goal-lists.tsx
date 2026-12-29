@@ -108,6 +108,7 @@ export function GoalListsGrid({ onOpen }: { onOpen: (list: GoalList) => void }) 
         open={creating}
         onOpenChange={setCreating}
         noun="goal list"
+        table="sp_goal_lists"
         defaultEmoji="🎯"
         onCreate={createGoalList}
         onUpdate={updateGoalList}

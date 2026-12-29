@@ -12,7 +12,7 @@ import { loadLight, withLight } from "@/lib/client/light";
 import { calm } from "@/lib/client/motion";
 import { serverNow } from "@/lib/client/session";
 
-const phone = () => window.innerWidth < 768;
+const phone = () => window.innerWidth < 900;
 const root = () => document.documentElement;
 const app = () => document.querySelector<HTMLElement>(".sp-app");
 

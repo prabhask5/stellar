@@ -1,1 +1,1 @@
-export { default, metadata } from "@/app/(app)/tasks/page";
+export { default } from "@/app/(app)/tasks/page";

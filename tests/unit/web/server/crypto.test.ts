@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  applyPinReset,
+  applyPasscodeReset,
   emptyConfig,
   getConfig,
   readStoredConfig,
@@ -24,7 +24,7 @@ import {
   remainingLockMs,
 } from "@web/lib/server/lockout";
 import { dataPath, resetDataDirCache } from "@web/lib/server/paths";
-import { hashPin, isValidPin, safeEqual, verifyPin } from "@web/lib/server/pin";
+import { hashPasscode, isValidPasscode, safeEqual, verifyPasscode } from "@web/lib/server/passcode";
 import { rateLimit, resetRateLimits } from "@web/lib/server/rate-limit";
 import { appSecret } from "@web/lib/server/secret";
 
@@ -36,7 +36,7 @@ const ENV_KEYS = [
   "SUPABASE_SERVICE_ROLE_KEY",
   "DATABASE_URL",
   "PUBLIC_APP_URL",
-  "RESET_PIN",
+  "RESET_PASSCODE",
 ];
 let dir: string;
 let saved: Record<string, string | undefined>;
@@ -66,7 +66,7 @@ const complete = {
   schemaVerified: true,
   ownerUserId: "0b1e7c9e-1111-4222-8333-444455556666",
   ownerPassword: "p".repeat(64),
-  pinHash: "$argon2id$stub",
+  passcodeHash: "$argon2id$stub",
 };
 
 describe("config encryption", () => {
@@ -148,7 +148,7 @@ describe("config store", () => {
         supabaseServiceRoleKey: "s",
       }),
     ).toBe("database");
-    expect(stageOf({ ...emptyConfig(), ...complete, pinHash: null })).toBe("pin");
+    expect(stageOf({ ...emptyConfig(), ...complete, passcodeHash: null })).toBe("passcode");
     expect(stageOf({ ...emptyConfig(), ...complete })).toBe("complete");
   });
 
@@ -172,9 +172,12 @@ describe("config store", () => {
   it("sees changes written by another module instance (mtime cache)", () => {
     writeStoredConfig({ ...emptyConfig(), ...complete });
     expect(getConfig().configured).toBe(true);
-    const other = encryptJson({ ...emptyConfig(), ...complete, pinHash: null }, appSecret().value);
+    const other = encryptJson(
+      { ...emptyConfig(), ...complete, passcodeHash: null },
+      appSecret().value,
+    );
     writeFileSync(dataPath("config.json"), JSON.stringify(other) + " ");
-    expect(getConfig().stage).toBe("pin");
+    expect(getConfig().stage).toBe("passcode");
   });
 
   it("refuses to read a config saved with a different secret", () => {
@@ -186,28 +189,28 @@ describe("config store", () => {
   });
 });
 
-describe("RESET_PIN recovery", () => {
-  it("clears the PIN on boot and returns the app to the PIN step", () => {
+describe("RESET_PASSCODE recovery", () => {
+  it("clears the passcode on boot and returns the app to the passcode step", () => {
     writeStoredConfig({ ...emptyConfig(), ...complete });
-    expect(applyPinReset()).toBe(false);
-    process.env.RESET_PIN = "true";
-    expect(applyPinReset()).toBe(true);
+    expect(applyPasscodeReset()).toBe(false);
+    process.env.RESET_PASSCODE = "true";
+    expect(applyPasscodeReset()).toBe(true);
     const c = getConfig();
-    expect(c.pinHash).toBeNull();
-    expect(c.stage).toBe("pin");
+    expect(c.passcodeHash).toBeNull();
+    expect(c.stage).toBe("passcode");
     expect(c.ownerUserId).toBe(complete.ownerUserId);
-    expect(applyPinReset()).toBe(false);
+    expect(applyPasscodeReset()).toBe(false);
   });
 
   it("does nothing before setup", () => {
-    process.env.RESET_PIN = "true";
-    expect(applyPinReset()).toBe(false);
+    process.env.RESET_PASSCODE = "true";
+    expect(applyPasscodeReset()).toBe(false);
     updateStoredConfig({ supabaseUrl: "https://db.example.com" });
-    expect(applyPinReset()).toBe(false);
+    expect(applyPasscodeReset()).toBe(false);
   });
 });
 
-describe("PIN lockout", () => {
+describe("Passcode lockout", () => {
   it("allows 5 attempts, then locks 30s and doubles up to an hour", () => {
     expect([1, 2, 3, 4].map(lockDurationMs)).toEqual([0, 0, 0, 0]);
     expect(lockDurationMs(5)).toBe(BASE_LOCK_MS);
@@ -243,21 +246,21 @@ describe("PIN lockout", () => {
   });
 });
 
-describe("PIN hashing", () => {
+describe("Passcode hashing", () => {
   it("accepts 6–12 digits", () => {
-    expect(isValidPin("123456")).toBe(true);
-    expect(isValidPin("12345")).toBe(false);
-    expect(isValidPin("1234567890123")).toBe(false);
-    expect(isValidPin("12345a")).toBe(false);
+    expect(isValidPasscode("123456")).toBe(true);
+    expect(isValidPasscode("12345")).toBe(false);
+    expect(isValidPasscode("1234567890123")).toBe(false);
+    expect(isValidPasscode("12345a")).toBe(false);
   });
 
   it("hashes with argon2id and verifies", async () => {
-    const h = await hashPin("246810");
+    const h = await hashPasscode("246810");
     expect(h.startsWith("$argon2id$")).toBe(true);
     expect(h).not.toContain("246810");
-    expect(await verifyPin(h, "246810")).toBe(true);
-    expect(await verifyPin(h, "246811")).toBe(false);
-    expect(await verifyPin("garbage", "246810")).toBe(false);
+    expect(await verifyPasscode(h, "246810")).toBe(true);
+    expect(await verifyPasscode(h, "246811")).toBe(false);
+    expect(await verifyPasscode("garbage", "246810")).toBe(false);
     expect(safeEqual("abc", "abc")).toBe(true);
     expect(safeEqual("abc", "abd")).toBe(false);
     expect(safeEqual("abc", "abcd")).toBe(false);

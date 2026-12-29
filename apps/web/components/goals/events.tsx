@@ -25,6 +25,7 @@ import { SectionTitle } from "@/components/ui/page";
 import { Roll } from "@/components/ui/roll";
 import { Sheet } from "@/components/ui/sheet";
 import { useIsWide } from "@/components/ui/use-media";
+import { settled, useOpened } from "@/lib/client/data/draft";
 import { createEvent, deleteEvent, updateEvent } from "@/lib/client/data/events";
 import {
   useCollection,
@@ -61,7 +62,6 @@ function when(event: CountdownEvent, today: DateStr): string {
 
 /** "1 year, 2 months, 3 days, 4 hours" for screen readers: the two or three largest units. */
 function spoken(c: Countdown): string {
-  if (c.past) return "it has arrived";
   return countdownUnits(c)
     .filter((u) => c[u] > 0)
     .slice(0, 3)
@@ -71,7 +71,6 @@ function spoken(c: Countdown): string {
 
 /** The short form for a row: the two largest units, or a running clock on the last day. */
 function brief(c: Countdown): string {
-  if (c.past) return "Now";
   const units = countdownUnits(c);
   if (CLOCK.has(units[0]!)) return `${two(c.hours)}:${two(c.minutes)}:${two(c.seconds)}`;
   return units
@@ -220,7 +219,7 @@ function Lesser({
 function EventSheet({
   open,
   onOpenChange,
-  event,
+  event: current,
   today,
 }: {
   open: boolean;
@@ -228,6 +227,7 @@ function EventSheet({
   event: CountdownEvent | null;
   today: DateStr;
 }) {
+  const event = useOpened(open, current);
   const weekStart = useWeekStart();
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState(DEFAULT_EMOJI);
@@ -245,7 +245,7 @@ function EventSheet({
     e.preventDefault();
     if (!ready || !date.date) return;
     const input = { name: name.trim(), emoji, date: date.date, time: date.time };
-    if (event) updateEvent(event.id, input);
+    if (event) updateEvent(event.id, settled("sp_events", event, input));
     else createEvent(input);
     onOpenChange(false);
   };

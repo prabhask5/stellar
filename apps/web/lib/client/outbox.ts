@@ -1,6 +1,7 @@
 import { isDemo } from "./demo";
 import { createStore, del, entries, promisifyRequest, set, setMany } from "idb-keyval";
 import type { CollectionTable } from "./cache";
+import { keep, loadKept, type Twice, whatIs, WORDS } from "./kept";
 import { recordSync } from "./diagnostics";
 import { getSession, serverNow } from "./session";
 import { getSupabase } from "./supabase";
@@ -12,16 +13,19 @@ import { useSync } from "./sync-store";
  * IndexedDB, so changes made offline replay on reconnect.
  *
  * - Inserts carry client-generated ids and are idempotent.
- * - An update that waited offline only applies if the row has not been changed
- *   since (last write wins by updated_at). Once one of our own operations on a
- *   row has landed, the ones queued behind it follow without that check: the
- *   first one settled the conflict, and its own write moved `updated_at`.
+ * - An update carries what it changed (`was`) and which version of the row it was
+ *   made on (`base`). If the row is another by now, the two are put together column
+ *   by column (`merge`): what only one side changed is taken from that side; ticks,
+ *   dates and numbers that both changed are the later one's; words that both changed
+ *   are both kept (kept.ts). Once one of our own operations on a row has landed, the
+ *   ones queued behind it follow without that check.
  * - Every tab shares one queue. Operations are stored one per key, a Web Lock
  *   lets a single tab send at a time, and results are broadcast so each tab can
  *   settle its own cache.
  * - Only failures that can heal (no connection, timeouts, gateway errors) are
- *   retried. Anything the database refuses is dropped and reported, so one bad
- *   operation can never hold up the rest.
+ *   retried: at once when there is signal again or the app comes back, else after a
+ *   second, doubling to thirty. Anything the database refuses is taken out of the
+ *   queue and kept (kept.ts), so one bad operation can never hold up the rest.
  */
 export type Op =
   | {
@@ -29,7 +33,16 @@ export type Op =
       table: CollectionTable | "sp_push_subscriptions";
       row: Record<string, unknown>;
     }
-  | { kind: "update"; table: CollectionTable; id: string; patch: Record<string, unknown> }
+  | {
+      kind: "update";
+      table: CollectionTable;
+      id: string;
+      patch: Record<string, unknown>;
+      /** What the changed columns said before. */
+      was?: Record<string, unknown>;
+      /** `updated_at` of the row as this device knew it. */
+      base?: string;
+    }
   | {
       kind: "update_singleton";
       table: "sp_settings" | "sp_focus_settings";
@@ -72,14 +85,16 @@ export interface OutboxHandlers {
   onError: (item: QueuedOp, error: unknown) => void;
   /** The change lost to a newer one, or its row is gone: refresh quietly. */
   onConflict?: (item: QueuedOp) => void;
+  /** Words that were changed on another device as well. Both are kept by now. */
+  onTwice?: (item: QueuedOp, found: Twice[]) => void;
 }
 
 const LEGACY_KEY = "queue";
 const KEY_PREFIX = "op:";
 const LOCK_NAME = "stellar-outbox-flush";
 const CHANNEL_NAME = "stellar-outbox";
-/** Updates older than this when sent are treated as offline edits and guarded by updated_at. */
-const STALE_MS = 15_000;
+const RETRY_FIRST_MS = 1000;
+const RETRY_MOST_MS = 30_000;
 /** A server that keeps answering 5xx for the same operation gets this many attempts. */
 const MAX_SERVER_TRIES = 8;
 const BUSY_RETRY_MS = 1500;
@@ -101,7 +116,7 @@ let handlers: OutboxHandlers = { onSuccess: () => {}, onError: () => {} };
 let flushing = false;
 let loaded: Promise<void> | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
-let retryDelay = 2000;
+let retryDelay = RETRY_FIRST_MS;
 let seqCounter = 0;
 /** Ids settled by any tab, so a late read of the store cannot bring them back. */
 const settledIds = new Set<string>();
@@ -234,13 +249,18 @@ async function mergeFromStore(): Promise<void> {
 export function loadOutbox(): Promise<void> {
   if (isDemo()) return Promise.resolve();
   if (!loaded) {
-    loaded = mergeFromStore().then(publish);
+    loaded = Promise.all([mergeFromStore().then(publish), loadKept(idb)]).then(() => {});
   }
   return loaded;
 }
 
 function newId(): string {
   return crypto.randomUUID();
+}
+
+/** Puts a change that was refused in the queue once more. */
+export function sendAgain({ op }: QueuedOp): void {
+  enqueue(op);
 }
 
 export function enqueue(op: Op): QueuedOp {
@@ -302,22 +322,92 @@ interface UntypedFilter extends PromiseLike<PgResult> {
   maybeSingle(): PromiseLike<PgResult>;
 }
 
-/** Whether a row already says what an edit wanted. A time may be written in two ways. */
-function holds(row: unknown, patch: Record<string, unknown>): boolean {
-  const now = row as Record<string, unknown>;
-  return Object.entries(patch).every(
-    ([column, value]) =>
-      now[column] === value ||
-      (typeof value === "string" &&
-        typeof now[column] === "string" &&
-        Date.parse(value) === Date.parse(now[column])),
-  );
+const same = (a: unknown, b: unknown): boolean =>
+  a === b ||
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null) ||
+  // A time may be written in two ways.
+  (typeof a === "string" &&
+    typeof b === "string" &&
+    /^\d{4}-\d\d-\d\d[T ]/.test(a) &&
+    Date.parse(a) === Date.parse(b));
+
+/**
+ * Two devices changed a row that neither knew of. Gives what of our change still has to be
+ * written, and the words that both of them wrote.
+ */
+export function merge(
+  item: QueuedOp & { op: Extract<Op, { kind: "update" }> },
+  now: Record<string, unknown>,
+): { patch: Record<string, unknown>; twice: Twice[] } {
+  const { patch: wanted, was, table, id } = item.op;
+  const later = item.at >= Date.parse(String(now.updated_at ?? 0));
+  const patch: Record<string, unknown> = {};
+  const twice: Twice[] = [];
+  for (const [column, mine] of Object.entries(wanted)) {
+    const theirs = now[column];
+    if (same(mine, theirs)) continue;
+    // Only we changed it. (An operation from before there was a `was` goes by the time alone.)
+    if (was && column in was && same(was[column], theirs)) {
+      patch[column] = mine;
+      continue;
+    }
+    if (later) patch[column] = mine;
+    if (WORDS.has(column) && (theirs || mine))
+      twice.push({
+        id: `${item.id}:${column}`,
+        kind: "twice",
+        at: item.at,
+        what: whatIs(table),
+        table,
+        row: id,
+        column,
+        stands: String((later ? mine : theirs) ?? ""),
+        other: String((later ? theirs : mine) ?? ""),
+        mine: !later,
+      });
+  }
+  return { patch, twice };
+}
+
+const MERGE_TRIES = 4;
+async function update(
+  db: Untyped,
+  item: QueuedOp & { op: Extract<Op, { kind: "update" }> },
+): Promise<unknown> {
+  const { op } = item;
+  let patch = op.patch;
+  let guard = item.chained ? null : (op.base ?? new Date(item.at).toISOString());
+  let twice: Twice[] = [];
+  for (let n = 0; n < MERGE_TRIES; n++) {
+    let q = db.from(op.table).update(patch).eq("id", op.id);
+    // What was changed on another device meanwhile must not be written over unseen.
+    if (guard) q = q.lte("updated_at", guard);
+    const row = unwrap(await q.select().maybeSingle());
+    if (row) {
+      if (twice.length) safely(() => handlers.onTwice?.(item, twice));
+      return row;
+    }
+    const now = unwrap(await db.from(op.table).select().eq("id", op.id).maybeSingle()) as Record<
+      string,
+      unknown
+    > | null;
+    // It is gone, or thrown away on another device: that is the later word on all of it.
+    if (!now || (now.deleted_at && !("deleted_at" in op.patch))) return CONFLICT;
+    ({ patch, twice } = merge(item, now));
+    if (Object.keys(patch).length === 0) {
+      // Nothing of ours is left to write: it was sent already, or theirs is the later one.
+      if (twice.length) safely(() => handlers.onTwice?.(item, twice));
+      return now;
+    }
+    guard = String(now.updated_at);
+  }
+  // Another device writes to it all the time. Ours is sent again with the next try.
+  throw new OpError("The row keeps changing.", null, 503);
 }
 
 async function execute(item: QueuedOp): Promise<unknown> {
   const db = (await getSupabase()) as unknown as Untyped;
   const { op } = item;
-  const waited = serverNow() - item.at > STALE_MS;
   switch (op.kind) {
     case "insert":
       return unwrap(
@@ -327,18 +417,8 @@ async function execute(item: QueuedOp): Promise<unknown> {
           .select()
           .maybeSingle(),
       );
-    case "update": {
-      let q = db.from(op.table).update(op.patch).eq("id", op.id);
-      // An edit that sat in the outbox must not overwrite a newer change from another device.
-      // Our own earlier operation on the row has already passed that test (`chained`).
-      if (waited && !item.chained) q = q.lte("updated_at", new Date(item.at).toISOString());
-      const row = unwrap(await q.select().maybeSingle());
-      if (row) return row;
-      // No row: it changed elsewhere after this edit was made, or it no longer exists. Or it was
-      // this very edit that changed it, sent by an app that was closed before it heard back.
-      const now = unwrap(await db.from(op.table).select().eq("id", op.id).maybeSingle());
-      return now && holds(now, op.patch) ? now : CONFLICT;
-    }
+    case "update":
+      return update(db, item as QueuedOp & { op: typeof op });
     case "update_singleton": {
       const { userId } = await getSession();
       return unwrap(
@@ -420,7 +500,7 @@ function scheduleRetry(delay?: number): void {
     retryTimer = null;
     void flush();
   }, delay ?? retryDelay);
-  if (delay === undefined) retryDelay = Math.min(retryDelay * 2, 30_000);
+  if (delay === undefined) retryDelay = Math.min(retryDelay * 2, RETRY_MOST_MS);
 }
 
 function safely(fn: () => void): void {
@@ -489,7 +569,10 @@ async function run(): Promise<void> {
   // Nothing can be sent before the session is known (first paint, or offline at launch).
   try {
     await getSession();
-  } catch {
+  } catch (err) {
+    // Signed out: it all stays here, until the owner has signed in.
+    if (useSync.getState().signedOut) return;
+    if (classifyFailure(err) === "network") useSync.setState({ online: false });
     scheduleRetry();
     return;
   }
@@ -503,7 +586,7 @@ async function run(): Promise<void> {
     const item = queue[0] as QueuedOp;
     try {
       const result = await execute(item);
-      retryDelay = 2000;
+      retryDelay = RETRY_FIRST_MS;
       authRetried = false;
       if (!useSync.getState().online) useSync.setState({ online: true });
       recordSync(result === CONFLICT ? "conflict" : "ok");
@@ -527,7 +610,7 @@ async function run(): Promise<void> {
           await getSession(true);
           continue;
         } catch {
-          scheduleRetry();
+          if (!useSync.getState().signedOut) scheduleRetry();
           return;
         }
       }
@@ -541,11 +624,35 @@ async function run(): Promise<void> {
       }
       recordSync(failure === "gone" ? "conflict" : "rejected");
       if (failure === "gone") settle(item, "conflict");
-      // The server refused this change for good: drop it and let the caller roll back.
-      else settle(item, "error", null, err);
+      // The server refused this change for good: it is kept, and the page shows what there is.
+      else {
+        keepRefused(item, err);
+        settle(item, "error", null, err);
+      }
     }
     publish();
   }
+}
+
+/** The words of a change, to know it by. */
+function wordsOf(op: Op): string {
+  const row = op.kind === "insert" ? op.row : op.kind === "update" ? op.patch : {};
+  const word = [...WORDS].map((column) => row[column]).find((value) => typeof value === "string");
+  return typeof word === "string" ? word : "";
+}
+function keepRefused(item: QueuedOp, error: unknown): void {
+  // A way to send notifications is no change of the owner's.
+  if (item.op.kind === "insert" && item.op.table === "sp_push_subscriptions") return;
+  const table = "table" in item.op ? item.op.table : opRowKeys(item.op)[0]?.split(":")[0];
+  keep({
+    id: item.id,
+    kind: "refused",
+    at: item.at,
+    what: whatIs(table),
+    words: wordsOf(item.op),
+    why: (error as { message?: string } | null)?.message ?? "",
+    item,
+  });
 }
 
 interface LockManagerLike {
@@ -582,7 +689,8 @@ export async function flush(): Promise<void> {
     flushing = false;
     publish();
     // Anything queued while this flush was finishing gets its own pass.
-    if (queue.length > 0 && !retryTimer) setTimeout(() => void flush(), 0);
+    if (queue.length > 0 && !retryTimer && !useSync.getState().signedOut)
+      setTimeout(() => void flush(), 0);
   }
 }
 
@@ -600,23 +708,30 @@ if (channel) {
     queue = queue.filter((q) => q.id !== msg.item.id);
     publish();
     // Every tab shares the cache shape, so each applies the outcome to its own copy.
+    // What was refused, or changed twice, is in the store that the tabs share.
+    if (msg.outcome !== "ok") void loadKept();
     if (mine || msg.outcome === "ok") dispatch(msg.item, msg.outcome, msg.result, msg.error);
   };
+}
+
+/** Tries at once, however long the next try was to wait. */
+export function sendNow(): void {
+  retryDelay = RETRY_FIRST_MS;
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+  void flush();
 }
 
 /** Wires connectivity events. Call once on app start. */
 export function startOutbox(): () => void {
   if (isDemo()) return () => {};
   const onOnline = () => {
-    useSync.setState({ online: true });
-    retryDelay = 2000;
-    if (retryTimer) clearTimeout(retryTimer);
-    retryTimer = null;
-    void flush();
+    useSync.setState({ online: true, signal: true });
+    sendNow();
   };
-  const onOffline = () => useSync.setState({ online: false });
+  const onOffline = () => useSync.setState({ online: false, signal: false });
   const onVisible = () => {
-    if (document.visibilityState === "visible") void flush();
+    if (document.visibilityState === "visible") sendNow();
   };
   window.addEventListener("online", onOnline);
   window.addEventListener("offline", onOffline);
@@ -638,6 +753,6 @@ export function resetOutbox(): void {
   settledIds.clear();
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
-  retryDelay = 2000;
+  retryDelay = RETRY_FIRST_MS;
   publish();
 }

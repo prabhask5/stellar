@@ -1,6 +1,8 @@
-# Stellar Planner
+# Stellar
 
 A self-hosted, single-user planner (tasks, goals, routines, a focus timer) over a WebGL galaxy: one Next.js container on the owner's own Supabase, an installable iPhone app, and the Stellar Focus extension. `README.md` is for people running it; [`ARCHITECTURE.md`](ARCHITECTURE.md) explains every part in depth (read the section for what you change); `docs/development.md` has the commands. This file holds the rules.
+
+This app follows [Apps for one person](https://github.com/prabhask5/standards/blob/main/docs/one-person-apps.md).
 
 Pillars, used to break ties in this order: **speed first** (nothing the user taps waits on the network; the galaxy never delays paint, input or navigation), **clean where you touch, cosmic where you look**, **a galaxy that answers you** (momentary events, no record, no progression).
 
@@ -8,7 +10,7 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 
 | Path                 | What                                                                                          |
 | -------------------- | --------------------------------------------------------------------------------------------- |
-| `apps/web`           | Next.js app: UI, service worker, setup wizard, `/api/v1`, scheduler                           |
+| `apps/web`           | Next.js app: UI, service worker, setup, `/api/v1`, scheduler                                  |
 | `apps/extension`     | Stellar Focus (WXT, Manifest V3)                                                              |
 | `packages/shared`    | Pure logic for both apps: dates, recurrence, timer, progress, zod schemas, OpenAPI            |
 | `packages/db`        | Migrations, the embedded bundle and runner, generated table types                             |
@@ -43,7 +45,7 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 
 **Demo**
 
-- **Everything there is to see is a scene.** A new screen, state, animation, sheet or message gets one in `components/demo/scenes.ts`, in the same pull request; and a step of a journey in `components/demo/journeys.ts` that `covers` it (a unit test fails without one): the owner judges the design by watching the journeys. A journey goes on from where it is and never jumps back. `demo-scenes.spec.ts` and `demo-journeys.spec.ts` play them all.
+- **Everything there is to see is in a journey** (`components/demo/journeys-*.ts`): a new screen, state, message or animation gets its moment there in the same pull request, reached by pressing what is on the page, at the pace of a person. `demo-shown.spec.ts` fails for whatever never comes up; what can't be shown goes into `tests/support/unshown.ts` with the reason. Afterwards `pnpm demo:lengths`. The page never moves or makes room for the bar.
 - The demo needs nothing outside `/demo`. A file in `public/` that a page loads goes into the rewrites in `next.config.ts` and is asked for with `here()`; links are `Link` from `components/ui/link.tsx`, the current page is `usePath()`.
 - Requests to our own server go through `ask()` (or `api()`), and get an answer in `lib/client/demo-server.ts`.
 
@@ -62,15 +64,15 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 
 ## Common tasks
 
-| Change                   | Where                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Add a field              | New migration + `bundle`; `packages/db/src/types.ts` (`gen-types` against the dev stack); the zod schema in `packages/shared/src/schemas.ts`; the data module in `apps/web/lib/client/data/`; export/import if it is user content. Tests: `tests/db/behaviour.test.ts`, `tests/unit/shared/schemas.test.ts`                                                              |
-| Add an API endpoint      | `apps/web/app/api/v1/<path>/route.ts` with `api()`, `guard()` and `resource.ts`; add it to `OPERATIONS` in `packages/shared/src/openapi.ts` (a unit test fails on an undocumented route). Tests: `tests/e2e/api.spec.ts`                                                                                                                                                 |
-| Add a screen             | `apps/web/app/(app)/<route>/page.tsx` + `components/<feature>/`; navigation in `components/shell/nav.tsx`; the route in `SHELL_ROUTES` (`sw/sw.ts`) and `ROUTES` (`scripts/check-budgets.mjs`). the same page under `app/demo/(app)/`; a scene in `components/demo/scenes.ts` and a step in `journeys.ts`. Tests: a spec in `tests/e2e/` and a step in `screens.spec.ts` |
-| Add a cosmic event       | The union and `COSMIC_EVENT_TYPES` in `packages/universe/src/bus.ts`; its spec and particle program in `renderer/effects.ts`; a colour in `tokens.json` → `universe.fx` if needed; `emitCosmic()` in the data module; the table in ARCHITECTURE.md. Tests: `tests/unit/universe/effects.test.ts`, `tests/e2e/universe.spec.ts`                                           |
-| Extension feature        | `apps/extension/lib/` (keep rule building and decisions pure). Tests: `tests/unit/extension/logic.test.ts`, `tests/e2e/extension.spec.ts`, `tests/extension-firefox/smoke.mjs`                                                                                                                                                                                           |
-| Add a Playwright project | `tests/playwright.config.ts`; CI runs it by itself                                                                                                                                                                                                                                                                                                                       |
-| Change a design token    | `packages/ui-tokens/tokens.json`, then `pnpm tokens`                                                                                                                                                                                                                                                                                                                     |
+| Change                   | Where                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Add a field              | New migration + `bundle`; `packages/db/src/types.ts` (`gen-types` against the dev stack); the zod schema in `packages/shared/src/schemas.ts`; the data module in `apps/web/lib/client/data/`; export/import if it is user content. Tests: `tests/db/behaviour.test.ts`, `tests/unit/shared/schemas.test.ts`                                              |
+| Add an API endpoint      | `apps/web/app/api/v1/<path>/route.ts` with `api()`, `guard()` and `resource.ts`; add it to `OPERATIONS` in `packages/shared/src/openapi.ts` (a unit test fails on an undocumented route). Tests: `tests/e2e/api.spec.ts`                                                                                                                                 |
+| Add a screen             | `apps/web/app/(app)/<route>/page.tsx` + `components/<feature>/`; navigation in `components/shell/nav.tsx`; the route in `SHELL_ROUTES` (`sw/sw.ts`) and `ROUTES` (`scripts/check-budgets.mjs`). the same page under `app/demo/(app)/`; a moment in one of `components/demo/journeys-*.ts`. Tests: a spec in `tests/e2e/` and a step in `screens.spec.ts` |
+| Add a cosmic event       | The union and `COSMIC_EVENT_TYPES` in `packages/universe/src/bus.ts`; its spec and particle program in `renderer/effects.ts`; a colour in `tokens.json` → `universe.fx` if needed; `emitCosmic()` in the data module; the table in ARCHITECTURE.md. Tests: `tests/unit/universe/effects.test.ts`, `tests/e2e/universe.spec.ts`                           |
+| Extension feature        | `apps/extension/lib/` (keep rule building and decisions pure). Tests: `tests/unit/extension/logic.test.ts`, `tests/e2e/extension.spec.ts`, `tests/extension-firefox/smoke.mjs`                                                                                                                                                                           |
+| Add a Playwright project | `tests/playwright.config.ts`; CI runs it by itself                                                                                                                                                                                                                                                                                                       |
+| Change a design token    | `packages/ui-tokens/tokens.json`, then `pnpm tokens`                                                                                                                                                                                                                                                                                                     |
 
 ## Browser failures
 

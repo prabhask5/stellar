@@ -1,8 +1,11 @@
 import path from "node:path";
 import type { NextConfig } from "next";
+import pkg from "./package.json" with { type: "json" };
 
+// Next reads this file in several processes, which have to agree on it (scripts/build.mjs sets it).
 const nextConfig: NextConfig = {
   output: "standalone",
+  env: { STELLAR_VERSION: pkg.version, STELLAR_BUILD: process.env.STELLAR_BUILD },
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
   transpilePackages: ["@stellar/shared", "@stellar/db", "@stellar/ui-tokens", "@stellar/universe"],
   serverExternalPackages: ["@node-rs/argon2", "pg", "web-push"],
@@ -12,6 +15,8 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       "/universe-worker.js",
+      "/lock-worker.js",
+      "/opening-worker.js",
       "/sw.js",
       "/icons/:path*",
       "/splash/:path*",
@@ -51,7 +56,7 @@ const nextConfig: NextConfig = {
       {
         // Always the same name, whatever is in them: something on the way that keeps one for a
         // while (Cloudflare does, for hours) would mix an old one with a new page.
-        source: "/:demo(demo)?/:file(sw.js|universe-worker.js)",
+        source: "/:demo(demo)?/:file(sw.js|universe-worker.js|lock-worker.js|opening-worker.js)",
         headers: [{ key: "Cache-Control", value: "no-store" }],
       },
       {

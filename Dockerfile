@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Stellar Planner: Next.js standalone server, with the browser-extension
+# Stellar: Next.js standalone server, with the browser-extension
 # packages baked in. Starts with no environment variables; state lives in /data.
 
 FROM node:24-bookworm-slim AS base

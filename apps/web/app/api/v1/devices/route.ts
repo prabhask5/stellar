@@ -1,10 +1,10 @@
 import { type DeviceInfo, zDeviceRegister } from "@stellar/shared";
 import { cookies } from "next/headers";
 import { registerDevice } from "@/lib/server/api-tokens";
-import { canRevokeDevices } from "@/lib/server/auth";
 import { ApiError, api, json, preflight, readJson } from "@/lib/server/http";
 import { withOnline } from "@/lib/server/live";
 import { guard } from "@/lib/server/resource";
+import { canRunSql } from "@/lib/server/setup";
 import { adminClient, authenticate, DEVICE_COOKIE } from "@/lib/server/supabase";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +34,7 @@ export const GET = api(async (req) => {
   }));
   return json({
     data: withOnline(devices),
-    can_revoke: canRevokeDevices(),
+    can_revoke: await canRunSql(),
     server_time: new Date().toISOString(),
   });
 });

@@ -30,7 +30,7 @@ export const SUPABASE_URL = ENV.SUPABASE_URL ?? "http://127.0.0.1:54321";
 export const ANON_KEY = ENV.SUPABASE_ANON_KEY ?? "";
 export const SERVICE_KEY = ENV.SUPABASE_SERVICE_ROLE_KEY ?? "";
 export const DATABASE_URL = ENV.DATABASE_URL ?? "";
-export const PIN = "246810";
+export const PASSCODE = "246810";
 /** The app's data directory (see playwright.config.ts). Relative values resolve against tests/e2e. */
 export const DATA_DIR = path.resolve(
   import.meta.dirname,
@@ -117,30 +117,48 @@ export async function ensureConfigured(request: APIRequestContext): Promise<void
   expect((await connect.json()).saved, "connect").toBe(true);
   const migrate = await request.post("/api/setup/migrate");
   expect(await migrate.text(), "migrate").toContain('"type":"result","ok":true');
-  const pin = await request.post("/api/setup/pin", {
-    data: { pin: PIN, confirm: PIN, device: DEVICE },
+  const passcode = await request.post("/api/setup/passcode", {
+    data: { passcode: PASSCODE, confirm: PASSCODE, device: DEVICE },
   });
-  expect(pin.ok(), `pin: ${await pin.text()}`).toBe(true);
+  expect(passcode.ok(), `passcode: ${await passcode.text()}`).toBe(true);
 }
 
-/** Signs a browser context in with the PIN, so pages open already unlocked. */
+/** Signs a browser context in with the passcode, so pages open already unlocked. */
 export async function signIn(context: BrowserContext): Promise<void> {
   clearLockout();
-  const res = await context.request.post("/api/v1/auth/pin", {
-    data: { pin: PIN, device: DEVICE },
+  const res = await context.request.post("/api/v1/auth/passcode", {
+    data: { passcode: PASSCODE, device: DEVICE },
   });
   expect(res.ok(), `sign in: ${await res.text()}`).toBe(true);
+  await notNew(context);
+}
+
+/**
+ * The app has been on this device before: it does not open like the first time in this tab, and does
+ * not fly home. Both have tests of their own.
+ */
+export async function notNew(context: BrowserContext): Promise<void> {
   await context.addInitScript(() => {
     try {
-      localStorage.setItem("sp-pin-length", "6");
-      // The flight home on a device's first evening has its own test.
-      localStorage.setItem("sp-been-home", "1");
+      sessionStorage.setItem("sp-opened", "1");
+      // How to keep it on the Home Screen was said before, too (pwa.spec.ts).
+      localStorage.setItem("sp-install-hint", "1");
+      // Asked for before the app asks: what is stored here is read in the order it was asked for.
+      const open = indexedDB.open("stellar-cache");
+      open.onupgradeneeded = () => {
+        open.result
+          .createObjectStore("query")
+          .put(
+            { timestamp: Date.now(), buster: "", clientState: { mutations: [], queries: [] } },
+            "client",
+          );
+      };
+      open.onsuccess = () => open.result.close();
     } catch {
-      // ignored
+      // A page with no storage of its own.
     }
   });
 }
-
 export type Insets = "island" | "notch" | "installed" | "landscape" | "none";
 
 export function insetsFor(projectName: string): Insets {
@@ -363,14 +381,20 @@ export const listsInTab = (projectName: string) => isTouch(projectName);
 export const pickersInSheet = (projectName: string) => isTouch(projectName);
 export const isWebKit = (projectName: string) => projectName.startsWith("webkit");
 
-/** Enters a PIN the way the device would: keypad taps on touch, typing with a keyboard. */
-export async function enterPin(page: Page, pin: string, projectName: string): Promise<void> {
+/** Enters a passcode the way the device would: keypad taps on touch, typing with a keyboard. */
+export async function enterPasscode(
+  page: Page,
+  passcode: string,
+  projectName: string,
+): Promise<void> {
   // The pad listens for keys once it has hydrated; typing earlier would go nowhere.
-  await page.locator('[data-testid="pin-pad"][data-ready]').last().waitFor();
+  await page.locator('[data-testid="keypad"]').last().waitFor();
+  await page.locator('[data-testid="lock"]:not([data-ready])').waitFor({ state: "detached" });
   if (isTouch(projectName)) {
-    for (const digit of pin) await page.getByRole("button", { name: digit, exact: true }).tap();
+    for (const digit of passcode)
+      await page.getByRole("button", { name: digit, exact: true }).tap();
   } else {
-    await page.keyboard.type(pin, { delay: 15 });
+    await page.keyboard.type(passcode, { delay: 15 });
   }
 }
 
@@ -466,4 +490,43 @@ export async function swipe(
     await page.waitForTimeout(stepDelay);
   }
   await fire("pointerup", from.x + dx, from.y + dy);
+}
+
+/**
+ * Waits until the query cache saved on the device (IndexedDB) holds these collections.
+ * The app writes it a moment after the data arrives; going offline before that would test
+ * a device that has never held the data.
+ */
+export async function waitForSavedCache(page: Page, collections: string[]): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async (wanted) => {
+          // Opening a database that does not exist yet would create it without its store.
+          if (!(await indexedDB.databases()).some((d) => d.name === "stellar-cache")) return wanted;
+          const db = await new Promise<IDBDatabase>((resolve, reject) => {
+            const open = indexedDB.open("stellar-cache");
+            open.onsuccess = () => resolve(open.result);
+            open.onerror = () => reject(open.error);
+          });
+          try {
+            if (!db.objectStoreNames.contains("query")) return wanted;
+            const saved = await new Promise<
+              { clientState?: { queries?: { queryKey: unknown[] }[] } } | undefined
+            >((resolve, reject) => {
+              const get = db.transaction("query").objectStore("query").get("client");
+              get.onsuccess = () => resolve(get.result);
+              get.onerror = () => reject(get.error);
+            });
+            const have = new Set(
+              (saved?.clientState?.queries ?? []).map((q) => String(q.queryKey[0])),
+            );
+            return wanted.filter((name) => !have.has(name));
+          } finally {
+            db.close();
+          }
+        }, collections),
+      { message: "collections not yet saved on the device", timeout: 20_000 },
+    )
+    .toEqual([]);
 }

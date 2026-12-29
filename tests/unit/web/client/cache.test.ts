@@ -90,12 +90,14 @@ describe("sync label", () => {
     expect(syncLabel(base)).toEqual({ tone: "live", text: "In sync" });
     // What is on its way is not worth a word; it is shown the moment it is stuck.
     expect(syncLabel({ ...base, pending: 2 }).text).toBe("In sync");
-    expect(syncLabel({ ...base, online: false, pending: 2 })).toEqual({
+    // No signal, and a server that says nothing while there is some, are two things.
+    const down = { ...base, online: false, signal: false };
+    expect(syncLabel({ ...down, pending: 2 })).toEqual({
       tone: "offline",
-      text: "Offline, 2 waiting",
+      text: "No signal, 2 waiting",
     });
-    expect(syncLabel({ ...base, online: false }).text).toBe("Offline");
-    expect(syncLabel({ ...base, lost: true }).text).toBe("No answer yet");
+    expect(syncLabel(down).text).toBe("No signal");
+    expect(syncLabel({ ...base, online: false, pending: 2 }).text).toBe("No answer, 2 waiting");
     expect(syncLabel({ ...base, realtime: "disconnected" }).text).toBe("Reconnecting");
   });
 });

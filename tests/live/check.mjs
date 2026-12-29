@@ -8,7 +8,7 @@
  *  - it takes that away again, whatever happens, and looks that it is gone;
  *  - it compares everything else before and after;
  *  - it never does what cannot be kept to its own rows: the timer, the settings, "move all to
- *    today", other devices, tokens, the PIN, notifications or the connection. The token itself is
+ *    today", other devices, tokens, the passcode, notifications or the connection. The token itself is
  *    made a device for a moment, unless it is one already.
  *
  * What it prints says nothing of the owner's: no address, no names, no contents.
@@ -146,13 +146,19 @@ await part("It is up, and says what it is", async () => {
   const health = await ask("GET", `${ROOT}/api/health`, { token: null });
   is("Health", health.status, 200);
   const { data } = await ask("GET", "/instance", { token: null });
-  is("Its name", data?.name, "Stellar Planner");
+  is("Its name", data?.name, "Stellar");
   is("Set up", data?.configured, true);
   const connected = await ask("GET", `${ROOT}/api/setup/connection`);
-  is("The connection is not a token's to see", [401, 403].includes(connected.status), true);
+  is("The connection can be looked at with a token", connected.status, 200);
+  is("And no key is in it", /eyJ[\w-]{8}|sb_\w|postgres(ql)?:/.test(connected.text), false);
 });
 
 let api = { paths: {} };
+/** Its address: what sets Stellar up stands beside `/api/v1`, and says so. */
+const at = (path) => {
+  const [base] = api.paths[path].servers ?? [];
+  return base ? base.url.replace("{appUrl}", ROOT) + path : path;
+};
 await part("Every address of the API is shut without a token", async () => {
   api = (await ask("GET", "/openapi.json", { token: null })).data;
   const reads = Object.entries(api.paths).filter(
@@ -160,7 +166,7 @@ await part("Every address of the API is shut without a token", async () => {
   );
   is("There are addresses to try", reads.length > 15, true);
   for (const [path] of reads)
-    is(`${path} without a token`, (await ask("GET", path, { token: null })).status, 401);
+    is(`${path} without a token`, (await ask("GET", at(path), { token: null })).status, 401);
   // Not for each: whoever tries one wrong token after another has to wait.
   for (const path of ["/tasks", "/sync", "/export"])
     is(`${path} with a wrong token`, (await ask("GET", path, { token: "sp_wrong" })).status, 401);
@@ -175,7 +181,7 @@ await part("Every list can be read, and what is a session's cannot", async () =>
     if (path === "/live") continue;
     // `403` is documented where a token is not enough.
     const wanted = ops.get.responses["403"] ? 403 : 200;
-    is(`GET ${path}`, (await ask("GET", path + (needs[path] ?? ""))).status, wanted);
+    is(`GET ${path}`, (await ask("GET", at(path) + (needs[path] ?? ""))).status, wanted);
   }
 });
 
@@ -431,8 +437,8 @@ try {
 }
 
 await part("The demo is whole, and needs nothing else", async () => {
-  const start = await ask("GET", `${ROOT}/demo/start`, { token: null });
-  is("The switch", start.status, 200);
+  const start = await ask("GET", `${ROOT}/demo`, { token: null });
+  is("Its first page", start.status, 200);
   const files = new Set(
     [...start.text.matchAll(/(?:src|href)="(\/[^"]+)"/g)].map((m) => m[1].replaceAll("&amp;", "&")),
   );
@@ -452,7 +458,7 @@ await part("The demo is whole, and needs nothing else", async () => {
 
 await part("The app asks who you are", async () => {
   const page = await ask("GET", `${ROOT}/tasks`, { token: null });
-  // Its own PIN screen, or a sign-in in front of it.
+  // Its own passcode screen, or a sign-in in front of it.
   is(
     "A redirect",
     [page.status >= 300 && page.status < 400, page.text.includes(MARK)],

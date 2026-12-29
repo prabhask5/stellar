@@ -26,7 +26,7 @@ export interface MigrationResult {
   error?: string;
 }
 
-const LOCK_KEY = 815_260_301; // arbitrary, unique to Stellar Planner migrations
+const LOCK_KEY = 815_260_301; // arbitrary, unique to Stellar migrations
 
 function needsSslRetry(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);

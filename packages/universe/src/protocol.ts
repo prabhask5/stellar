@@ -43,6 +43,8 @@ export type ToEngine =
   | { type: "event"; event: CosmicEvent; u?: number; v?: number }
   | { type: "input"; input: StageInput }
   | { type: "visible"; visible: boolean }
+  /** See `held` in state.ts. */
+  | { type: "hold"; how: false | "still" | "unseen" }
   | { type: "probe"; id: number }
   | { type: "dispose" };
 

@@ -12,7 +12,7 @@ import { type CosmicEventType, emitCosmic, noticed } from "@stellar/universe/bus
 import { type FocusCache, getRows, keys, queryClient, setRows } from "../cache";
 import { enqueue } from "../outbox";
 import { readMeta, serverNow } from "../session";
-import { toast } from "../toast";
+import { undoable } from "../messages";
 import {
   currentUserId,
   hardDeleteRow,
@@ -78,11 +78,14 @@ export function toTimerSettings(row: FocusSettings): TimerSettings {
 /**
  * Applies a timer action instantly with the shared state machine, then sends
  * it with the version it was based on. The server is authoritative: if another
- * device got there first, the result replaces the optimistic state.
+ * device got there first, the result replaces the optimistic state. `seen` is the version that was on
+ * the screen when the button was pressed.
  */
-export function timerAction(action: TimerAction): boolean {
+export function timerAction(action: TimerAction, seen?: number): boolean {
   const cache = queryClient.getQueryData<FocusCache>(keys.focus);
   if (!cache) return false;
+  // What was pressed was drawn before another device changed it: it meant something else.
+  if (seen !== undefined && seen !== Number(cache.state.version)) return false;
   const before = toTimerState(cache.state);
   const result = applyTimerAction(
     before,
@@ -257,11 +260,9 @@ export function deleteBlockList(id: string): void {
       },
     });
   }
-  toast(`Deleted “${removed.name}”`, {
-    undo: () => {
-      restoreRow("sp_block_lists", removed);
-      if (wasActive) toggleBlockList(id);
-    },
+  undoable(`“${removed.name}” deleted.`, () => {
+    restoreRow("sp_block_lists", removed);
+    if (wasActive) toggleBlockList(id);
   });
 }
 

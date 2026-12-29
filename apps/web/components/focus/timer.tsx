@@ -237,15 +237,16 @@ export function TimerControls({ state }: { state: FocusState }) {
                 : "Start focus",
           };
   const idle = state.status === "idle";
+  const press = (action: TimerAction) => timerAction(action, Number(state.version));
   return (
     <div className="flex items-center justify-center gap-[26px]" data-testid="timer-controls">
-      <RoundButton label="End session" disabled={idle} onClick={() => timerAction("end")}>
+      <RoundButton label="End session" disabled={idle} onClick={() => press("end")}>
         <StopIcon size={21} />
       </RoundButton>
-      <RoundButton label={main.label} primary onClick={() => timerAction(main.action)}>
+      <RoundButton label={main.label} primary onClick={() => press(main.action)}>
         {state.status === "running" ? <PauseIcon size={34} /> : <PlayIcon size={34} />}
       </RoundButton>
-      <RoundButton label="Skip phase" disabled={idle} onClick={() => timerAction("skip")}>
+      <RoundButton label="Skip phase" disabled={idle} onClick={() => press("skip")}>
         <SkipIcon size={21} />
       </RoundButton>
     </div>

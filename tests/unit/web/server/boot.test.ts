@@ -8,7 +8,10 @@ const migrate = vi.fn(async () => {
   return next;
 });
 
-vi.mock("@web/lib/server/config", () => ({ getConfig: () => config, applyPinReset: () => false }));
+vi.mock("@web/lib/server/config", () => ({
+  getConfig: () => config,
+  applyPasscodeReset: () => false,
+}));
 vi.mock("@web/lib/server/setup", () => ({ migrate }));
 vi.mock("@web/lib/server/scheduler", () => ({ startScheduler: () => {} }));
 

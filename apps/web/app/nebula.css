@@ -306,7 +306,7 @@ html[data-frost] :is(.sp-app .glass, .sp-app .sp-ctl, .sp-side) {
   font-weight: 680;
   letter-spacing: -0.026em;
 }
-@media (min-width: 768px) {
+@media (min-width: 900px) {
   .sp-title {
     font-size: 42px;
     line-height: 48px;
@@ -829,7 +829,7 @@ html[data-frost] :is(.sp-app .glass, .sp-app .sp-ctl, .sp-side) {
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
-@media (min-width: 768px) {
+@media (min-width: 900px) {
   .sp-counts::before {
     clip-path: path(
       "M17 0h42a17 17 0 0 1 17 17v50a17 17 0 0 1-17 17h-42a17 17 0 0 1-17-17v-50a17 17 0 0 1 17-17zM101 0h42a17 17 0 0 1 17 17v50a17 17 0 0 1-17 17h-42a17 17 0 0 1-17-17v-50a17 17 0 0 1 17-17zM185 0h42a17 17 0 0 1 17 17v50a17 17 0 0 1-17 17h-42a17 17 0 0 1-17-17v-50a17 17 0 0 1 17-17zM269 0h42a17 17 0 0 1 17 17v50a17 17 0 0 1-17 17h-42a17 17 0 0 1-17-17v-50a17 17 0 0 1 17-17zM353 0h42a17 17 0 0 1 17 17v50a17 17 0 0 1-17 17h-42a17 17 0 0 1-17-17v-50a17 17 0 0 1 17-17z"
@@ -870,7 +870,7 @@ html[data-frost] :is(.sp-app .glass, .sp-app .sp-ctl, .sp-side) {
   container-type: inline-size;
   --day: 38px;
 }
-@media (min-width: 768px) {
+@media (min-width: 900px) {
   .sp-month {
     --day: 42px;
   }
@@ -1225,7 +1225,7 @@ html[data-aside] :is(.sp-sheet, .sp-scrim) {
 /* Locked: nothing of the planner can be seen, only the sky. */
 html[data-locked]
   body
-  > :not(.sp-sky, .sp-universe, .sp-sparks, [data-inactivity-lock], [data-demo-tools]) {
+  > :not(.sp-sky, .sp-universe, .sp-sparks, #sp-over, [data-app-lock], [data-demo-tools]) {
   visibility: hidden !important;
 }
 .sp-route {
@@ -1283,7 +1283,7 @@ html[data-tier="low"] .sp-moon {
   .sp-moon,
   [data-arrived] [data-icon] *,
   .sp-check[data-pop] .ray,
-  .sp-pin-dot[data-hop],
+  .sp-passcode-dot[data-hop],
   .sp-seek g > circle {
     animation: none !important;
   }
@@ -1318,117 +1318,237 @@ html[data-tier="low"] .sp-moon {
   }
 }
 
-/* The demo's controls stay clear of the one button of a timer that fills a phone. */
-@media (max-width: 640px) and (orientation: portrait) {
-  html[data-fullscreen] [data-demo-tools] > [data-demo-bar] {
-    margin-top: 60px;
-  }
-}
-
-/* Where a finger would be, in a scene that plays by itself. */
-.sp-finger {
-  position: fixed;
-  z-index: 130;
-  inset: -19px auto auto -19px;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: rgb(255 238 208 / 0.34);
-  box-shadow:
-    inset 0 0 0 1.5px rgb(255 244 224 / 0.8),
-    0 2px 14px rgb(0 0 0 / 0.4);
-  pointer-events: none;
-  animation: sp-finger 0.22s var(--out);
-  transition:
-    opacity 0.3s,
-    scale 0.3s var(--out);
-}
-.sp-finger[data-lifted] {
-  opacity: 0;
-  scale: 1.5;
-}
-@keyframes sp-finger {
-  from {
-    opacity: 0;
-    scale: 1.6;
-  }
-}
 /* A control with no card under it, where the galaxy may shine: it brings its own dark. */
 .sp-on-sky > button,
 button.sp-on-sky {
   background-image: linear-gradient(rgb(20 16 48 / 0.72), rgb(20 16 48 / 0.72));
 }
-/* The one who uses the app while you watch (components/demo/ghost.ts). */
-.sp-hand,
-.sp-hand-ring {
+/* Words that stand on the sky itself, without glass behind them. */
+.sp-over-sky {
+  text-shadow: 0 1px 8px var(--sp-bg-void);
+}
+
+/* ── Messages ─────────────────────────────────────────────────────────────── */
+.sp-messages {
   position: fixed;
-  z-index: 130;
-  top: 0;
-  left: 0;
+  right: max(12px, var(--sar));
+  bottom: calc(var(--toast-bottom) + var(--kb));
+  left: max(12px, var(--sal));
+  z-index: 59;
+  display: grid;
+  justify-items: center;
+  align-items: end;
   pointer-events: none;
-}
-.sp-hand {
-  opacity: 0;
   transition:
-    opacity 0.4s,
-    scale 0.16s var(--out);
+    opacity 200ms,
+    translate 200ms;
 }
-.sp-hand[data-seen] {
-  opacity: 1;
+.sp-messages > * {
+  grid-area: 1 / 1;
 }
-.sp-hand[data-kind="finger"] {
-  width: 42px;
-  height: 42px;
-  margin: -21px 0 0 -21px;
+.sp-messages[data-waits] {
+  opacity: 0;
+  translate: 0 24px;
+}
+@media (min-width: 900px) {
+  .sp-messages {
+    right: 0;
+    left: var(--nav-w);
+  }
+}
+.sp-message {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 6px 6px 16px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 16px;
+  background: var(--sp-message);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+  color: var(--sp-text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 19px;
+  pointer-events: auto;
+  transform-origin: 50% 100%;
+}
+@media (min-width: 900px) {
+  .sp-message {
+    width: 420px;
+  }
+}
+.sp-message p {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sp-message small {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 450;
+  line-height: 18px;
+  opacity: 0.86;
+}
+.sp-message[data-dot] p {
+  position: relative;
+  padding-left: 16px;
+}
+.sp-message[data-dot] p::before,
+.sp-sign::before {
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: rgb(255 238 208 / 0.3);
-  box-shadow:
-    inset 0 0 0 1.5px rgb(255 244 224 / 0.85),
-    0 3px 16px rgb(0 0 0 / 0.45);
+  background: var(--sp-azure);
+  content: "";
 }
-.sp-hand[data-kind="pointer"] {
-  width: 20px;
-  height: 27px;
-  background: #fff8ea;
-  clip-path: polygon(0 0, 0 78%, 24% 60%, 42% 100%, 60% 92%, 43% 54%, 74% 52%);
+.sp-message[data-dot] p::before {
+  position: absolute;
+  top: 6px;
+  left: 0;
+}
+.sp-message[data-dot="good"] p::before {
+  background: var(--sp-success);
+}
+.sp-message[data-dot="bad"] p::before {
+  background: var(--sp-danger);
+}
+.sp-message button {
+  flex: none;
+  height: 44px;
+  padding: 0 15px;
+  border-radius: 11px;
+  background: var(--sp-text-primary);
+  color: var(--sp-bar);
+  font-weight: 700;
+}
+.sp-message button:active {
+  opacity: 0.8;
+}
+.sp-message button[data-away] {
+  display: grid;
+  width: 40px;
+  padding: 0;
+  place-items: center;
+  background: none;
+  color: inherit;
+}
+.sp-message > i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--sp-accent);
   transform-origin: 0 0;
+  animation: sp-runs-out var(--ms) linear both;
 }
-.sp-hand[data-down] {
-  scale: 0.78;
+.sp-message > i[data-stopped] {
+  animation-play-state: paused;
 }
-.sp-hand-ring {
-  width: 46px;
-  height: 46px;
-  margin: -23px 0 0 -23px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 2px rgb(255 226 180 / 0.8);
-  animation: sp-hand-ring 0.55s var(--out) both;
-}
-@keyframes sp-hand-ring {
+@keyframes sp-runs-out {
   from {
-    opacity: 0.9;
-    transform: scale(0.7);
+    transform: scaleX(var(--from));
   }
   to {
-    opacity: 0;
-    transform: scale(1.7);
+    transform: scaleX(0);
   }
 }
-html[data-film] {
-  --strip: 32px;
+.sp-sign {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  background: var(--sp-message);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform-origin: 50% 100%;
 }
-html[data-chapter] .sp-shell {
+
+/* Something has changed in its place, by itself: a line of light around it, for a moment. */
+.sp-glow {
+  position: absolute;
+  inset: 1px -6px;
+  z-index: 2;
+  border: 2px solid var(--c, var(--sp-accent));
+  border-radius: 16px;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--c, var(--sp-accent)) 26%, transparent);
+  pointer-events: none;
+}
+
+/* The sky steps back behind words that stand on it by themselves. */
+.sp-dim {
+  background: linear-gradient(rgba(7, 6, 21, 0.42), rgba(7, 6, 21, 0.42));
+}
+
+/* The window with the keys: the galaxy is seen through it, as it is: no device blurs it. */
+.sp-lock-glass {
+  background: linear-gradient(
+    168deg,
+    rgba(44, 37, 92, 0.62),
+    rgba(24, 19, 56, 0.7) 42%,
+    rgba(18, 15, 44, 0.74)
+  );
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* What opens under a line: Safari on an iPhone draws an emoji for the triangle, so there is none. */
+.sp-details summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  color: var(--sp-text-secondary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.sp-details summary::-webkit-details-marker {
+  display: none;
+}
+.sp-details summary svg {
+  transition: rotate 200ms;
+}
+.sp-details[open] summary svg {
+  rotate: 90deg;
+}
+/* An empty date shows words of ours, and not the browser's pattern. */
+.sp-date[data-empty]:not(:focus)::-webkit-datetime-edit {
   opacity: 0;
 }
-html[data-film] .sp-shell {
-  transition: opacity 0.45s;
+
+/* ── Opening, and the way there (lib/opening-script.ts) ───────────────────── */
+.sp-opening,
+.sp-way {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at 50% 46%, #2a1d6b, #120e33 55%, #070615);
 }
-.sp-caption {
-  animation: sp-caption 0.35s var(--out);
+.sp-opening {
+  z-index: 120;
 }
-@keyframes sp-caption {
-  from {
-    opacity: 0;
-    transform: translateY(5px);
-  }
+.sp-opening canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sp-way {
+  z-index: 119;
+  display: grid;
+  background: radial-gradient(circle at 50% 50%, #120e33, #070615 70%);
+  place-items: center;
+  transition: opacity 340ms;
+}
+.sp-way canvas {
+  display: block;
+  width: min(640px, 100vw);
+  aspect-ratio: 640 / 210;
 }

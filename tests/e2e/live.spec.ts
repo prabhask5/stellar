@@ -1,4 +1,4 @@
-// GET /api/v1/live, and an app that has only the server's address and an API token: no PIN, no
+// GET /api/v1/live, and an app that has only the server's address and an API token: no passcode, no
 // Supabase, no second host.
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext } from "@playwright/test";
@@ -7,7 +7,7 @@ import {
   clearLockout,
   ensureConfigured,
   expect,
-  PIN,
+  PASSCODE,
   signIn,
   sql,
   test,
@@ -80,9 +80,9 @@ function phone(baseURL: string, token: string) {
 
 async function token(request: APIRequestContext, name: string) {
   const from = { "x-forwarded-for": uniqueIp() };
-  const signedIn = await request.post(`${V1}/auth/pin`, {
+  const signedIn = await request.post(`${V1}/auth/passcode`, {
     headers: from,
-    data: { pin: PIN, device: { name: "Setup", kind: "ios" } },
+    data: { passcode: PASSCODE, device: { name: "Setup", kind: "ios" } },
   });
   const owner = (await signedIn.json()).session.access_token as string;
   const made = await request.post(`${V1}/tokens`, {
@@ -255,7 +255,7 @@ test.describe("an app with an address and a token", () => {
     expect((await a.sync()).devices.map((d) => d.online)).not.toContain(true);
 
     await signIn(context);
-    await page.goto("/settings");
+    await page.goto("/settings#devices");
     const row = page.getByRole("listitem").filter({ hasText: "Pocket phone" });
     const now = row.getByText(/^Here now/);
     await expect(row).toBeVisible();
@@ -279,7 +279,7 @@ test.describe("an app with an address and a token", () => {
     await expect.poll(() => live.changes().length, { timeout: 15_000 }).toBeGreaterThan(before);
     await expect.poll(here).toEqual(["phone"]);
 
-    await page.goto("/settings");
+    await page.goto("/settings#devices");
     await expect(now).toBeVisible();
     live.close();
     await expect(now).toHaveCount(0, { timeout: 15_000 });

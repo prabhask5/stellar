@@ -1,195 +1,241 @@
 "use client";
 
+import type { Instance } from "@stellar/shared";
 import { isDateStr } from "@stellar/shared";
-import {
-  type CSSProperties,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { PinPad } from "@/components/auth/pin-pad";
-import { rememberPinLength } from "@/components/auth/lock-screen";
-import { Button, Spinner } from "@/components/ui/button";
+import { useRouter } from "next/navigation";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Choosing, type Refusal } from "@/components/auth/choosing";
+import { Offer } from "@/components/auth/offer";
+import { keepLock } from "@/components/auth/sign-in";
 import { cx } from "@/components/ui/cx";
-import { FieldShell, inputClass, TextArea, TextField } from "@/components/ui/field";
+import { inputClass, TextArea } from "@/components/ui/field";
 import {
   CheckIcon,
+  ChevronDownIcon,
   ChevronLeftIcon,
-  CopyIcon,
-  InfoIcon,
-  WarningIcon,
-  XIcon,
+  ChevronRightIcon,
 } from "@/components/ui/icons";
-import { Mark } from "@/components/ui/mark";
-import { PageTitle } from "@/components/ui/page";
-import { ProgressBar } from "@/components/ui/progress";
-import { SegmentedControl } from "@/components/ui/segmented";
+import { Key } from "@/components/ui/key";
 import { SKY, useSkyView } from "@/components/universe/use-sky-view";
 import { api, ApiRequestError } from "@/lib/client/api";
 import { ask, here } from "@/lib/client/demo";
 import { deviceKind, deviceName } from "@/lib/client/device";
 import { loadLight } from "@/lib/client/light";
 import { play, SOFT } from "@/lib/client/motion";
+import { canHavePasskeys } from "@/lib/client/passkey";
+import { warmVerifier } from "@/lib/client/verifier";
+import { deviceZone, zones } from "@/lib/client/zones";
 
-type Step = "welcome" | "connect" | "database" | "pin" | "profile" | "done";
-const ORDER: Step[] = ["welcome", "connect", "database", "pin", "profile", "done"];
-
+type FieldName = "url" | "anonKey" | "serviceRoleKey" | "databaseUrl";
 interface SetupState {
-  stage: "connect" | "database" | "pin" | "complete";
-  configured: boolean;
-  firstRun: boolean;
-  pinReset: boolean;
-  resetPinEnv: boolean;
-  version: string;
-  latestSchemaVersion: number;
-  appSecretSource: "env" | "file";
-  fromEnv: {
-    supabaseUrl: boolean;
-    anonKey: boolean;
-    serviceRoleKey: boolean;
-    databaseUrl: boolean;
-  };
-  hasDatabaseUrl: boolean;
+  stage: "connect" | "database" | "passcode" | "complete";
+  passcodeReset: boolean;
+  resetPasscodeEnv: boolean;
+  fromEnv: Record<"supabaseUrl" | "anonKey" | "serviceRoleKey" | "databaseUrl", boolean>;
   supabaseUrl: string | null;
 }
-
 interface Check {
-  id: string;
-  label: string;
+  id: "url" | "auth" | "rest" | "service" | "live";
   ok: boolean;
   message: string;
   hint?: string;
 }
+type Typed = Record<FieldName, string>;
+/** What is asked on the last page, as it stands there. */
+interface Days {
+  timezone: string;
+  weekStart: "0" | "1";
+  birthdate: string;
+}
 
+const why = (error: unknown): string =>
+  error instanceof ApiRequestError && error.code !== "network"
+    ? error.message
+    : "Your server can’t be reached. Try again.";
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Setting up, in three pages, on a server that has nothing in it yet. Nothing typed is lost on the way. */
 export function SetupWizard() {
-  const [state, setState] = useState<SetupState | null>(null);
-  const [step, setStep] = useState<Step>("welcome");
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const router = useRouter();
+  const [state, setState] = useState<SetupState>();
+  const [failed, setFailed] = useState("");
+  const [step, setStep] = useState(0);
+  const [offered, setOffered] = useState(false);
+  const [typed, setTyped] = useState<Typed>({
+    url: "",
+    anonKey: "",
+    serviceRoleKey: "",
+    databaseUrl: "",
+  });
+  const [ready, setReady] = useState(false);
+  const [days, setDays] = useState<Days>({ timezone: "UTC", weekStart: "1", birthdate: "" });
+  /** The passcode that was chosen, for whoever comes back and chooses another. */
+  const chosen = useRef<string>(undefined);
 
   const load = useCallback(async () => {
+    setFailed("");
+    setDays((d) => ({ ...d, timezone: deviceZone() }));
     try {
-      const s = await api<SetupState>("/api/setup/state");
-      setState(s);
-      const wanted = new URLSearchParams(window.location.search).get("step");
-      if (s.stage === "complete") {
-        if (wanted === "profile" || wanted === "done") setStep(wanted);
-        else window.location.replace(here("/"));
-      } else if (s.pinReset) setStep("pin");
-      else if (s.stage === "pin") setStep("pin");
-      else if (s.stage === "database") setStep("database");
-      else setStep("welcome");
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "Could not load the setup state.");
+      const found = await api<SetupState>("/api/setup/state");
+      if (found.stage === "complete") {
+        // The last page can be come back to: it is all optional, and the owner is signed in.
+        if (new URLSearchParams(window.location.search).get("step") !== "days")
+          return window.location.replace(here("/"));
+        setStep(2);
+      } else if (found.stage === "passcode") {
+        setReady(true);
+        setStep(1);
+      }
+      setTyped((t) => ({ ...t, url: found.supabaseUrl ?? "" }));
+      setState(found);
+    } catch (error) {
+      setFailed(why(error));
     }
   }, []);
-
   useEffect(() => {
     void load();
+    warmVerifier();
   }, [load]);
 
-  const go = useCallback((next: Step) => {
+  const go = (next: number) => {
+    setOffered(false);
     setStep(next);
     const url = new URL(window.location.href);
-    if (next === "profile" || next === "done") url.searchParams.set("step", next);
+    if (next === 2) url.searchParams.set("step", "days");
     else url.searchParams.delete("step");
     window.history.replaceState(null, "", url);
-    window.scrollTo({ top: 0 });
-  }, []);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+  const enter = () => router.replace(here("/"));
 
-  if (loadError) {
+  const choose = async (passcode: string): Promise<Refusal | undefined> => {
+    const reset = state?.passcodeReset;
+    try {
+      if (chosen.current === undefined)
+        await api("/api/setup/passcode", {
+          body: {
+            passcode,
+            confirm: passcode,
+            device: { name: deviceName(), kind: deviceKind() },
+          },
+        });
+      else if (chosen.current !== passcode)
+        await api("/api/v1/auth/passcode/change", {
+          body: { current_passcode: chosen.current, new_passcode: passcode },
+        });
+      chosen.current = passcode;
+      await keepLock(passcode, await api<Instance>("/api/v1/instance"));
+    } catch (error) {
+      return { said: why(error), ask: "fresh" };
+    }
+    if (canHavePasskeys()) setOffered(true);
+    else if (reset) enter();
+    else go(2);
+    return undefined;
+  };
+
+  if (failed)
     return (
-      <Frame>
-        <Header title="Setup can't start" body={loadError} />
-        <Button variant="secondary" block onClick={() => window.location.reload()}>
-          Try again
-        </Button>
-      </Frame>
-    );
-  }
-  if (!state) {
-    return (
-      <Frame>
-        <div className="flex justify-center py-16 text-fg-2">
-          <Spinner size={24} />
+      <Frame at="failed" far>
+        <div className="my-auto pb-[12dvh] md:pb-0">
+          <Title about={failed}>Setup can’t start</Title>
+          <Key main className="mt-4" onClick={() => void load()}>
+            Try again
+          </Key>
         </div>
       </Frame>
     );
-  }
+  if (!state) return <Frame at="none" far />;
 
-  const index = ORDER.indexOf(step);
-  return (
-    <Frame step={state.pinReset ? undefined : step} near={index > ORDER.indexOf("connect")}>
-      {step === "welcome" && <Welcome state={state} onNext={() => go("connect")} />}
-      {step === "connect" && (
+  if (step === 0)
+    return (
+      <Frame at="connect" far card step={0}>
+        <Title about="Stellar keeps everything in your own Supabase.">
+          Where does your universe live?
+        </Title>
         <Connect
           state={state}
-          onBack={() => go("welcome")}
-          onNext={(s) => (setState(s), go("database"))}
+          typed={typed}
+          onTyped={setTyped}
+          ready={ready}
+          onReady={() => {
+            setReady(true);
+            go(1);
+          }}
         />
-      )}
-      {step === "database" && <Database onBack={() => go("connect")} onNext={() => go("pin")} />}
-      {step === "pin" && (
-        <CreatePin reset={state.pinReset} onNext={() => go(state.pinReset ? "done" : "profile")} />
-      )}
-      {step === "profile" && <Profile onNext={() => go("done")} />}
-      {step === "done" && <Done state={state} />}
+      </Frame>
+    );
+  if (step === 1 && offered)
+    return (
+      <Frame at="offer" narrow>
+        <Offer onDone={() => (state.passcodeReset ? enter() : go(2))} />
+      </Frame>
+    );
+  if (step === 1)
+    return (
+      <Frame at="passcode" narrow step={state.passcodeReset ? undefined : 1}>
+        <Choosing
+          first="fresh"
+          sky
+          words={{
+            now: ["", ""],
+            fresh: [
+              state.passcodeReset ? "Choose a new passcode" : "Choose a passcode",
+              "Six digits, or more. It opens Stellar on every device.",
+            ],
+            again: ["Once more", "So that it is the one you meant."],
+          }}
+          onChosen={choose}
+        />
+        {state.resetPasscodeEnv && (
+          <p className="sp-over-sky mt-4 text-center text-[13.5px] leading-[19px] text-fg-2">
+            Then take RESET_PASSCODE out of your server’s environment, or it is cleared again the
+            next time it starts.
+          </p>
+        )}
+        {!state.passcodeReset && (
+          <div className="pt-5">
+            <Back onPress={() => go(0)} />
+          </div>
+        )}
+      </Frame>
+    );
+  return (
+    <Frame at="days" step={2}>
+      <AboutYourDays
+        days={days}
+        onDays={setDays}
+        onBack={
+          // Come back to later, the passcode is changed in Settings.
+          chosen.current === undefined ? undefined : () => go(1)
+        }
+        onDone={enter}
+      />
     </Frame>
   );
 }
 
-// ── layout ──────────────────────────────────────────────────────────────────
-/** What the way through setup is marked with. Welcome comes before it, and done after. */
-const STOPS = ["Supabase", "Tables", "PIN", "Your days"];
-
-/** Four places on one orbit; its light has come as far as you have. */
-function Route({ at }: { at: number }) {
-  return (
-    <ol
-      className="sp-route mx-1.5 mb-[22px] flex justify-between md:mb-7"
-      style={{ "--at": Math.min(1, at / (STOPS.length - 1)) } as CSSProperties}
-      role="progressbar"
-      aria-label="Setup progress"
-      aria-valuemin={1}
-      aria-valuemax={STOPS.length}
-      aria-valuenow={at + 1}
-      aria-valuetext={STOPS[at]}
-    >
-      {STOPS.map((name, i) => {
-        const state = i < at ? "done" : i === at ? "now" : "ahead";
-        return (
-          <li
-            key={name}
-            data-state={state}
-            className={cx(
-              "flex w-[18px] flex-col items-center gap-2.5 whitespace-nowrap text-[13px] leading-5",
-              state === "now" ? "font-semibold text-fg" : "text-fg-2",
-            )}
-          >
-            <i />
-            <span className="hidden md:block">{name}</span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
+// ── the page ────────────────────────────────────────────────────────────────
 function Frame({
-  children,
+  at,
   step,
-  near = false,
+  card,
+  narrow,
+  far,
+  children,
 }: {
-  children: ReactNode;
-  step?: Step;
-  /** There is a database: the galaxy comes closer. */
-  near?: boolean;
+  at: string;
+  /** Which of the three it is. */
+  step?: number;
+  /** All of it is on one glass. */
+  card?: boolean;
+  narrow?: boolean;
+  /** There is no database yet: the galaxy is far away. */
+  far?: boolean;
+  children?: ReactNode;
 }) {
-  const card = useRef<HTMLDivElement>(null);
-  useSkyView(near ? SKY.nearer : SKY.far);
+  const page = useRef<HTMLDivElement>(null);
+  useSkyView(far ? SKY.far : SKY.nearer);
   useEffect(() => {
     let stop = () => {};
     void loadLight()
@@ -197,903 +243,588 @@ function Frame({
       .catch(() => {});
     return () => stop();
   }, []);
-  // Every step comes up out of the sky like the first one did.
+  // Every page comes up out of the sky like the first one did.
   useLayoutEffect(() => {
-    play(card.current, [{ opacity: 0, transform: "translateY(26px) scale(0.97)" }, {}], {
+    play(page.current, [{ opacity: 0, transform: "translateY(26px) scale(0.97)" }, {}], {
       duration: 720,
       easing: SOFT,
     });
-  }, [step]);
-  const at = step ? ORDER.indexOf(step) - 1 : -1;
+  }, [at]);
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center pb-safe pt-safe">
+    <main className={cx("flex min-h-dvh flex-col items-center pb-safe pt-safe", !card && "sp-dim")}>
       <div
-        ref={card}
-        className="glass wash-lilac my-4 w-[560px] max-w-[calc(100vw-32px)] rounded-[32px] px-[22px] pb-6 pt-[26px] md:px-[34px] md:pb-[30px] md:pt-8"
-        data-testid="setup-card"
+        ref={page}
+        data-testid="setup"
+        data-at={at}
+        className={cx(
+          "relative flex flex-1 flex-col",
+          card
+            ? "glass my-2 w-[calc(100%-20px)] flex-none rounded-[28px] px-[18px] pb-[18px] pt-4 md:my-auto md:w-[640px] md:px-7 md:pb-7 md:pt-6"
+            : cx(
+                "w-full px-5 pb-6 pt-2 md:my-auto md:flex-none md:py-10",
+                narrow ? "md:w-[460px]" : "md:w-[680px]",
+              ),
+        )}
       >
-        {at >= 0 && at < STOPS.length && <Route at={at} />}
+        {step !== undefined && <Progress step={step} />}
         {children}
       </div>
     </main>
   );
 }
 
-function Header({ title, body }: { title: string; body?: ReactNode }) {
+function Progress({ step }: { step: number }) {
+  return (
+    <div className="mb-5">
+      <p className="sp-over-sky flex justify-between text-[14px] font-semibold leading-5">
+        <span>Setting up Stellar</span>
+        <span>{step + 1} of 3</span>
+      </p>
+      <div
+        className="mt-2 grid grid-cols-3 gap-1.5"
+        role="progressbar"
+        aria-label="Setting up"
+        aria-valuemin={1}
+        aria-valuemax={3}
+        aria-valuenow={step + 1}
+      >
+        {[0, 1, 2].map((i) => (
+          <i key={i} className={cx("h-[3px] rounded-full", i <= step ? "bg-accent" : "bg-track")} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Title({ children, about }: { children: string; about?: string }) {
   return (
     <header className="mb-4">
-      <h1 className="text-[28px] font-semibold leading-[34px] tracking-[-0.014em]">{title}</h1>
-      {body && <p className="mt-1.5 text-[15px] leading-[21px] text-fg-2">{body}</p>}
+      <h1 className="sp-over-sky text-[32px] font-bold leading-[38px] tracking-[-0.02em]">
+        {children}
+      </h1>
+      {about && <p className="sp-over-sky mt-2 text-[15px] leading-[21px] text-fg-2">{about}</p>}
     </header>
   );
 }
 
-function Note({ tone = "info", children }: { tone?: "info" | "warning"; children: ReactNode }) {
-  return (
-    <div
-      className={cx(
-        "flex gap-2.5 rounded-button p-3 text-footnote",
-        tone === "warning" ? "bg-warning/10 text-warning" : "soft text-fg-2",
-      )}
-    >
-      <span className="mt-px shrink-0">
-        {tone === "warning" ? <WarningIcon size={18} /> : <InfoIcon size={18} />}
-      </span>
-      <div className="min-w-0">{children}</div>
-    </div>
-  );
-}
+const Back = ({ onPress }: { onPress: () => void }) => (
+  <Key aria-label="Back" className="!w-14 !px-0" onClick={onPress}>
+    <ChevronLeftIcon size={22} />
+  </Key>
+);
 
-function Footer({
-  onBack,
-  note,
-  children,
-}: {
-  onBack?: () => void;
-  /** Said beside the button, where there is room. */
-  note?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="mt-7 flex items-center gap-3">
-      {onBack && (
-        <Button variant="secondary" size="lg" onClick={onBack} aria-label="Back" className="!px-4">
-          <ChevronLeftIcon size={20} />
-        </Button>
-      )}
-      {note && <p className="flex-1 text-[13px] leading-[18px] text-fg-2 max-md:hidden">{note}</p>}
-      <div className={note ? "max-md:flex-1" : "flex-1"}>{children}</div>
-    </div>
-  );
-}
+// ── 1. where it lives ───────────────────────────────────────────────────────
+const TICKS = ["Reached it", "Both keys work", "Live updates are on", "Tables are ready"] as const;
+type Tick = "done" | "skipped" | undefined;
 
-// ── 1. welcome ──────────────────────────────────────────────────────────────
-function Welcome({ state, onNext }: { state: SetupState; onNext: () => void }) {
-  return (
-    <div className="text-center">
-      <span className="mx-auto mb-5 block w-fit">
-        <Mark size={88} />
-      </span>
-      <PageTitle>Stellar Planner</PageTitle>
-      <p className="mx-auto mt-3 max-w-[340px] text-subhead text-fg-2">
-        Tasks, goals, routines and focus, in front of a galaxy that answers everything you do. Setup
-        takes about two minutes.
-      </p>
-      {state.appSecretSource === "file" && (
-        <div className="mt-6 text-left">
-          <Note>
-            A secret key was generated and saved to <code className="text-fg">/data/secret</code>.
-            It encrypts your configuration. Setting <code className="text-fg">APP_SECRET</code> in
-            the environment instead is more secure, because the key then lives apart from the data.
-          </Note>
-        </div>
-      )}
-      <Footer>
-        <Button variant="primary" size="lg" block glow onClick={onNext}>
-          Get started
-        </Button>
-      </Footer>
-    </div>
-  );
-}
-
-// ── 2. connect ──────────────────────────────────────────────────────────────
 function Connect({
   state,
-  onBack,
-  onNext,
+  typed,
+  onTyped,
+  ready,
+  onReady,
 }: {
   state: SetupState;
-  onBack: () => void;
-  onNext: (s: SetupState) => void;
+  typed: Typed;
+  onTyped: (change: (typed: Typed) => Typed) => void;
+  /** It was all done before, and one has come back to it. */
+  ready: boolean;
+  onReady: () => void;
 }) {
-  const [url, setUrl] = useState(state.supabaseUrl ?? "");
-  const [anonKey, setAnonKey] = useState("");
-  const [serviceRoleKey, setServiceRoleKey] = useState("");
-  const [databaseUrl, setDatabaseUrl] = useState("");
+  const form = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
-  const [checks, setChecks] = useState<Check[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [said, setSaid] = useState("");
+  const [ticks, setTicks] = useState<readonly Tick[]>(ready ? TICKS.map(() => "done") : []);
+  const [tables, setTables] = useState("");
+  const [sql, setSql] = useState<string | null>(null);
   const env = state.fromEnv;
-  const alreadySaved = state.stage !== "connect";
+  const saved = state.stage !== "connect";
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await api<{ ok: boolean; url: string | null; saved: boolean; checks: Check[] }>(
-        "/api/setup/connect",
-        {
-          body: { url, anonKey, serviceRoleKey, databaseUrl },
-        },
-      );
-      setChecks(res.checks);
-      if (res.url) setUrl(res.url);
-      if (res.ok && res.saved) {
-        const next = await api<SetupState>("/api/setup/state");
-        // Let the passing checks be seen for a moment before moving on.
-        setTimeout(() => onNext(next), 700);
-        return;
-      }
-    } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : "Something went wrong. Try again.");
-    }
-    setBusy(false);
+  const put = (field: FieldName) => (value: string) => onTyped((t) => ({ ...t, [field]: value }));
+  /** Ticks one off, and lets it be seen. */
+  const tick = async (i: number, how: Tick = "done") => {
+    setTicks((t) => TICKS.map((_, at) => (at === i ? how : t[at])));
+    await wait(260);
   };
 
-  const envHint = "Set by an environment variable.";
+  const connect = async () => {
+    if (busy) return;
+    setBusy(true);
+    setSaid("");
+    setTicks([]);
+    setTables("");
+    try {
+      const { ok, url, checks } = await api<{ ok: boolean; url: string | null; checks: Check[] }>(
+        "/api/setup/connect",
+        { body: typed },
+      );
+      if (url) put("url")(url);
+      const passed = (id: Check["id"]) => checks.some((c) => c.id === id && c.ok);
+      if (passed("url") && passed("auth")) await tick(0);
+      if (!ok) {
+        const wrong = checks.find((c) => !c.ok);
+        setSaid([wrong?.message, wrong?.hint].filter(Boolean).join(" "));
+        return setBusy(false);
+      }
+      await tick(1);
+      await tick(2, passed("live") ? "done" : "skipped");
+      const outcome = await makeTables((n, all) => setTables(`Making the tables, ${n} of ${all}`));
+      setTables("");
+      if (outcome !== "made") {
+        if (outcome === "manual")
+          setSql(await ask("/api/setup/sql", { credentials: "same-origin" }).then((r) => r.text()));
+        else setSaid(outcome.said);
+        return setBusy(false);
+      }
+      await tick(3);
+      await wait(420);
+      setBusy(false);
+      onReady();
+    } catch (error) {
+      setTables("");
+      setSaid(why(error));
+      setBusy(false);
+    }
+  };
+
+  const field = (name: FieldName, label: string, more: Partial<FieldProps> = {}) => (
+    <Field
+      name={name}
+      label={label}
+      value={typed[name]}
+      typed={typed}
+      onChange={put(name)}
+      fixed={env[name === "url" ? "supabaseUrl" : name]}
+      placeholder={saved && name !== "url" ? "Saved. Leave it empty to keep it." : undefined}
+      {...more}
+    />
+  );
+
   return (
-    <form onSubmit={submit} noValidate>
-      <Header
-        title="Connect your Supabase"
-        body="Your data stays in your own database. Keys are encrypted inside your container."
-      />
-      <div className="flex flex-col gap-4">
-        <TextField
-          label="Address"
-          name="url"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://database.example.com"
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          inputMode="url"
-          disabled={env.supabaseUrl}
-          hint={
-            env.supabaseUrl
-              ? envHint
-              : "The API address (the Kong gateway), not the Studio dashboard."
-          }
-          required
-        />
-        <TextField
-          label="Public key"
-          name="anonKey"
-          type="password"
-          value={anonKey}
-          onChange={(e) => setAnonKey(e.target.value)}
-          placeholder={
-            alreadySaved && !env.anonKey ? "Saved. Leave empty to keep it." : "eyJhbGciOi…"
-          }
-          autoComplete="off"
-          spellCheck={false}
-          mono
-          disabled={env.anonKey}
-          hint={env.anonKey ? envHint : "Supabase calls it the anon or publishable key."}
-        />
-        <TextField
-          label="Secret key"
-          name="serviceRoleKey"
-          type="password"
-          value={serviceRoleKey}
-          onChange={(e) => setServiceRoleKey(e.target.value)}
-          placeholder={
-            alreadySaved && !env.serviceRoleKey ? "Saved. Leave empty to keep it." : "eyJhbGciOi…"
-          }
-          autoComplete="off"
-          spellCheck={false}
-          mono
-          disabled={env.serviceRoleKey}
-          hint={
-            env.serviceRoleKey
-              ? envHint
-              : "The service role or secret key. Only this server uses it, to create your account."
-          }
-        />
-        <TextField
-          label="Postgres connection string"
-          name="databaseUrl"
-          type="password"
-          optional
-          value={databaseUrl}
-          onChange={(e) => setDatabaseUrl(e.target.value)}
-          placeholder={
-            state.hasDatabaseUrl
-              ? "Saved. Leave empty to keep it."
-              : "postgresql://postgres:password@host:5432/postgres"
-          }
-          autoComplete="off"
-          spellCheck={false}
-          mono
-          disabled={env.databaseUrl}
-          hint={
-            env.databaseUrl
-              ? envHint
-              : "Recommended. Lets Stellar Planner create and update its tables for you, and revoke single devices."
-          }
-        />
-      </div>
-
-      {checks && (
-        <ul
-          className="mt-5 flex flex-col gap-2.5"
-          aria-label="Connection checks"
-          data-testid="checks"
-        >
-          {checks.map((c) => (
-            <li key={c.id + c.label} className="flex gap-2.5 text-footnote" data-ok={c.ok}>
-              <StatusDot status={c.ok ? "done" : "failed"} />
-              <div className="min-w-0">
-                <p className={c.ok ? "text-fg" : "text-danger"}>
-                  <span className="sr-only">{c.ok ? "Passed: " : "Failed: "}</span>
-                  {c.message}
-                </p>
-                {c.hint && <p className="mt-0.5 text-fg-2">{c.hint}</p>}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && (
-        <p className="mt-4 text-footnote text-danger" role="alert">
-          {error}
-        </p>
-      )}
-
-      <Footer
-        onBack={onBack}
-        note={
-          <>
-            Set in the environment instead?
-            <br />
-            Then this step is skipped.
-          </>
-        }
+    <form
+      ref={form}
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void connect();
+      }}
+    >
+      {field("url", "Supabase address", { placeholder: "https://database.example.com" })}
+      {field("anonKey", "Anon key")}
+      {field("serviceRoleKey", "Service role key", { secret: true })}
+      <details className="sp-details mb-4">
+        <summary>
+          <ChevronRightIcon size={15} strokeWidth={2.4} />
+          The tables can’t be made with the keys alone?
+        </summary>
+        <div className="pt-3">
+          {field("databaseUrl", "Postgres connection string", {
+            secret: true,
+            placeholder: "postgresql://postgres:password@host:5432/postgres",
+          })}
+        </div>
+      </details>
+      <ul className="mb-4" aria-label="Checks" data-testid="checks">
+        {TICKS.map((name, i) => (
+          <li
+            key={name}
+            data-ok={ticks[i] === "done" || undefined}
+            className="flex min-h-[34px] items-center gap-3 text-[15px] leading-5"
+          >
+            <span
+              className={cx(
+                "grid size-[22px] shrink-0 place-items-center rounded-full border-2",
+                ticks[i] ? "border-fg-2 text-success" : "border-fg-2/60 text-transparent",
+              )}
+            >
+              <CheckIcon size={13} strokeWidth={3} />
+            </span>
+            {ticks[i] === "skipped"
+              ? "No live updates; Stellar asks instead"
+              : i === 3 && tables
+                ? tables
+                : name}
+          </li>
+        ))}
+      </ul>
+      {sql !== null && <ByHand sql={sql} onDone={onReady} />}
+      <p
+        className={cx("text-[14px] leading-5 text-danger", said && "mb-3.5")}
+        role="alert"
+        data-testid="setup-said"
       >
-        <Button type="submit" variant="primary" size="lg" block loading={busy}>
-          {busy ? "Checking" : "Check and continue"}
-        </Button>
-      </Footer>
+        {said}
+      </p>
+      {sql === null && (
+        <Key main type="submit" aria-disabled={busy || undefined}>
+          Connect
+        </Key>
+      )}
     </form>
   );
 }
 
-type RowStatus = "pending" | "running" | "done" | "skipped" | "failed";
-
-function StatusDot({ status }: { status: RowStatus }) {
-  return (
-    <span
-      className={cx(
-        "mt-px flex size-[18px] shrink-0 items-center justify-center rounded-full",
-        status === "done" || status === "skipped"
-          ? "bg-success/20 text-success"
-          : status === "failed"
-            ? "bg-danger/20 text-danger"
-            : status === "running"
-              ? "text-accent"
-              : "border border-fg-2/40",
-      )}
-    >
-      {(status === "done" || status === "skipped") && <CheckIcon size={12} strokeWidth={2.6} />}
-      {status === "failed" && <XIcon size={12} strokeWidth={2.6} />}
-      {status === "running" && <Spinner size={16} />}
-    </span>
-  );
+interface FieldProps {
+  name: FieldName;
+  label: string;
+  value: string;
+  typed: Typed;
+  onChange: (value: string) => void;
+  /** Set by the server's environment: said, and not asked. */
+  fixed: boolean;
+  secret?: boolean;
+  placeholder?: string;
 }
 
-// ── 3. database ─────────────────────────────────────────────────────────────
-interface MigrationRow {
-  version: number;
-  name: string;
-  status: RowStatus;
-  error?: string;
-}
-
-/** What each migration brings, in the owner's words. */
-const BRINGS: Record<string, string> = {
-  core: "Your account and settings",
-  tasks: "Tasks and lists",
-  goals: "Goals",
-  routines: "Routines and logs",
-  focus: "Focus sessions and block lists",
-  universe: "The first universe",
-  sync_and_maintenance: "Live changes",
-  quotes: "Quotes",
-  server_time: "One clock for every device",
-  polish_pass_1: "Polish",
-  remove_progression: "Fewer things to keep",
-  events: "Events",
-  remove_universe_progression: "A lighter universe",
-  every_device: "A star for every device",
-  api_tokens: "API tokens",
-  live: "An app of your own, at once",
-  every_action: "Every action in the sky",
-};
-const brings = (name: string): string => {
-  const plain = name.replace(/_/g, " ");
-  return BRINGS[name] ?? plain.charAt(0).toUpperCase() + plain.slice(1);
-};
-
-const ROW_PX = 34;
-const SHOWN_ROWS = 6;
-
-/** Six of the migrations around the one that runs; the list moves up as they get done. */
-function Migrations({ rows, failed }: { rows: MigrationRow[]; failed: boolean }) {
-  const done = rows.filter((r) => r.status === "done" || r.status === "skipped").length;
-  const first = Math.max(0, Math.min(done - 3, rows.length - SHOWN_ROWS));
-  if (rows.length === 0)
-    return (
-      <p className="flex items-center gap-2.5 py-2 text-fg-2" data-testid="migrations">
-        <Spinner /> Connecting to the database
-      </p>
-    );
-  return (
-    <>
-      <div
-        className={cx("mt-3.5", failed ? "max-h-[300px] overflow-y-auto" : "overflow-hidden")}
-        style={failed ? undefined : { height: Math.min(rows.length, SHOWN_ROWS) * ROW_PX }}
-      >
-        <ul
-          aria-label="Migrations"
-          data-testid="migrations"
-          className="transition-transform duration-500 ease-(--out) motion-reduce:transition-none"
-          style={failed ? undefined : { transform: `translateY(${-first * ROW_PX}px)` }}
-        >
-          {rows.map((r) => (
-            <li
-              key={r.version}
-              data-status={r.status}
-              className={cx("py-[7px] leading-5", r.status === "pending" && "opacity-50")}
-            >
-              <span className="flex justify-between gap-4">
-                <span className="truncate">{brings(r.name)}</span>
-                <span
-                  className={cx(
-                    "shrink-0",
-                    r.status === "running"
-                      ? failed
-                        ? "text-fg-2"
-                        : "text-accent"
-                      : r.status === "failed"
-                        ? "text-danger"
-                        : "text-mint",
-                  )}
-                >
-                  {r.status === "running"
-                    ? failed
-                      ? "Stopped"
-                      : "Now"
-                    : r.status === "failed"
-                      ? "Failed"
-                      : r.status === "pending"
-                        ? ""
-                        : "Done"}
-                </span>
-              </span>
-              {r.error && (
-                <p className="mt-0.5 break-words text-footnote text-danger" role="alert">
-                  {r.error}
-                </p>
-              )}
-            </li>
-          ))}
-        </ul>
-      </div>
-      <ProgressBar value={done / rows.length} label="Tables" className="mt-4" />
-      <p className="mt-3 text-[13px] leading-[18px] text-fg-2 tnum">
-        {done} of {rows.length}
-      </p>
-    </>
-  );
-}
-
-function Database({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
-  const [rows, setRows] = useState<MigrationRow[]>([]);
-  const [phase, setPhase] = useState<"running" | "done" | "manual" | "failed">("running");
-  const [message, setMessage] = useState<string | null>(null);
-  const [sql, setSql] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [verifying, setVerifying] = useState(false);
-  const started = useRef(false);
-
-  const run = useCallback(async () => {
-    setPhase("running");
-    setMessage(null);
-    try {
-      const res = await ask("/api/setup/migrate", { method: "POST", credentials: "same-origin" });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as {
-          error?: { message?: string };
-        } | null;
-        throw new Error(body?.error?.message ?? "Could not start the database setup.");
-      }
-      type Event =
-        | { type: "plan"; migrations: { version: number; name: string }[] }
-        | ({ type: "progress" } & MigrationRow)
-        | { type: "result"; ok: boolean; method: string; error?: string; schemaVersion?: number };
-      let finished = false;
-      const handle = async (raw: string) => {
-        const line = raw.trim();
-        if (!line) return;
-        const event = JSON.parse(line) as Event;
-        if (event.type === "plan") {
-          setRows(event.migrations.map((m) => ({ ...m, status: "pending" })));
-        } else if (event.type === "progress") {
-          setRows((prev) =>
-            prev.map((r) =>
-              r.version === event.version ? { ...r, status: event.status, error: event.error } : r,
-            ),
-          );
-        } else if (event.ok) {
-          finished = true;
-          setRows((prev) =>
-            prev.map((r) => (r.status === "pending" ? { ...r, status: "done" } : r)),
-          );
-          setPhase("done");
-        } else if (event.method === "manual") {
-          finished = true;
-          const text = await ask("/api/setup/sql", { credentials: "same-origin" }).then((r) =>
-            r.text(),
-          );
-          setSql(text);
-          setPhase("manual");
-        } else {
-          finished = true;
-          setMessage(event.error ?? "The database setup failed.");
-          setPhase("failed");
-        }
-      };
-      // Progress is streamed line by line where the browser exposes the response as a
-      // stream; where it does not (some WebKit paths), the whole answer is read at the end.
-      const reader = res.body?.getReader?.();
-      if (reader) {
-        const decoder = new TextDecoder();
-        let buffer = "";
-        for (;;) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          let nl: number;
-          while ((nl = buffer.indexOf("\n")) >= 0) {
-            const line = buffer.slice(0, nl);
-            buffer = buffer.slice(nl + 1);
-            await handle(line);
-          }
-        }
-        // A last line without a newline still counts.
-        await handle(buffer + decoder.decode());
-      } else {
-        for (const line of (await res.text()).split("\n")) await handle(line);
-      }
-      // The connection ended before the server reported an outcome: do not sit on "running".
-      if (!finished)
-        throw new Error("The connection dropped during the database setup. Run it again.");
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "The database setup failed.");
-      setPhase("failed");
+/** A field that is looked at as it is left, and says in words what is wrong with it. */
+function Field({ name, label, value, typed, onChange, fixed, secret, placeholder }: FieldProps) {
+  const [found, setFound] = useState<{ ok: boolean | null; message: string }>();
+  const looked = useRef("");
+  const look = async () => {
+    const now = value.trim();
+    if (name === "databaseUrl") {
+      const wrong = now !== "" && !/^postgres(ql)?:\/\//i.test(now);
+      return setFound(wrong ? { ok: false, message: "It begins with postgresql://." } : undefined);
     }
-  }, []);
-
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    void run();
-  }, [run]);
-
-  const verify = async () => {
-    setVerifying(true);
-    setMessage(null);
+    if (now === looked.current) return;
+    looked.current = now;
+    setFound(undefined);
+    if (now === "") return;
     try {
-      const res = await api<{ ok: boolean; message: string }>("/api/setup/verify", {
-        method: "POST",
+      const answer = await api<{ ok: boolean | null; message: string }>("/api/setup/check", {
+        body: { ...typed, field: name },
       });
-      if (res.ok) {
-        setPhase("done");
-        setSql(null);
-        setRows((prev) => prev.map((r) => ({ ...r, status: "done" })));
-      } else {
-        setMessage(res.message);
-      }
-    } catch (err) {
-      setMessage(err instanceof ApiRequestError ? err.message : "Could not verify. Try again.");
+      // What is in it by now may be something else.
+      if (looked.current !== now) return;
+      setFound(answer);
+      // What could not be told yet is looked at again when it is left again.
+      if (answer.ok === null) looked.current = "";
+    } catch {
+      looked.current = "";
     }
-    setVerifying(false);
   };
+  const id = `setup-${name}`;
+  return (
+    <div className="mb-3.5">
+      <label htmlFor={id} className="mb-1.5 block text-[14px] font-semibold leading-5">
+        {label}
+      </label>
+      <span className="relative block">
+        <input
+          id={id}
+          name={name}
+          // No password field: Safari would ask to save the key as the password of this address.
+          type="text"
+          value={fixed ? "Set by the server" : value}
+          disabled={fixed}
+          placeholder={placeholder}
+          inputMode={name === "url" ? "url" : undefined}
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="next"
+          aria-invalid={found?.ok === false || undefined}
+          aria-describedby={found?.message ? `${id}-said` : undefined}
+          onChange={(e) => {
+            onChange(e.target.value);
+            if (found) setFound(undefined);
+          }}
+          onBlur={() => void look()}
+          className={cx(
+            inputClass,
+            "!h-[52px] pr-11",
+            secret && !fixed && "[-webkit-text-security:disc]",
+          )}
+        />
+        {found?.ok && (
+          <CheckIcon
+            size={20}
+            strokeWidth={2.2}
+            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-success"
+          />
+        )}
+      </span>
+      {found?.message && (
+        <p
+          id={`${id}-said`}
+          role="alert"
+          className="mt-1.5 text-[14px] leading-5 font-semibold text-danger"
+        >
+          {found.message}
+        </p>
+      )}
+    </div>
+  );
+}
 
+/** Has the server make its tables, and hears how far it is. */
+async function makeTables(
+  tell: (made: number, all: number) => void,
+): Promise<"made" | "manual" | { said: string }> {
+  const dropped = { said: "The connection was lost while the tables were made. Try again." };
+  const res = await ask("/api/setup/migrate", { method: "POST", credentials: "same-origin" });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+    return { said: body?.error?.message ?? "The tables could not be made. Try again." };
+  }
+  type Event =
+    | { type: "plan"; migrations: unknown[] }
+    | { type: "progress"; status: string; error?: string }
+    | { type: "result"; ok: boolean; method: string; error?: string };
+  let all = 0;
+  let made = 0;
+  let outcome: "made" | "manual" | { said: string } = dropped;
+  const hear = (raw: string) => {
+    if (!raw.trim()) return;
+    const event = JSON.parse(raw) as Event;
+    if (event.type === "plan") tell(0, (all = event.migrations.length));
+    else if (event.type === "progress") {
+      if (event.status === "done" || event.status === "skipped") tell(++made, all);
+    } else
+      outcome = event.ok
+        ? "made"
+        : event.method === "manual"
+          ? "manual"
+          : { said: event.error ?? "The tables could not be made." };
+  };
+  // It is streamed line by line where the browser gives the response as a stream; where it does
+  // not (some WebKit paths), the whole answer is read at the end.
+  const reader = res.body?.getReader?.();
+  try {
+    if (!reader) for (const line of (await res.text()).split("\n")) hear(line);
+    else {
+      const decoder = new TextDecoder();
+      let rest = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        rest += done ? decoder.decode() : decoder.decode(value, { stream: true });
+        const lines = rest.split("\n");
+        rest = done ? "" : (lines.pop() ?? "");
+        lines.forEach(hear);
+        if (done) break;
+      }
+    }
+  } catch {
+    return dropped;
+  }
+  return outcome;
+}
+
+/** The server has no way in to make the tables itself: the owner runs the SQL, and it looks again. */
+function ByHand({ sql, onDone }: { sql: string; onDone: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState("");
   const copy = async () => {
-    if (!sql) return;
     try {
       await navigator.clipboard.writeText(sql);
     } catch {
-      const area = document.getElementById("setup-sql") as HTMLTextAreaElement | null;
-      area?.select();
+      (document.getElementById("setup-sql") as HTMLTextAreaElement | null)?.select();
       document.execCommand("copy");
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
-
-  return (
-    <div>
-      <Header
-        title={phase === "done" ? "The tables are there" : "Making the tables"}
-        body={
-          phase === "manual"
-            ? "No direct database connection is available, so this step is done by hand. It takes a minute."
-            : "All prefixed sp_, beside whatever else is in your database. Safe to run again at any time."
-        }
-      />
-
-      {phase !== "manual" && <Migrations rows={rows} failed={phase === "failed"} />}
-
-      {phase === "manual" && sql && (
-        <div className="flex flex-col gap-4">
-          <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-subhead text-fg-2 marker:text-fg-2">
-            <li>Copy the SQL below.</li>
-            <li>Open your Supabase Studio SQL editor, paste, and run it.</li>
-            <li>Come back and choose Verify.</li>
-          </ol>
-          <div className="relative">
-            <TextArea
-              id="setup-sql"
-              label="Setup SQL"
-              readOnly
-              mono
-              value={sql}
-              rows={8}
-              className="max-h-[220px] resize-none pr-3 text-[12px]"
-              onFocus={(e) => e.currentTarget.select()}
-            />
-          </div>
-          <Button
-            variant="tinted"
-            block
-            onClick={copy}
-            icon={copied ? <CheckIcon size={18} /> : <CopyIcon size={18} />}
-          >
-            {copied ? "Copied" : "Copy SQL"}
-          </Button>
-        </div>
-      )}
-
-      {/* What went wrong with one table is said beside it. */}
-      {message && !(phase === "failed" && rows.some((r) => r.error === message)) && (
-        <p className="mt-4 break-words text-footnote text-danger" role="alert">
-          {message}
-        </p>
-      )}
-
-      {phase === "done" && (
-        <p
-          className="mt-5 flex items-center gap-2 text-subhead text-success"
-          role="status"
-          data-testid="db-ready"
-        >
-          <CheckIcon size={18} /> Your database is ready.
-        </p>
-      )}
-
-      <Footer onBack={onBack}>
-        {phase === "manual" ? (
-          <Button variant="primary" size="lg" block loading={verifying} onClick={verify}>
-            Verify
-          </Button>
-        ) : phase === "failed" ? (
-          <Button variant="primary" size="lg" block onClick={run}>
-            Try again
-          </Button>
-        ) : (
-          <Button
-            variant="primary"
-            size="lg"
-            block
-            disabled={phase !== "done"}
-            loading={phase === "running"}
-            onClick={onNext}
-          >
-            Continue
-          </Button>
-        )}
-      </Footer>
-    </div>
-  );
-}
-
-// ── 4. PIN ──────────────────────────────────────────────────────────────────
-function CreatePin({ reset, onNext }: { reset: boolean; onNext: () => void }) {
-  const [first, setFirst] = useState<string | null>(null);
-  const [pin, setPin] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [errorKey, setErrorKey] = useState(0);
-  const confirming = first !== null;
-
-  const fail = (message: string) => {
-    setError(message);
-    setErrorKey((k) => k + 1);
-    setPin("");
-  };
-
-  const submit = async (value: string) => {
-    if (busy) return;
-    if (!/^\d{6,12}$/.test(value)) {
-      fail("Use 6 to 12 digits.");
-      return;
-    }
-    if (!confirming) {
-      setFirst(value);
-      setPin("");
-      setError(null);
-      return;
-    }
-    if (value !== first) {
-      setFirst(null);
-      fail("Those didn't match. Start again.");
-      return;
-    }
+  const verify = async () => {
     setBusy(true);
-    setError(null);
+    setSaid("");
     try {
-      await api("/api/setup/pin", {
-        body: { pin: value, confirm: value, device: { name: deviceName(), kind: deviceKind() } },
+      const { ok, message } = await api<{ ok: boolean; message: string }>("/api/setup/verify", {
+        method: "POST",
       });
-      rememberPinLength(value.length);
-      onNext();
-    } catch (err) {
-      setFirst(null);
-      fail(err instanceof ApiRequestError ? err.message : "Something went wrong. Try again.");
-      setBusy(false);
+      if (ok) return onDone();
+      setSaid(message);
+    } catch (error) {
+      setSaid(why(error));
     }
+    setBusy(false);
   };
-
   return (
-    <div className="flex flex-col items-center text-center">
-      <Header
-        title={confirming ? "Enter it again" : reset ? "Create a new PIN" : "Create your PIN"}
-        body={
-          confirming
-            ? "Just to be sure."
-            : "6 to 12 digits. You'll use it to unlock Stellar Planner on every device, including the browser extension."
-        }
-      />
-      <PinPad
-        label={confirming ? "Confirm PIN" : "New PIN"}
-        submitLabel="Next"
-        choosing={!confirming}
-        autoSubmitLength={first?.length}
-        value={pin}
-        onChange={(v) => {
-          setPin(v);
-          if (error) setError(null);
-        }}
-        onSubmit={submit}
-        disabled={busy}
-        errorKey={errorKey}
-      />
-      <p className="mt-4 min-h-[20px] text-subhead text-warning" role="alert">
-        {error}
+    <div className="mb-1" data-testid="by-hand">
+      <p className="mb-3 text-[15px] leading-[21px]">
+        Stellar has no way in to make its tables by itself. Run all of this in the SQL editor of
+        your Supabase, then check again. Or give it the connection string above.
       </p>
-      <div className="mt-3 flex min-h-12 w-full items-center gap-3">
-        {confirming && (
-          <Button
-            variant="secondary"
-            size="lg"
-            aria-label="Back"
-            className="!px-4"
-            disabled={busy}
-            onClick={() => {
-              setFirst(null);
-              setPin("");
-              setError(null);
-            }}
-          >
-            <ChevronLeftIcon size={20} />
-          </Button>
-        )}
+      <TextArea
+        id="setup-sql"
+        label="The SQL"
+        readOnly
+        mono
+        value={sql}
+        rows={6}
+        className="max-h-[180px] resize-none text-[12px]"
+        onFocus={(e) => e.currentTarget.select()}
+      />
+      <div className="mt-3.5 grid grid-cols-2 gap-2.5">
+        <Key onClick={() => void copy()}>{copied ? "Copied" : "Copy it"}</Key>
+        <Key main disabled={busy} onClick={() => void verify()}>
+          Check again
+        </Key>
       </div>
+      <p className="mt-2.5 text-[14px] leading-5 text-danger" role="alert">
+        {said}
+      </p>
     </div>
   );
 }
 
-// ── 5. about you ────────────────────────────────────────────────────────────
-function detectTimeZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  } catch {
-    return "UTC";
-  }
-}
-
-function timeZones(current: string): string[] {
-  const supported = (): string[] => {
-    try {
-      return Intl.supportedValuesOf("timeZone");
-    } catch {
-      return [];
-    }
-  };
-  const zones = supported();
-  const set = new Set(["UTC", current, ...zones]);
-  return [...set].sort((a, b) => a.localeCompare(b));
-}
-
-function Profile({ onNext }: { onNext: () => void }) {
-  const detected = useMemo(detectTimeZone, []);
-  const [timezone, setTimezone] = useState(detected);
-  const [weekStart, setWeekStart] = useState<"1" | "0">("1");
-  const [birthdate, setBirthdate] = useState("");
-  const [lifespan, setLifespan] = useState("85");
+// ── 3. about your days ──────────────────────────────────────────────────────
+function AboutYourDays({
+  days,
+  onDays,
+  onBack,
+  onDone,
+}: {
+  days: Days;
+  onDays: (days: Days) => void;
+  onBack?: () => void;
+  onDone: () => void;
+}) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const zones = useMemo(() => timeZones(detected), [detected]);
+  const [said, setSaid] = useState("");
   const today = new Date().toISOString().slice(0, 10);
-
-  const save = async (includeOptional: boolean) => {
+  const save = async () => {
+    if (busy) return;
+    const { timezone, weekStart, birthdate } = days;
+    if (birthdate && (!isDateStr(birthdate) || birthdate > today))
+      return setSaid("That birthdate is not a day in the past.");
     setBusy(true);
-    setError(null);
-    const years = Number(lifespan);
-    if (includeOptional && birthdate && (!isDateStr(birthdate) || birthdate > today)) {
-      setError("Check your birthdate.");
-      setBusy(false);
-      return;
-    }
-    if (includeOptional && (!Number.isInteger(years) || years < 1 || years > 150)) {
-      setError("Expected lifespan should be between 1 and 150 years.");
-      setBusy(false);
-      return;
-    }
+    setSaid("");
     try {
       await api("/api/v1/settings", {
         method: "PUT",
-        body: {
-          timezone,
-          week_start: Number(weekStart),
-          ...(includeOptional ? { birthdate: birthdate || null, lifespan_years: years } : {}),
-        },
+        body: { timezone, week_start: Number(weekStart), birthdate: birthdate || null },
       });
-      onNext();
-    } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : "Could not save. Try again.");
+      onDone();
+    } catch (error) {
+      setSaid(why(error));
       setBusy(false);
     }
   };
-
   return (
     <form
+      className="flex flex-1 flex-col"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        void save(true);
+        void save();
       }}
-      noValidate
     >
-      <Header
-        title="About you"
-        body="Used for your day, week and life progress. All of it is optional and can be changed later in Settings."
+      <Title about="All of it is optional, and can change later.">About your days</Title>
+      <Choice
+        id="setup-zone"
+        label="Time zone"
+        value={days.timezone}
+        shown={zones(days.timezone).find((z) => z.value === days.timezone)?.short}
+        onChange={(timezone) => onDays({ ...days, timezone })}
+        options={zones(days.timezone)}
       />
-      <div className="flex flex-col gap-4">
-        <FieldShell
-          label="Time zone"
-          htmlFor="tz"
-          hint={timezone === detected ? "Detected from this device." : undefined}
+      <Choice
+        id="setup-week"
+        label="The week starts on"
+        value={days.weekStart}
+        onChange={(v) => onDays({ ...days, weekStart: v as Days["weekStart"] })}
+        options={[
+          { value: "1", label: "Monday" },
+          { value: "0", label: "Sunday" },
+        ]}
+      />
+      <div className="mb-3.5">
+        <label
+          htmlFor="setup-birthdate"
+          className="sp-over-sky mb-1.5 block text-[14px] font-semibold leading-5"
         >
-          <select
-            id="tz"
-            value={timezone}
-            onChange={(e) => setTimezone(e.target.value)}
-            className={cx(inputClass, "appearance-none pr-9")}
-          >
-            {zones.map((z) => (
-              <option key={z} value={z}>
-                {z.replace(/_/g, " ")}
-              </option>
-            ))}
-          </select>
-        </FieldShell>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-footnote font-medium text-fg-2" id="ws-label">
-            Week starts on
-          </span>
-          <SegmentedControl
-            label="Week starts on"
-            value={weekStart}
-            onChange={setWeekStart}
-            options={[
-              { value: "1", label: "Monday" },
-              { value: "0", label: "Sunday" },
-            ]}
-          />
-        </div>
-        <div className="grid grid-cols-[1fr_auto] gap-3">
-          <TextField
-            label="Birthdate"
-            optional
+          Birthdate, for the Life bar
+        </label>
+        <span className="relative block">
+          <input
+            id="setup-birthdate"
             type="date"
-            name="birthdate"
+            autoComplete="off"
             max={today}
-            value={birthdate}
-            onChange={(e) => setBirthdate(e.target.value)}
-            className="min-w-0 [color-scheme:dark]"
+            value={days.birthdate}
+            onChange={(e) => onDays({ ...days, birthdate: e.target.value })}
+            data-empty={days.birthdate === "" || undefined}
+            className={cx(inputClass, "sp-date !h-[52px] [color-scheme:dark]")}
           />
-          <TextField
-            label="Lifespan"
-            type="number"
-            name="lifespan"
-            inputMode="numeric"
-            min={1}
-            max={150}
-            value={lifespan}
-            onChange={(e) => setLifespan(e.target.value)}
-            className="w-[96px]"
-          />
-        </div>
-        <p className="-mt-2 text-footnote text-fg-2">
-          Your birthdate and expected lifespan (in years) draw the Life progress bar.
-        </p>
+          {days.birthdate === "" && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-[15px] flex items-center text-fg-2"
+            >
+              Not given
+            </span>
+          )}
+        </span>
       </div>
-      {error && (
-        <p className="mt-4 text-footnote text-danger" role="alert">
-          {error}
+      <section className="glass mt-3 rounded-list p-4 text-[14.5px] leading-5">
+        <h2 className="text-[16px] font-semibold leading-[21px]">
+          Two things to do on your server
+        </h2>
+        <p className="mt-1.5">
+          Switch off sign-ups in Supabase:{" "}
+          <code className="font-mono text-[13.5px]">GOTRUE_DISABLE_SIGNUP=true</code>
         </p>
-      )}
-      <div className="mt-7 flex gap-3">
-        <Button variant="secondary" size="lg" disabled={busy} onClick={() => save(false)}>
-          Skip
-        </Button>
-        <Button type="submit" variant="primary" size="lg" block className="flex-1" loading={busy}>
-          Continue
-        </Button>
+        <p className="mt-2">
+          Back up the <code className="font-mono text-[13.5px]">/data</code> folder. The key to your
+          settings is in it.
+        </p>
+      </section>
+      <p className="sp-over-sky min-h-5 py-2 text-[14px] leading-5 text-danger" role="alert">
+        {said}
+      </p>
+      <div className="mt-auto flex gap-2.5">
+        {onBack && <Back onPress={onBack} />}
+        <Key main type="submit" className="min-w-0 flex-1" aria-disabled={busy || undefined}>
+          Enter your universe
+        </Key>
       </div>
     </form>
   );
 }
 
-// ── 6. done ─────────────────────────────────────────────────────────────────
-function Done({ state }: { state: SetupState }) {
-  const enter = () => window.location.replace(here("/"));
+function Choice({
+  id,
+  label,
+  value,
+  shown,
+  onChange,
+  options,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  shown?: string;
+  onChange: (value: string) => void;
+  options: readonly { value: string; label: string }[];
+}) {
   return (
-    <div>
-      <div className="text-center">
-        <span className="mx-auto mb-5 block w-fit">
-          <Mark size={88} />
-        </span>
-        <h1 className="text-title1">You&rsquo;re all set</h1>
-        <p className="mx-auto mt-2 max-w-[340px] text-subhead text-fg-2">
-          Your galaxy is waiting. It turns behind everything you plan, and lights up when you finish
-          something.
-        </p>
-      </div>
-      <div className="mt-6 flex flex-col gap-3">
-        {state.resetPinEnv && (
-          <Note tone="warning">
-            <code>RESET_PIN</code> is still set. Remove it from your environment now, or the PIN
-            will be cleared again the next time the server restarts.
-          </Note>
+    <div className="mb-3.5">
+      <label htmlFor={id} className="sp-over-sky mb-1.5 block text-[14px] font-semibold leading-5">
+        {label}
+      </label>
+      <span
+        className={cx(
+          inputClass,
+          "relative flex !h-[52px] items-center justify-between has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent/60",
         )}
-        <Note>
-          One recommendation: set <code className="text-fg">GOTRUE_DISABLE_SIGNUP=true</code> (or{" "}
-          <code className="text-fg">DISABLE_SIGNUP=true</code>) on your Supabase instance so nobody
-          else can create an account there. Your data stays private either way, because every row is
-          protected by row level security.
-        </Note>
-      </div>
-      <Footer>
-        <Button variant="primary" size="lg" block glow onClick={enter}>
-          Enter your universe
-        </Button>
-      </Footer>
+      >
+        <span aria-hidden="true">{shown ?? options.find((o) => o.value === value)?.label}</span>
+        <ChevronDownIcon size={18} aria-hidden="true" />
+        <select
+          id={id}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="absolute inset-0 size-full cursor-pointer appearance-none opacity-0"
+        >
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </span>
     </div>
   );
 }
