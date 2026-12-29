@@ -106,12 +106,18 @@ export function useWeekStart(): WeekStart {
   return settings?.week_start === 0 ? 0 : 1;
 }
 
+/**
+ * The day a page is drawn for before it is taken over. The pages are drawn once, when the app is
+ * built, and the browser has to find them as it would draw them itself, on any day after that.
+ */
+const DRAWN_FOR: DateStr = "2026-01-07";
+
 /** Today's date in the owner's time zone. Rolls over at midnight without a reload. */
 export function useToday(): DateStr {
   const tz = useTimeZone();
   const now = useMinute();
   const hydrated = useHydrated();
-  return todayIn(tz, hydrated && now ? now : serverNow());
+  return hydrated ? todayIn(tz, now || serverNow()) : DRAWN_FOR;
 }
 
 /**
