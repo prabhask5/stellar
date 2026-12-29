@@ -185,14 +185,27 @@ export function drawWay(x: Pen, ms: number): void {
     disc(x, hx, hy, 2.4);
   }
   // The ends of the strip fade into the sky.
+  soften(x, W, H, 70, 0);
+}
+
+/** The edges of a picture fade into what is behind it, so nothing that leaves it is cut off. */
+export function soften(x: Pen, w: number, h: number, sides: number, ends: number): void {
   x.globalAlpha = 1;
   x.globalCompositeOperation = "destination-out";
-  for (const right of [false, true]) {
-    const end = x.createLinearGradient(right ? W : 0, 0, right ? W - 70 : 70, 0);
+  const edge = (fromX: number, fromY: number, toX: number, toY: number) => {
+    const end = x.createLinearGradient(fromX, fromY, toX, toY);
     end.addColorStop(0, "#000");
     end.addColorStop(1, "transparent");
     x.fillStyle = end;
-    x.fillRect(right ? W - 70 : 0, 0, 70, H);
+    x.fillRect(0, 0, w, h);
+  };
+  if (sides) {
+    edge(0, 0, sides, 0);
+    edge(w, 0, w - sides, 0);
+  }
+  if (ends) {
+    edge(0, 0, 0, ends);
+    edge(0, h, 0, h - ends);
   }
   x.globalCompositeOperation = "source-over";
 }

@@ -173,7 +173,7 @@ test.describe("focus", () => {
     await expect(page.getByTestId("focus-stats")).toContainText("25m");
     await sql(`update sp_focus_settings set auto_start_breaks = true where user_id = ${OWNER}`);
     await sql(
-      `select sp__timer_apply(${OWNER}, 'start', (select version from sp_focus_state where user_id = ${OWNER}), now() - interval '4 minutes 58 seconds')`,
+      `select sp__timer_apply(${OWNER}, 'start', (select version from sp_focus_state where user_id = ${OWNER}), now() - interval '4 minutes 54 seconds')`,
     );
     await expect(focus(page)).toHaveAttribute("data-status", "running");
     await expect(focus(page)).toHaveAttribute("data-phase", "focus", { timeout: 12_000 });

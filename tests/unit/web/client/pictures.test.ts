@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { drawOpening, drawOpeningSky, OPENING_MS, type Pen } from "@web/lib/pictures/opening";
+import { drawBroke, drawLost, TROUBLE } from "@web/lib/pictures/trouble";
 import { drawWay, WAY } from "@web/lib/pictures/way";
 import { fromRoot } from "../../../support/paths";
 
@@ -15,7 +16,10 @@ function pen() {
     createRadialGradient: () => ({
       addColorStop: (where: number, colour: string) => void stops.push([where, colour]),
     }),
-    createLinearGradient: () => ({ addColorStop: () => {} }),
+    createLinearGradient: (...line: number[]) => {
+      done.push(`edge ${line.join(" ")}`);
+      return { addColorStop: () => {} };
+    },
     save: () => void at.depth++,
     restore: () => void at.depth--,
   };
@@ -67,5 +71,29 @@ describe("the picture for a slow start", () => {
     for (let ms = 0; ms < 12_000; ms += 400) drawWay(x, ms);
     expect(done.join(" ")).not.toContain("NaN");
     expect(at.depth).toBe(0);
+  });
+});
+
+describe("the pictures of the two pages where something is not right", () => {
+  it("are drawn at any moment, and what leaves the picture is never cut off", () => {
+    const { width: w, height: h } = TROUBLE;
+    for (let ms = 0; ms < 9000; ms += 300) {
+      const [lost, broke] = [pen(), pen()];
+      drawLost(lost.pen, ms);
+      drawBroke(broke.pen, ms);
+      for (const { done, at } of [lost, broke]) {
+        expect(done.join(" ")).not.toContain("NaN");
+        expect(at.depth).toBe(0);
+      }
+      // All four sides fade, last of all.
+      const edges = lost.done.filter((what) => what.startsWith("edge"));
+      expect(edges).toEqual([
+        "edge 0 0 34 0",
+        `edge ${w} 0 ${w - 34} 0`,
+        "edge 0 0 0 24",
+        `edge 0 ${h} 0 ${h - 24}`,
+      ]);
+      expect(lost.done.at(-1)).toBe(`fillRect 0 0 ${w} ${h}`);
+    }
   });
 });

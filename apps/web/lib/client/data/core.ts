@@ -122,6 +122,8 @@ interface Pageable {
 
 /** Told of each page of a table as it comes: how many rows are here, and how many there are. */
 export type OnRows = (here: number, all: number) => void;
+/** Asks how many there are, and for none of them. */
+const COUNT: OnRows = () => {};
 
 /**
  * Reads every row of a query. PostgREST caps a response (1,000 rows on a stock
@@ -129,6 +131,11 @@ export type OnRows = (here: number, all: number) => void;
  * order. Pages are read in a stable order until a short one comes back.
  */
 async function fetchAll<T>(query: unknown, orderBy: string[], onRows?: OnRows): Promise<T[]> {
+  if (onRows === COUNT) {
+    const res = await (query as PromiseLike<Awaited<ReturnType<Pageable["range"]>>>);
+    check(res);
+    return { length: res.count ?? 0 } as T[];
+  }
   const max = 50_000;
   const out: T[] = [];
   for (let from = 0; from < max; from += PAGE) {
@@ -150,7 +157,7 @@ export async function fetchCollection<T extends CollectionTable>(
 ): Promise<Collections[T][]> {
   const db = await getSupabase();
   // Counted only for whoever wants to know how far it is.
-  const how = onRows ? ({ count: "exact" } as const) : undefined;
+  const how = onRows ? ({ count: "exact", head: onRows === COUNT } as const) : undefined;
   type Rows = Collections[T][];
   switch (table) {
     case "sp_tasks": {
@@ -297,6 +304,12 @@ export const fetchTable = (table: CollectionTable, onRows?: OnRows): Promise<unk
     queryFn: () => loadCollection(table, onRows),
     staleTime: 5 * 60_000,
   });
+
+/** How many rows of a table there are to come. */
+export async function countOf(table: CollectionTable): Promise<number> {
+  if (isDemo()) return (await import("../demo-server")).countOf(keys.table(table));
+  return (await fetchCollection(table, COUNT)).length;
+}
 
 /** Reloads a collection and takes the server's rows as they are. */
 export function reloadFromServer(table: CollectionTable): void {

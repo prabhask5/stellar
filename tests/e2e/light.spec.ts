@@ -28,12 +28,12 @@ const skyReady = async (page: Page) => {
   await expect(html(page)).toHaveAttribute("data-sky", "3d", { timeout: 15_000 });
 };
 
-/** Holds every answer of the database back until the returned function is called. */
-async function hold(page: Page): Promise<() => void> {
+/** Holds the answers of the database back until the returned function is called. */
+async function hold(page: Page, method?: "GET"): Promise<() => void> {
   let open!: () => void;
   const gate = new Promise<void>((r) => (open = r));
   await page.route("**/rest/v1/**", async (route) => {
-    await gate;
+    if (!method || route.request().method() === method) await gate;
     await route.continue().catch(() => {});
   });
   return open;
@@ -81,6 +81,41 @@ test.describe("the light", () => {
     await page.goto("/");
     await expect(page.getByTestId("today-card")).toContainText("Row 1");
     await expect(flight).toHaveCount(0);
+  });
+
+  test("the flight home says how many there are before they come, and never more than that", async ({
+    page,
+  }) => {
+    await clearDevice(page);
+    await sql(
+      `insert into sp_tasks (user_id, name, due_date) select ${OWNER}, 'Row ' || g, ${today} from generate_series(1, 30) g`,
+    );
+    const answer = await hold(page, "GET");
+    await page.goto("/");
+    const words = page.getByTestId("homecoming").locator("b");
+    // Every table has said how many it has, and none of them is here.
+    await expect(words).toHaveText(/^0 of (3\d|[4-9]\d|\d{3,})$/);
+    const all = Number((await words.innerText()).split(" of ")[1]);
+    const said = words.evaluate(
+      (el) =>
+        new Promise<string[]>((done) => {
+          const seen: string[] = [];
+          const look = () => {
+            const now = document.querySelector('[data-testid="homecoming"]') && el.textContent;
+            if (!now) return done(seen);
+            if (now !== seen.at(-1)) seen.push(now);
+            requestAnimationFrame(look);
+          };
+          look();
+        }),
+    );
+    answer();
+    const numbers = (await said).map((text) => text.split(" of ").map(Number));
+    expect(numbers.at(-1)).toEqual([all, all]);
+    for (const [here, of] of numbers) {
+      expect(of).toBe(all);
+      expect(here).toBeLessThanOrEqual(all);
+    }
   });
 
   test("while a page waits it is dust in its own shape, and nobody hears invented rows", async ({

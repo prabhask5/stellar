@@ -1,5 +1,5 @@
 import type { Pen } from "./opening";
-import { dice, disc, glow, list } from "./way";
+import { dice, disc, glow, list, soften } from "./way";
 
 /**
  * The pictures of the two pages where something is not right, 360 by 216: a place where a planet
@@ -128,7 +128,12 @@ export function drawLost(x: Pen, ms: number): void {
   x.restore();
 
   const u = (t % 7) / 5.2;
-  if (u >= 1) return;
+  if (u < 1) comet(x, u, shown);
+  soften(x, TROUBLE.width, TROUBLE.height, 34, 24);
+}
+
+/** It comes from outside the picture and leaves it again. */
+function comet(x: Pen, u: number, shown: number): void {
   x.globalCompositeOperation = "lighter";
   for (let i = 0; i < 64; i++) {
     const w = 1 - i / 64;
