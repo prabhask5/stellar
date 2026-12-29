@@ -5,7 +5,7 @@ import {
   clearLockout,
   ensureConfigured,
   expect,
-  PIN,
+  PASSCODE,
   sql,
   test,
   uniqueIp,
@@ -49,10 +49,10 @@ test.describe("REST API v1", () => {
     await ensureConfigured(request);
     await wipeData();
     clearLockout();
-    // The same flow an iOS client uses: PIN in, Supabase session out.
-    const res = await request.post(`${V1}/auth/pin`, {
+    // The same flow an iOS client uses: passcode in, Supabase session out.
+    const res = await request.post(`${V1}/auth/passcode`, {
       headers: { "x-forwarded-for": uniqueIp() },
-      data: { pin: PIN, device: { name: "API test", kind: "ios" } },
+      data: { passcode: PASSCODE, device: { name: "API test", kind: "ios" } },
     });
     expect(res.status()).toBe(200);
     const body = await res.json();
@@ -85,7 +85,7 @@ test.describe("REST API v1", () => {
 
   test("instance discovery and the OpenAPI document are public", async ({ request }) => {
     const instance = await (await request.get(`${V1}/instance`)).json();
-    expect(instance).toMatchObject({ name: "Stellar Planner", apiVersion: 1, configured: true });
+    expect(instance).toMatchObject({ name: "Stellar", apiVersion: 1, configured: true });
     const res = await request.get(`${V1}/openapi.json`);
     expect(res.status()).toBe(200);
     const doc = await res.json();
@@ -127,20 +127,20 @@ test.describe("REST API v1", () => {
     // the app's own origin is not, and every response carries the baseline headers.
     const forged = await request.post(`${V1}/auth/unlock`, {
       headers: { Origin: "https://evil.example" },
-      data: { pin: "000000" },
+      data: { passcode: "000000" },
     });
     expect(forged.status()).toBe(403);
     expect((await forged.json()).error.code).toBe("forbidden");
     const own = await request.post(`${V1}/auth/unlock`, {
       headers: { Origin: new URL(baseURL!).origin },
-      data: { pin: "000000" },
+      data: { passcode: "000000" },
     });
     expect(own.status()).not.toBe(403);
     const page = await request.get("/lock");
     expect(page.headers()["x-frame-options"]).toBe("DENY");
     expect(page.headers()["x-content-type-options"]).toBe("nosniff");
-    const big = await request.post(`${V1}/auth/pin`, {
-      data: { pin: "0".repeat(1_100_000), device: { name: "x", kind: "ios" } },
+    const big = await request.post(`${V1}/auth/passcode`, {
+      data: { passcode: "0".repeat(1_100_000), device: { name: "x", kind: "ios" } },
     });
     expect(big.status()).toBe(400);
   });

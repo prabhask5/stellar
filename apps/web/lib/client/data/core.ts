@@ -15,11 +15,12 @@ import {
   upsertRow,
 } from "../cache";
 import { isDemo } from "../demo";
-import { configureOutbox, enqueue, hasPending, type QueuedOp } from "../outbox";
+import { keep, letGo, readKept, type Twice, whatIs } from "../kept";
+import { MESSAGES, say } from "../messages";
+import { configureOutbox, enqueue, hasPending, opRowKeys, type QueuedOp } from "../outbox";
 import { pressed } from "../pressed";
 import { readMeta, serverNow, setServerSkew } from "../session";
 import { describeError, getSupabase } from "../supabase";
-import { toastError } from "../toast";
 
 const ZONE_KEY = "sp-timezone";
 
@@ -112,21 +113,31 @@ interface Pageable {
   range(
     from: number,
     to: number,
-  ): PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>;
+  ): PromiseLike<{
+    data: unknown[] | null;
+    error: { message: string } | null;
+    count?: number | null;
+  }>;
 }
+
+/** Told of each page of a table as it comes: how many rows are here, and how many there are. */
+export type OnRows = (here: number, all: number) => void;
 
 /**
  * Reads every row of a query. PostgREST caps a response (1,000 rows on a stock
  * Supabase), so one request would silently cut a long list short, in no particular
  * order. Pages are read in a stable order until a short one comes back.
  */
-async function fetchAll<T>(query: unknown, orderBy: string[], max = 50_000): Promise<T[]> {
+async function fetchAll<T>(query: unknown, orderBy: string[], onRows?: OnRows): Promise<T[]> {
+  const max = 50_000;
   const out: T[] = [];
   for (let from = 0; from < max; from += PAGE) {
     let q = query as Pageable;
     for (const column of orderBy) q = q.order(column, { ascending: true });
-    const rows = check(await q.range(from, from + PAGE - 1)) as T[];
+    const res = await q.range(from, from + PAGE - 1);
+    const rows = check(res) as T[];
     out.push(...rows);
+    onRows?.(out.length, res.count ?? out.length);
     if (rows.length < PAGE) break;
   }
   return out;
@@ -135,8 +146,11 @@ async function fetchAll<T>(query: unknown, orderBy: string[], max = 50_000): Pro
 /** Loads one collection. Windows keep the payload small without hiding anything recent. */
 export async function fetchCollection<T extends CollectionTable>(
   table: T,
+  onRows?: OnRows,
 ): Promise<Collections[T][]> {
   const db = await getSupabase();
+  // Counted only for whoever wants to know how far it is.
+  const how = onRows ? ({ count: "exact" } as const) : undefined;
   type Rows = Collections[T][];
   switch (table) {
     case "sp_tasks": {
@@ -144,40 +158,55 @@ export async function fetchCollection<T extends CollectionTable>(
       return fetchAll<Collections[T]>(
         db
           .from("sp_tasks")
-          .select("*")
+          .select("*", how)
           .is("deleted_at", null)
           .or(`completed.eq.false,completed_at.gte.${since}`),
         ["id"],
+        onRows,
       );
     }
     case "sp_task_lists":
-      return fetchAll(db.from("sp_task_lists").select("*").is("deleted_at", null), ["id"]);
+      return fetchAll(
+        db.from("sp_task_lists").select("*", how).is("deleted_at", null),
+        ["id"],
+        onRows,
+      );
     case "sp_goal_lists":
-      return fetchAll(db.from("sp_goal_lists").select("*").is("deleted_at", null), ["id"]);
+      return fetchAll(
+        db.from("sp_goal_lists").select("*", how).is("deleted_at", null),
+        ["id"],
+        onRows,
+      );
     case "sp_goals":
-      return fetchAll(db.from("sp_goals").select("*").is("deleted_at", null), ["id"]);
+      return fetchAll(db.from("sp_goals").select("*", how).is("deleted_at", null), ["id"], onRows);
     case "sp_routines":
-      return fetchAll(db.from("sp_routines").select("*"), ["id"]);
+      return fetchAll(db.from("sp_routines").select("*", how), ["id"], onRows);
     case "sp_routine_logs": {
       const from = addDays(currentToday(), -400);
-      return fetchAll(db.from("sp_routine_logs").select("*").gte("date", from), [
-        "routine_id",
-        "date",
-      ]);
+      return fetchAll(
+        db.from("sp_routine_logs").select("*", how).gte("date", from),
+        ["routine_id", "date"],
+        onRows,
+      );
     }
     case "sp_block_lists":
-      return fetchAll(db.from("sp_block_lists").select("*").is("deleted_at", null), ["id"]);
+      return fetchAll(
+        db.from("sp_block_lists").select("*", how).is("deleted_at", null),
+        ["id"],
+        onRows,
+      );
     case "sp_block_list_sites":
-      return fetchAll(db.from("sp_block_list_sites").select("*"), ["id"]);
+      return fetchAll(db.from("sp_block_list_sites").select("*", how), ["id"], onRows);
     case "sp_quotes":
-      return fetchAll(db.from("sp_quotes").select("*"), ["id"]);
+      return fetchAll(db.from("sp_quotes").select("*", how), ["id"], onRows);
     case "sp_events":
-      return fetchAll(db.from("sp_events").select("*"), ["id"]);
+      return fetchAll(db.from("sp_events").select("*", how), ["id"], onRows);
     case "sp_focus_sessions": {
       const since = new Date(serverNow() - 40 * 86_400_000).toISOString();
       const rows = await fetchAll<Collections["sp_focus_sessions"]>(
-        db.from("sp_focus_sessions").select("*").gte("ended_at", since),
+        db.from("sp_focus_sessions").select("*", how).gte("ended_at", since),
         ["id"],
+        onRows,
       );
       rows.sort((x, y) => (x.ended_at < y.ended_at ? 1 : x.ended_at > y.ended_at ? -1 : 0));
       return rows as Rows;
@@ -215,10 +244,11 @@ export async function fromDemo<T>(key: QueryKey): Promise<T> {
  */
 export async function loadCollection<T extends CollectionTable>(
   table: T,
+  onRows?: OnRows,
 ): Promise<Collections[T][]> {
   if (isDemo()) return fromDemo(keys.table(table));
   const startedAt = serverNow();
-  const fetched = await fetchCollection(table);
+  const fetched = await fetchCollection(table, onRows);
   const cached = queryClient.getQueryData<Collections[T][]>(keys.table(table));
   if (!cached) return fetched;
   const authoritative = takeServer.delete(table);
@@ -261,10 +291,10 @@ export const TABLES: readonly CollectionTable[] = [
 ];
 
 /** Has a collection in the cache, from the cache if it is fresh. */
-export const fetchTable = (table: CollectionTable): Promise<unknown> =>
+export const fetchTable = (table: CollectionTable, onRows?: OnRows): Promise<unknown> =>
   queryClient.fetchQuery({
     queryKey: keys.table(table),
-    queryFn: () => loadCollection(table),
+    queryFn: () => loadCollection(table, onRows),
     staleTime: 5 * 60_000,
   });
 
@@ -292,8 +322,15 @@ export async function fetchSettings(): Promise<Settings> {
       settings: boot.focus_settings,
     });
   }
-  rememberTimeZone(boot.settings.timezone);
-  return boot.settings;
+  const mine = queryClient.getQueryData<Settings>(keys.settings);
+  const authoritative = takeServer.delete("sp_settings");
+  // Asked before a choice was saved, the answer is older than the choice.
+  const settings =
+    mine && (hasPending("sp_settings") || (!authoritative && stamp(mine) > stamp(boot.settings)))
+      ? mine
+      : boot.settings;
+  rememberTimeZone(settings.timezone);
+  return settings;
 }
 
 export async function fetchFocus(): Promise<FocusCache> {
@@ -306,7 +343,23 @@ export async function fetchFocus(): Promise<FocusCache> {
     server_time: string;
   };
   setServerSkew(res.server_time, (startedAt + Date.now()) / 2);
-  return { state: res.state, settings: res.settings };
+  const cached = queryClient.getQueryData<FocusCache>(keys.focus);
+  const authoritative = takeServer.delete("sp_focus_state");
+  if (!cached) return { state: res.state, settings: res.settings };
+  // As with the collections: asked before a press was saved, the answer is older than the press.
+  const { state, settings } = cached;
+  const mine =
+    hasPending("sp_focus_state") ||
+    (!authoritative && Number(state.version) > Number(res.state.version));
+  const chosen =
+    hasPending("sp_focus_settings") || (!authoritative && stamp(settings) > stamp(res.settings));
+  return { state: mine ? state : res.state, settings: chosen ? settings : res.settings };
+}
+
+/** Reads the timer again and takes the server's as it is. */
+function reloadFocus(): void {
+  takeServer.add("sp_focus_state");
+  void queryClient.invalidateQueries({ queryKey: keys.focus });
 }
 
 // ── optimistic writes ───────────────────────────────────────────────────────
@@ -325,6 +378,16 @@ export function insertRow<T extends CollectionTable>(
   noticed(rowId(table, row as Record<string, unknown>), touched());
 }
 
+/** A change with what it changed, and on which version of the row: see `merge` in outbox.ts. */
+export function changed(before: object, patch: object) {
+  const row = before as Record<string, unknown>;
+  return {
+    patch: patch as Record<string, unknown>,
+    was: Object.fromEntries(Object.keys(patch).map((column) => [column, row[column] ?? null])),
+    base: typeof row.updated_at === "string" ? row.updated_at : undefined,
+  };
+}
+
 /** Patches a row locally and queues the update. Returns the row as it was, for Undo. */
 export function updateRow<T extends CollectionTable>(
   table: T,
@@ -333,7 +396,7 @@ export function updateRow<T extends CollectionTable>(
 ): Collections[T] | null {
   const before = patchRow(table, id, { ...patch, updated_at: nowIso() } as Partial<Collections[T]>);
   if (!before) return null;
-  enqueue({ kind: "update", table, id, patch: patch as Record<string, unknown> });
+  enqueue({ kind: "update", table, id, ...changed(before, patch) });
   noticed(id, touched());
   return before;
 }
@@ -345,7 +408,7 @@ export function softDeleteRow<T extends CollectionTable>(
 ): Collections[T] | null {
   const removed = removeRow(table, id);
   if (!removed) return null;
-  enqueue({ kind: "update", table, id, patch: { deleted_at: nowIso() } });
+  enqueue({ kind: "update", table, id, ...changed(removed, { deleted_at: nowIso() }) });
   noticed(id, touched());
   return removed;
 }
@@ -384,7 +447,7 @@ function applyTimerResult(result: unknown): void {
       ? { ...prev, state }
       : prev,
   );
-  if (result.ok === false) void queryClient.invalidateQueries({ queryKey: keys.focus });
+  if (result.ok === false) reloadFocus();
   if (result.session) {
     void queryClient.invalidateQueries({ queryKey: keys.table("sp_focus_sessions") });
   }
@@ -444,17 +507,18 @@ function refreshAfter(op: QueuedOp["op"]): void {
     if (op.table === "sp_routines") reloadFromServer("sp_routine_logs");
     if (op.table === "sp_block_lists") {
       reloadFromServer("sp_block_list_sites");
-      void queryClient.invalidateQueries({ queryKey: keys.focus });
+      reloadFocus();
     }
   } else if (op.kind === "log") {
     reloadFromServer("sp_routine_logs");
     reloadFromServer("sp_routines");
   } else if (op.kind === "update_singleton") {
-    void queryClient.invalidateQueries({
-      queryKey: op.table === "sp_settings" ? keys.settings : keys.focus,
-    });
+    if (op.table === "sp_settings") {
+      takeServer.add("sp_settings");
+      void queryClient.invalidateQueries({ queryKey: keys.settings });
+    } else reloadFocus();
   } else if (op.kind === "timer") {
-    void queryClient.invalidateQueries({ queryKey: keys.focus });
+    reloadFocus();
   } else {
     const tables = new Set((op.rowKeys ?? []).map((k) => k.split(":")[0] as CollectionTable));
     if (tables.size === 0) void queryClient.invalidateQueries();
@@ -463,9 +527,39 @@ function refreshAfter(op: QueuedOp["op"]): void {
 }
 
 function onError(item: QueuedOp, error: unknown): void {
-  console.warn("[sync] change rejected", item.op.kind, describeError(error));
-  toastError("That change couldn't be saved. Your data has been refreshed.");
+  console.warn("[sync] change refused", item.op.kind, describeError(error));
+  const table = "table" in item.op ? item.op.table : opRowKeys(item.op)[0]?.split(":")[0];
+  if (table !== "sp_push_subscriptions") sayKept("refused", whatIs(table));
   refreshAfter(item.op);
+}
+
+/** The page where everything stands that was kept. */
+let lookAtKept = (): void => {};
+export const onLook = (look: () => void): void => void (lookAtKept = look);
+
+/** Something was kept here, and where to look at it. */
+export function sayKept(why: "both" | "refused", what = ""): void {
+  const look = () => lookAtKept();
+  say(why === "both" ? MESSAGES.both(look) : MESSAGES.refused(what, look));
+}
+
+/** The same words were changed on another device: neither is lost. */
+function onTwice(item: QueuedOp, found: Twice[]): void {
+  for (const each of found) {
+    // Written over by the owner since, on this very device: of those words the last ones count.
+    for (const old of readKept())
+      if (
+        old.kind === "twice" &&
+        old.mine &&
+        old.row === each.row &&
+        old.column === each.column &&
+        item.op.kind === "update" &&
+        old.other === item.op.was?.[each.column]
+      )
+        letGo(old.id);
+    keep(each);
+  }
+  sayKept("both");
 }
 
 /** A newer change from another device won, or the row is gone: show what is really there. */
@@ -473,6 +567,29 @@ function onConflict(item: QueuedOp): void {
   refreshAfter(item.op);
 }
 
-configureOutbox({ onSuccess, onError, onConflict });
+/** The owner has written over words that came from another device while they wrote. */
+export function wroteOver(
+  table: CollectionTable,
+  row: string,
+  column: string,
+  mine: unknown,
+  theirs: unknown,
+): void {
+  keep({
+    id: `${newId()}:${column}`,
+    kind: "twice",
+    at: serverNow(),
+    what: whatIs(table),
+    table,
+    row,
+    column,
+    stands: String(mine ?? ""),
+    other: String(theirs ?? ""),
+    mine: false,
+  });
+  sayKept("both");
+}
+
+configureOutbox({ onSuccess, onError, onConflict, onTwice });
 
 export { getRows };

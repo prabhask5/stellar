@@ -4,7 +4,6 @@ import type { TaskList } from "@stellar/db";
 import { needsRebalance } from "@stellar/shared";
 import { type HTMLAttributes, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Button, IconButton } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm";
 import { Orbit } from "@/components/ui/celestial";
 import { cx } from "@/components/ui/cx";
 import { EmojiPicker } from "@/components/ui/emoji-picker";
@@ -13,7 +12,9 @@ import { DragIcon, PlusIcon } from "@/components/ui/icons";
 import { EmptyState, SectionTitle } from "@/components/ui/page";
 import { Sheet } from "@/components/ui/sheet";
 import { Sortable, SortableItem } from "@/components/ui/sortable";
-import { keys, queryClient } from "@/lib/client/cache";
+import { askFirst } from "@/lib/client/ask-first";
+import { type CollectionTable, keys, queryClient } from "@/lib/client/cache";
+import { settled, useOpened } from "@/lib/client/data/draft";
 import { useCollection, useToday } from "@/lib/client/data/hooks";
 import { SAMPLE_LISTS, sampleTasks } from "@/lib/client/data/sample";
 import {
@@ -116,6 +117,7 @@ export interface ListFormProps {
   /** Present when editing. */
   list?: { id: string; name: string; emoji: string | null } | null;
   noun: string;
+  table: CollectionTable;
   defaultEmoji: string;
   onCreate: (name: string, emoji: string) => void;
   onUpdate: (id: string, patch: { name: string; emoji: string }) => void;
@@ -127,17 +129,18 @@ export interface ListFormProps {
 export function ListFormSheet({
   open,
   onOpenChange,
-  list,
+  list: current = null,
   noun,
+  table,
   defaultEmoji,
   onCreate,
   onUpdate,
   onDelete,
   deleteWarning,
 }: ListFormProps) {
+  const list = useOpened(open, current);
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState(defaultEmoji);
-  const [confirm, setConfirm] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -150,65 +153,61 @@ export function ListFormSheet({
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
-    if (list) onUpdate(list.id, { name: trimmed, emoji });
+    if (list) onUpdate(list.id, settled(table, list, { name: trimmed, emoji }));
     else onCreate(trimmed, emoji);
     onOpenChange(false);
   };
 
+  const remove = async (gone: NonNullable<typeof list>) => {
+    const sure = await askFirst({
+      question: `Delete the list “${gone.name}”?`,
+      about: deleteWarning ?? "",
+      verb: "Delete the list",
+    });
+    if (!sure) return;
+    onDelete?.(gone.id);
+    onOpenChange(false);
+  };
+
   return (
-    <>
-      <Sheet
-        open={open}
-        onOpenChange={onOpenChange}
-        title={list ? `Edit ${noun}` : `New ${noun}`}
-        width={420}
-      >
-        <form onSubmit={submit} className="flex flex-col gap-5">
-          <div className="flex items-end gap-3">
-            <EmojiPicker value={emoji} onChange={setEmoji} label="Emoji" size={44} />
-            <div className="min-w-0 flex-1">
-              <TextField
-                label="Name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={120}
-                autoFocus
-                placeholder={`Name this ${noun}`}
-              />
-            </div>
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={list ? `Edit ${noun}` : `New ${noun}`}
+      width={420}
+    >
+      <form onSubmit={submit} className="flex flex-col gap-5">
+        <div className="flex items-end gap-3">
+          <EmojiPicker value={emoji} onChange={setEmoji} label="Emoji" size={44} />
+          <div className="min-w-0 flex-1">
+            <TextField
+              label="Name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={120}
+              autoFocus
+              placeholder={`Name this ${noun}`}
+            />
           </div>
-          <div className="flex gap-3">
-            {list && onDelete && (
-              <Button variant="danger" size="lg" onClick={() => setConfirm(true)}>
-                Delete
-              </Button>
-            )}
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              className="flex-1"
-              disabled={!name.trim()}
-            >
-              {list ? "Save" : `Add ${noun}`}
+        </div>
+        <div className="flex gap-3">
+          {list && onDelete && (
+            <Button variant="danger" size="lg" onClick={() => void remove(list)}>
+              Delete
             </Button>
-          </div>
-        </form>
-      </Sheet>
-      {list && onDelete && (
-        <ConfirmDialog
-          open={confirm}
-          onOpenChange={setConfirm}
-          title={`Delete “${list.name}”?`}
-          body={deleteWarning ?? "Everything in it is deleted too."}
-          confirmLabel="Delete"
-          onConfirm={() => {
-            onDelete(list.id);
-            onOpenChange(false);
-          }}
-        />
-      )}
-    </>
+          )}
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            className="flex-1"
+            disabled={!name.trim()}
+          >
+            {list ? "Save" : `Add ${noun}`}
+          </Button>
+        </div>
+      </form>
+    </Sheet>
   );
 }
 
@@ -334,6 +333,7 @@ export function TaskListsPanel({
         open={creating}
         onOpenChange={setCreating}
         noun="list"
+        table="sp_task_lists"
         defaultEmoji="📋"
         onCreate={createTaskList}
         onUpdate={updateTaskList}

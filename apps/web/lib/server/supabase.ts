@@ -86,7 +86,7 @@ export function sessionIsOver(error: unknown): boolean {
 /** Why there is no session to use: it is over, or Supabase could not say. */
 export function noSession(error: unknown): ApiError {
   return sessionIsOver(error)
-    ? new ApiError("unauthorized", "Your session has expired. Enter your PIN again.")
+    ? new ApiError("unauthorized", "Your session has expired. Enter your passcode again.")
     : new ApiError("upstream_error", "Could not reach Supabase. Try again in a moment.");
 }
 
@@ -162,7 +162,7 @@ let refreshChain: Promise<unknown> = Promise.resolve();
  * owner is accepted, since the Supabase project may host other users.
  *
  * API tokens are refused unless the route says `tokens: true`. They are enough for a whole app;
- * signing in, the PIN, other devices, the connection and tokens themselves are for a session.
+ * signing in, the passcode, other devices, the connection and tokens themselves are for a session.
  */
 export async function authenticate(
   req: NextRequest,
@@ -174,7 +174,7 @@ export async function authenticate(
   if (bearer?.startsWith(TOKEN_PREFIX)) {
     const { id: tokenId, deviceId } = await knownToken(req, bearer, config);
     if (!opts.tokens)
-      throw new ApiError("forbidden", "An API token can't do this. Sign in with your PIN.");
+      throw new ApiError("forbidden", "An API token can't do this. Sign in with your passcode.");
     const token = await ownerAccessToken(config, deviceId);
     return {
       supabase: tokenClient(token, config),
@@ -188,20 +188,20 @@ export async function authenticate(
   }
   const via: AuthContext["via"] = bearer ? "bearer" : "cookie";
   const token = bearer ?? (await cookieToken(req, config));
-  if (!token) throw new ApiError("unauthorized", "Sign in with your PIN to continue.");
+  if (!token) throw new ApiError("unauthorized", "Sign in with your passcode to continue.");
 
   const claims = decodeJwt(token);
   const sub = typeof claims?.sub === "string" ? claims.sub : null;
   const exp = typeof claims?.exp === "number" ? claims.exp : 0;
   if (!sub || sub !== config.ownerUserId || exp * 1000 < Date.now()) {
-    throw new ApiError("unauthorized", "Your session has expired. Enter your PIN again.");
+    throw new ApiError("unauthorized", "Your session has expired. Enter your passcode again.");
   }
   if (opts.verify) {
     // Ask the auth server, which also rejects revoked sessions.
     const { data, error } = await statelessClient(config).auth.getUser(token);
     if (error) throw noSession(error);
     if (data.user.id !== config.ownerUserId) {
-      throw new ApiError("unauthorized", "Your session has expired. Enter your PIN again.");
+      throw new ApiError("unauthorized", "Your session has expired. Enter your passcode again.");
     }
   }
   return {

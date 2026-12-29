@@ -1,5 +1,5 @@
 /**
- * Runs once when the server starts (Node runtime only): applies RESET_PIN,
+ * Runs once when the server starts (Node runtime only): applies RESET_PASSCODE,
  * brings the database schema up to date, and starts the scheduler loop.
  */
 export async function register() {

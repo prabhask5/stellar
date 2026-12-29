@@ -256,6 +256,23 @@ test.describe("screens", () => {
       await page.goto("/settings");
       await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
     });
+    for (const [id, title] of [
+      ["sky", "The sky"],
+      ["general", "General"],
+      ["notifications", "Notifications"],
+      ["extension", "Extension"],
+      ["passcode", "Passcode"],
+      ["devices", "Devices"],
+      ["tokens", "API tokens"],
+      ["connection", "Connection"],
+      ["data", "Bring in and take out"],
+      ["quotes", "Quotes"],
+      ["about", "About"],
+    ] as const)
+      await step(`settings/${id}`, async () => {
+        await page.goto(`/settings#${id}`);
+        await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+      });
     if (!phone)
       await step("command-bar", async () => {
         await page.keyboard.press("ControlOrMeta+k");
@@ -264,7 +281,7 @@ test.describe("screens", () => {
     await step("lock", async () => {
       await page.context().clearCookies();
       await page.goto("/lock");
-      await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+      await expect(page.getByTestId("lock")).toHaveAttribute("data-ready", "");
     });
 
     expect(problems, "problems found on the sweep").toEqual([]);

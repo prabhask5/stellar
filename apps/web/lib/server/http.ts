@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { getConfig, NotConfiguredError } from "./config";
 import { DecryptError } from "./crypto";
+import { explain, sentence } from "./explain";
 
 const STATUS: Record<ErrorCode, number> = {
   bad_request: 400,
@@ -29,10 +30,13 @@ export class ApiError extends Error {
   }
 }
 
+/** When there is nothing better to say, to those who are to come again (429, 503). */
+const COME_AGAIN: Partial<Record<ErrorCode, number>> = { rate_limited: 30, not_configured: 30 };
+
 export function errorResponse(
   code: ErrorCode,
   message: string,
-  retryAfterSeconds?: number,
+  retryAfterSeconds = COME_AGAIN[code],
 ): NextResponse {
   const headers: Record<string, string> = { "Cache-Control": "no-store" };
   if (retryAfterSeconds) headers["Retry-After"] = String(retryAfterSeconds);
@@ -40,7 +44,7 @@ export function errorResponse(
     {
       error: {
         code,
-        message,
+        message: sentence(message),
         ...(retryAfterSeconds ? { retry_after_seconds: retryAfterSeconds } : {}),
       },
     },
@@ -58,16 +62,9 @@ export function json<T>(
   });
 }
 
-function zodMessage(err: ZodError): string {
-  const issue = err.issues[0];
-  if (!issue) return "The request was not valid.";
-  const where = issue.path.length ? `${issue.path.join(".")}: ` : "";
-  return `${where}${issue.message}`;
-}
-
 export function toErrorResponse(err: unknown): NextResponse {
   if (err instanceof ApiError) return errorResponse(err.code, err.message, err.retryAfterSeconds);
-  if (err instanceof ZodError) return errorResponse("bad_request", zodMessage(err));
+  if (err instanceof ZodError) return errorResponse("bad_request", explain(err));
   if (err instanceof NotConfiguredError) return errorResponse("not_configured", err.message);
   if (err instanceof DecryptError) return errorResponse("internal_error", err.message);
   if (err instanceof SyntaxError)
@@ -137,7 +134,7 @@ export function preflight(req: NextRequest): NextResponse {
 /**
  * The Origin's host is the host the request was addressed to. A fallback for proxies that
  * do not pass the original scheme on: a wrong guess about http/https must not make the
- * app refuse its own pages (the PIN screen posts through here).
+ * app refuse its own pages (the passcode screen posts through here).
  */
 function sameHost(req: NextRequest): boolean {
   try {
@@ -176,6 +173,13 @@ export function api<P = Record<string, never>>(handler: Handler<P>) {
       return withCors(req, toErrorResponse(err));
     }
   };
+}
+
+/** The name in the address the caller used, without a port. */
+export function hostOf(req: NextRequest): string {
+  const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "").split(",")[0];
+  const url = `http://${host?.trim()}`;
+  return URL.canParse(url) ? new URL(url).hostname : "";
 }
 
 export function clientIp(req: NextRequest): string {

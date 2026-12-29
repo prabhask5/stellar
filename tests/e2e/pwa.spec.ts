@@ -1,4 +1,6 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
+import { fromRoot } from "../support/paths";
 import {
   applyInsets,
   ensureConfigured,
@@ -9,49 +11,11 @@ import {
   sql,
   test,
   wipeData,
+  waitForSavedCache,
   waitForServiceWorker,
 } from "./support/helpers";
 
 const OWNER = "(select id from auth.users where email = 'owner@stellar.local')";
-
-/**
- * Waits until the query cache saved on the device (IndexedDB) holds these collections.
- * The app writes it a moment after the data arrives; going offline before that would test
- * a device that has never held the data.
- */
-async function waitForSavedCache(page: Page, collections: string[]): Promise<void> {
-  await expect
-    .poll(
-      () =>
-        page.evaluate(async (wanted) => {
-          // Opening a database that does not exist yet would create it without its store.
-          if (!(await indexedDB.databases()).some((d) => d.name === "stellar-cache")) return wanted;
-          const db = await new Promise<IDBDatabase>((resolve, reject) => {
-            const open = indexedDB.open("stellar-cache");
-            open.onsuccess = () => resolve(open.result);
-            open.onerror = () => reject(open.error);
-          });
-          try {
-            if (!db.objectStoreNames.contains("query")) return wanted;
-            const saved = await new Promise<
-              { clientState?: { queries?: { queryKey: unknown[] }[] } } | undefined
-            >((resolve, reject) => {
-              const get = db.transaction("query").objectStore("query").get("client");
-              get.onsuccess = () => resolve(get.result);
-              get.onerror = () => reject(get.error);
-            });
-            const have = new Set(
-              (saved?.clientState?.queries ?? []).map((q) => String(q.queryKey[0])),
-            );
-            return wanted.filter((name) => !have.has(name));
-          } finally {
-            db.close();
-          }
-        }, collections),
-      { message: "collections not yet saved on the device", timeout: 20_000 },
-    )
-    .toEqual([]);
-}
 
 /** Waits until the worker has cached every app route. */
 async function waitForWarmShell(page: Page): Promise<void> {
@@ -82,8 +46,8 @@ test.describe("PWA", () => {
   test("manifest, icons and iOS meta are in place", async ({ page, request }, info) => {
     const manifest = await (await request.get("/manifest.webmanifest")).json();
     expect(manifest).toMatchObject({
-      name: "Stellar Planner",
-      short_name: "Stellar Planner",
+      name: "Stellar",
+      short_name: "Stellar",
       display: "standalone",
       orientation: "any",
       background_color: "#070615",
@@ -110,25 +74,30 @@ test.describe("PWA", () => {
       "href",
       /apple-touch-icon/,
     );
+    // Without this one iOS shows no launch picture, only black and then white.
+    await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveAttribute(
+      "content",
+      "yes",
+    );
     const splash = page.locator('link[rel="apple-touch-startup-image"]');
     expect(await splash.count()).toBeGreaterThanOrEqual(12);
     const first = await splash.first().getAttribute("href");
     expect((await request.get(first!)).ok()).toBe(true);
-    // The installed app paints the same pictures first, and nowhere else is one loaded.
-    const again = page.locator(".sp-sky picture source");
-    expect(await again.evaluateAll((all) => all.map((s) => s.getAttribute("srcset")))).toEqual(
-      await splash.evaluateAll((all) => all.map((l) => l.getAttribute("href"))),
-    );
-    await expect(again.first()).toHaveAttribute("media", /^\(display-mode: standalone\) and /);
-    await expect(page.locator(".sp-launch")).toHaveJSProperty("naturalWidth", 1);
-    // The "Add to Home Screen" hint is for iOS Safari only, and stays gone once dismissed.
-    const hint = page.getByTestId("install-hint");
+    // How to keep it on the Home Screen is said in Safari on an iPhone, and once.
+    const hint = page.locator('.sp-message[data-about="home-screen"]');
     if (isTouch(info.project.name)) {
-      await expect(hint).toContainText("Add to Home Screen");
-      await hint.getByRole("button", { name: "Dismiss" }).click();
+      await page.addInitScript(() => {
+        if (!sessionStorage.getItem("told")) localStorage.removeItem("sp-install-hint");
+        sessionStorage.setItem("told", "1");
+      });
+      await page.reload();
+      await expect(hint).toContainText("Keep Stellar as an app.", { timeout: 15_000 });
+      await expect(hint).toContainText("Share, then Add to Home Screen.");
+      await hint.getByRole("button", { name: "Put this away" }).click();
       await expect(hint).toHaveCount(0);
       await page.reload();
       await expect(page.getByTestId("today-card")).toBeVisible();
+      await page.waitForTimeout(7000);
     }
     await expect(hint).toHaveCount(0);
   });
@@ -201,8 +170,8 @@ test.describe("PWA", () => {
     await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
     await expect(
       page
-        .getByRole("status")
-        .filter({ hasText: /Offline/ })
+        .getByText(/^No signal/)
+        .filter({ visible: true })
         .first(),
     ).toBeVisible();
     await page.goto("/focus");
@@ -267,24 +236,51 @@ test.describe("PWA", () => {
     await expect.poll(told).toBe(false);
   });
 
-  test("a new version shows a Reload toast", async ({ page }) => {
-    await page.goto("/");
-    await waitForServiceWorker(page);
-    // Pretend a new worker has finished installing and is waiting.
-    await page.evaluate(async () => {
-      const reg = (await navigator.serviceWorker.getRegistration()) as ServiceWorkerRegistration;
-      Object.defineProperty(reg, "waiting", {
-        configurable: true,
-        get: () => ({ postMessage: () => undefined }),
-      });
-      Object.defineProperty(reg, "installing", {
-        configurable: true,
-        get: () => ({ state: "installed", addEventListener: (_: string, cb: () => void) => cb() }),
-      });
-      reg.dispatchEvent(new Event("updatefound"));
-    });
-    await expect(page.getByText("New version available")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
+  test("a new version waits, says so in every window, and comes when it is asked for", async ({
+    page,
+    context,
+  }) => {
+    test.slow();
+    // The same worker under another name, put where the server serves it from, as a deployment would.
+    const served = fromRoot("apps/web/.next/standalone/apps/web/public/sw.js");
+    const original = readFileSync(served, "utf8");
+    const offer = (at: Page) => at.locator('.sp-message[data-about="version"]');
+    const waiting = (at: Page) =>
+      at.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+    const mark = (at: Page) => at.evaluate(() => void Object.assign(window, { old: true }));
+    const isOld = (at: Page) => at.evaluate(() => "old" in window).catch(() => true);
+    try {
+      await page.goto("/tasks");
+      await waitForServiceWorker(page);
+      await page.reload();
+      await expect(page.getByTestId("today-tab")).toBeVisible();
+      const beside = await context.newPage();
+      await beside.goto("/tasks");
+      await expect(beside.getByTestId("today-tab")).toBeVisible();
+      for (const each of [page, beside]) await mark(each);
+
+      writeFileSync(served, `${original}\n// another version`);
+      // It looks when it comes back to the screen (and when the live updates do, and every 30 s).
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await expect(offer(page)).toContainText("A new version is ready.", { timeout: 30_000 });
+      // Nothing happens before that, and what is written is not lost.
+      await page.getByLabel("Task name").first().fill("Still the same page");
+      await page.waitForTimeout(1500);
+      expect(await waiting(page)).toBe(true);
+      expect(await isOld(page)).toBe(true);
+      await expect(offer(page)).toBeVisible();
+
+      await offer(page).getByRole("button", { name: "Reload" }).click();
+      await expect.poll(() => isOld(page), { timeout: 20_000 }).toBe(false);
+      await expect(page.getByTestId("today-tab")).toBeVisible();
+      await expect.poll(() => waiting(page)).toBe(false);
+      // The other window goes on, and says the same.
+      await expect(offer(beside)).toContainText("A new version is ready.", { timeout: 15_000 });
+      expect(await isOld(beside)).toBe(true);
+      await beside.close();
+    } finally {
+      writeFileSync(served, original);
+    }
   });
 
   test("a first install never announces a new version", async ({ page }) => {
@@ -317,7 +313,7 @@ test.describe("PWA", () => {
       installed();
     });
     await page.waitForTimeout(500);
-    await expect(page.getByText("New version available")).toHaveCount(0);
+    await expect(page.getByText("A new version is ready.")).toHaveCount(0);
   });
 });
 
@@ -386,7 +382,14 @@ const PAGES = [
 test("nothing on the way may keep a worker, which always has the same name", async ({
   request,
 }) => {
-  for (const file of ["/sw.js", "/universe-worker.js", "/demo/sw.js", "/demo/universe-worker.js"]) {
+  for (const file of [
+    "/sw.js",
+    "/universe-worker.js",
+    "/lock-worker.js",
+    "/opening-worker.js",
+    "/demo/sw.js",
+    "/demo/universe-worker.js",
+  ]) {
     const res = await request.get(file);
     expect(res.status(), file).toBe(200);
     expect(res.headers()["cache-control"], file).toBe("no-store");
@@ -498,7 +501,8 @@ test.describe("safe areas across the device matrix", () => {
         });
 
         expect(m.nav, where).not.toBeNull();
-        if (device.width < 768) {
+        // (Held sideways a phone has the rail of a computer.)
+        if (device.width < 900 && !(device.width >= 768 && device.height <= 480)) {
           // Floating tab bar: above the home indicator, inside the side insets, and content can scroll clear of it.
           expect(Math.round(device.height - m.nav!.bottom), where).toBe(
             Math.max(14, device.bottom),
@@ -511,7 +515,7 @@ test.describe("safe areas across the device matrix", () => {
             64 + Math.max(12, device.bottom),
           );
         } else {
-          // Rail (768–1023) or sidebar (≥1024): content starts to its right.
+          // Rail (from 900) or sidebar (from 1024): content starts to its right.
           expect(Math.round(m.nav!.width), where).toBe(
             (device.width >= 1024 ? 220 : 72) + device.side,
           );

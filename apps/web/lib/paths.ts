@@ -4,8 +4,6 @@
  * so an instance can be closed to the world and its demo left open with a single exception.
  */
 export const DEMO = "/demo";
-/** The page the demo is turned on at. */
-export const DEMO_START = "/demo/start";
 
 export const isDemoPath = (path: string): boolean => path === DEMO || path.startsWith(`${DEMO}/`);
 

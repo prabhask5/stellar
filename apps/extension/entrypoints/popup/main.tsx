@@ -11,7 +11,7 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
-import { ApiError, findInstance, type InstanceInfo, pinLogin } from "../../lib/api.ts";
+import { ApiError, findInstance, type InstanceInfo, passcodeLogin } from "../../lib/api.ts";
 import { localEndsAt } from "../../lib/blocking.ts";
 import { clientFor } from "../../lib/client.ts";
 import { Face } from "../../lib/face.tsx";
@@ -68,7 +68,7 @@ const ICON = {
 function Connect({ reconnect }: { reconnect: Connection | null }) {
   const [url, setUrl] = useState(reconnect?.appUrl ?? "");
   const [found, setFound] = useState<{ appUrl: string; instance: InstanceInfo } | null>(null);
-  const [pin, setPin] = useState("");
+  const [passcode, setPasscode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -106,7 +106,7 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
     setBusy(true);
     setError(null);
     try {
-      const { session, deviceId } = await pinLogin(
+      const { session, deviceId } = await passcodeLogin(
         found.appUrl,
         value,
         `${BROWSER_NAME} extension`,
@@ -133,7 +133,7 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
       // The background takes it from here: subscribe to Realtime and fetch the current state.
       await send({ type: "connected" });
     } catch (err) {
-      setPin("");
+      setPasscode("");
       setError(err instanceof ApiError ? err.message : "Something went wrong. Try again.");
       setBusy(false);
     }
@@ -148,7 +148,7 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
       <form className="find" onSubmit={submit}>
         <Beacon />
         <h1 className="title">Find your planner</h1>
-        <p className="line">Its address, then your PIN. Once.</p>
+        <p className="line">Its address, then your passcode. Once.</p>
         <label className="label" htmlFor="app-url">
           Address
         </label>
@@ -179,45 +179,49 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
     );
   }
 
-  const length = found.instance.pinLength ?? null;
+  const length = found.instance.passcode_length ?? null;
   const press = (key: string) => {
     if (busy) return;
-    if (key === "back") return setPin((p) => p.slice(0, -1));
-    if (pin.length >= 12) return;
+    if (key === "back") return setPasscode((p) => p.slice(0, -1));
+    if (passcode.length >= 12) return;
     setError(null);
-    const next = pin + key;
-    setPin(next);
+    const next = passcode + key;
+    setPasscode(next);
     if (next.length === length) void connect(next);
   };
   return (
-    <div className="pin">
-      <h1 className="title">Enter your PIN</h1>
+    <div className="passcode">
+      <h1 className="title">Enter your passcode</h1>
       <p className="line" role="status">
         Found your planner at {new URL(found.appUrl).host}
       </p>
-      <div className="pin__dots" role="status" aria-label={`${pin.length} digits entered`}>
-        {Array.from({ length: Math.max(length ?? 6, pin.length) }, (_, i) => (
+      <div
+        className="passcode__dots"
+        role="status"
+        aria-label={`${passcode.length} digits entered`}
+      >
+        {Array.from({ length: Math.max(length ?? 6, passcode.length) }, (_, i) => (
           <i
             key={i}
-            className="sp-pin-dot"
+            className="sp-passcode-dot"
             data-hop={busy || undefined}
-            data-on={i < pin.length || undefined}
+            data-on={i < passcode.length || undefined}
             style={{ animationDelay: `${i * 45}ms` }}
           />
         ))}
       </div>
-      <PinKeys onPress={press} onSubmit={() => void connect(pin)} disabled={busy} />
+      <PasscodeKeys onPress={press} onSubmit={() => void connect(passcode)} disabled={busy} />
       <p className="error" role="alert">
         {error}
       </p>
       <div className="grow" />
-      {/* Its last digit sends a PIN whose length is known. */}
+      {/* Its last digit sends a passcode whose length is known. */}
       {length === null && (
         <button
           type="button"
           className="btn btn--primary btn--block"
-          disabled={busy || pin.length < 6}
-          onClick={() => void connect(pin)}
+          disabled={busy || passcode.length < 6}
+          onClick={() => void connect(passcode)}
         >
           {busy ? "Connecting" : "Connect"}
         </button>
@@ -229,7 +233,7 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
           type="button"
           className="quiet"
           disabled={busy}
-          onClick={() => (setFound(null), setPin(""), setError(null))}
+          onClick={() => (setFound(null), setPasscode(""), setError(null))}
         >
           Use a different address
         </button>
@@ -260,7 +264,7 @@ function Beacon() {
   );
 }
 
-/** A way out when the PIN cannot be entered (wrong instance, PIN forgotten): unlink and start over. */
+/** A way out when the passcode cannot be entered (wrong instance, passcode forgotten): unlink and start over. */
 function DisconnectButton({ disabled }: { disabled?: boolean }) {
   return (
     <button
@@ -274,7 +278,7 @@ function DisconnectButton({ disabled }: { disabled?: boolean }) {
   );
 }
 
-function PinKeys({
+function PasscodeKeys({
   onPress,
   onSubmit,
   disabled,
@@ -326,7 +330,7 @@ function PinKeys({
 const STATUS_TEXT: Record<LinkStatus, string> = {
   connected: "Synced",
   offline: "Offline",
-  needs_pin: "PIN needed",
+  needs_passcode: "Passcode needed",
   disconnected: "Not connected",
 };
 
@@ -447,7 +451,7 @@ function Timer({
           {STATUS_TEXT[status]}
         </span>
         <a href={`${connection.appUrl}/focus`} target="_blank" rel="noreferrer">
-          Open Stellar Planner
+          Open Stellar
         </a>
       </div>
     </div>
@@ -562,7 +566,7 @@ function Popup() {
   }, []);
 
   if (!loaded) return <div className="popup" />;
-  const linked = connection !== null && status !== "disconnected" && status !== "needs_pin";
+  const linked = connection !== null && status !== "disconnected" && status !== "needs_passcode";
 
   return (
     <main className="popup">
@@ -600,7 +604,7 @@ function Popup() {
           onBack={() => setView("main")}
         />
       ) : !linked || !connection ? (
-        <Connect reconnect={status === "needs_pin" ? connection : null} key={status} />
+        <Connect reconnect={status === "needs_passcode" ? connection : null} key={status} />
       ) : snapshot ? (
         <Timer snapshot={snapshot} connection={connection} status={status} />
       ) : (

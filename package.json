@@ -1,7 +1,7 @@
 {
   "name": "stellar-planner",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@12.21.0",
@@ -23,6 +23,7 @@
     "test:firefox": "node tests/extension-firefox/smoke.mjs",
     "test:all": "pnpm test && pnpm test:db && pnpm test:e2e && pnpm test:firefox",
     "budgets": "node scripts/check-budgets.mjs",
+    "demo:lengths": "node scripts/demo-lengths.ts",
     "tokens": "pnpm --filter @stellar/ui-tokens generate",
     "screenshots": "playwright test --config tests/support/screenshots.config.ts",
     "stack:up": "docker compose -f dev/supabase/docker-compose.yml up -d --wait",

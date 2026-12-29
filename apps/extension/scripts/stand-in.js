@@ -34,5 +34,16 @@
     permissions: { request: async () => true, contains: async () => true },
   };
   Object.defineProperty(window, "browser", { value });
+  // Time is the planner's: when a journey stands still, so does what is in the frame.
+  const { clock } = owner;
+  for (const name of [
+    "setTimeout",
+    "clearTimeout",
+    "requestAnimationFrame",
+    "cancelAnimationFrame",
+  ])
+    window[name] = (...with_) => clock[name](...with_);
+  performance.now = () => clock.performance.now();
+  Date.now = () => clock.Date.now();
   window.fetch = (url, init) => owner.fetch(String(url?.url ?? url), init);
 })();

@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { cx } from "@/components/ui/cx";
-import { GroupedList } from "@/components/ui/grouped-list";
 import { DownloadIcon } from "@/components/ui/icons";
 import { here } from "@/lib/client/demo";
-import { Section } from "./parts";
+import { keyClass } from "@/components/ui/key";
+import { Note, Say } from "./parts";
 
 const PACKAGES = [
   {
@@ -39,7 +39,7 @@ const PACKAGES = [
  * Where to get the browser extension: its store page first, and for self-hosters the
  * packages this app serves (built with it, so they always match the server), with install steps.
  */
-export function ExtensionSection() {
+export function Extension() {
   const [available, setAvailable] = useState<Record<string, boolean>>({});
   const [origin, setOrigin] = useState("");
 
@@ -64,59 +64,57 @@ export function ExtensionSection() {
   }, []);
 
   return (
-    <Section
-      id="extension"
-      title="Extension"
-      description="Stellar Focus, the browser extension, shows the same focus timer and blocks distracting sites while a focus phase runs. It stays in sync with every other device."
-    >
-      <GroupedList>
-        {PACKAGES.map((p) => (
-          <div key={p.id} className="p-4">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-headline text-fg">{p.name}</p>
+    <>
+      <Say>
+        Stellar Focus shows the same timer in your browser, and blocks distracting sites while a
+        focus phase runs. It stays in sync with every other device.
+      </Say>
+      {PACKAGES.map((p) => (
+        <section key={p.id} className="glass mb-3.5 rounded-list p-4" aria-label={p.name}>
+          <h2 className="text-[16px] font-semibold leading-[21px]">{p.name}</h2>
+          <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <a
+              href={p.storeUrl}
+              target="_blank"
+              rel="noreferrer"
+              className={cx(keyClass({}), "!h-11 !px-2 !text-[14px]")}
+            >
+              {p.store}
+            </a>
+            {available[p.id] === false ? (
+              <span className="grid h-11 place-items-center text-[13.5px] text-fg-2">
+                Not in this build
+              </span>
+            ) : (
               <a
-                href={p.storeUrl}
-                target="_blank"
-                rel="noreferrer"
+                href={available[p.id] ? here(p.file) : undefined}
+                download
+                aria-disabled={available[p.id] === undefined || undefined}
                 className={cx(
-                  "inline-flex h-9 min-h-9 shrink-0 select-none items-center justify-center whitespace-nowrap rounded-chip border border-accent-line bg-accent-soft px-3 text-[14px] font-medium text-accent",
-                  "transition-[transform,background-color,opacity] duration-100 ease-out hover:bg-[rgba(246,199,110,0.2)] active:scale-[0.97]",
+                  keyClass({}),
+                  "!h-11 !px-2 !text-[14px]",
+                  available[p.id] === undefined && "pointer-events-none",
                 )}
               >
-                {p.store}
+                <DownloadIcon size={17} />
+                Download zip
               </a>
-            </div>
-            <div className="mt-3 flex items-center justify-between gap-3">
-              <p className="text-footnote text-fg-2">Or install the copy this server ships:</p>
-              {available[p.id] === false ? (
-                <span className="text-footnote text-fg-2">Not included in this build</span>
-              ) : (
-                <a
-                  href={available[p.id] ? here(p.file) : undefined}
-                  download
-                  aria-disabled={available[p.id] === undefined || undefined}
-                  className={cx(
-                    "inline-flex min-h-9 shrink-0 select-none items-center gap-1.5 whitespace-nowrap text-[14px] font-medium text-accent hover:underline",
-                    available[p.id] === undefined && "pointer-events-none opacity-45",
-                  )}
-                >
-                  <DownloadIcon size={16} />
-                  Download zip
-                </a>
-              )}
-            </div>
-            <ol className="mt-1 list-decimal space-y-1 pl-5 text-footnote text-fg-2">
-              {p.steps.map((s) => (
-                <li key={s}>{s}</li>
-              ))}
-            </ol>
+            )}
           </div>
-        ))}
-      </GroupedList>
-      <p className="px-1 text-footnote text-fg-2">
-        After installing, open the extension, enter this address and your PIN:{" "}
+          <p className="mt-3 text-[13.5px] leading-[19px] text-fg-2">
+            The zip is the copy that came with this server:
+          </p>
+          <ol className="mt-1 list-decimal space-y-1 pl-5 text-[13.5px] leading-[19px] text-fg-2">
+            {p.steps.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ol>
+        </section>
+      ))}
+      <Note>
+        Then open it, and enter your passcode and this address:{" "}
         <span className="select-all break-all text-fg">{origin}</span>
-      </p>
-    </Section>
+      </Note>
+    </>
   );
 }

@@ -49,6 +49,17 @@ export function useSettings(): Settings | undefined {
   }).data;
 }
 
+/** The settings once this page has heard of them itself: not what an earlier one has left. */
+export function useFreshSettings(): Settings | undefined {
+  const settings = useSettings();
+  const { dataUpdatedAt } = useQuery({
+    queryKey: keys.settings,
+    queryFn: fetchSettings,
+    enabled: false,
+  });
+  return dataUpdatedAt >= performance.timeOrigin ? settings : undefined;
+}
+
 export function useFocus(): FocusCache | undefined {
   const ready = useReady((s) => s.ready);
   return useQuery({ queryKey: keys.focus, queryFn: fetchFocus, enabled: ready, staleTime: 60_000 })

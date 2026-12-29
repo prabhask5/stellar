@@ -13,7 +13,7 @@ Pure TypeScript with one dependency (zod): dates in the owner's time zone, routi
 
 The SQL migrations (`migrations/`), the runner that applies them, `bundle.generated.ts` (the same SQL embedded as a module, so the standalone server needs no files at runtime) and `types.ts` (table types generated from a migrated database).
 
-- **Used by** the web app's server (setup wizard, migrations on boot), both apps for row types, and the tests.
+- **Used by** the web app's server (setup, migrations on boot), both apps for row types, and the tests.
 - **Why separate:** these are the migrations production applies. Keeping them apart from application code makes the rule visible: a migration that has shipped is never edited, only followed by a new one. After adding one, run `pnpm --filter @stellar/db bundle`.
 
 ## `ui-tokens`

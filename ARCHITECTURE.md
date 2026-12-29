@@ -1,6 +1,6 @@
-# Stellar Planner: architecture
+# Stellar: architecture
 
-Stellar Planner is a self-hosted, single-user planner: tasks, long-term goals, daily routines and a focus timer, drawn over a spiral galaxy that reacts to what the owner does. One Docker container (Next.js) runs on top of the owner's own Supabase. It is used as a website, as the same site installed as an app on an iPhone (the main experience), and through **Stellar Focus**, a Chrome and Firefox extension with the synced timer and site blocking.
+Stellar is a self-hosted, single-user planner: tasks, long-term goals, daily routines and a focus timer, drawn over a spiral galaxy that reacts to what the owner does. One Docker container (Next.js) runs on top of the owner's own Supabase. It is used as a website, as the same site installed as an app on an iPhone (the main experience), and through **Stellar Focus**, a Chrome and Firefox extension with the synced timer and site blocking.
 
 Three pillars shaped every decision, in this order when they conflict:
 
@@ -46,12 +46,12 @@ This document explains every part at the level of real names. The rules for chan
  │ cache + outbox,    │   │                  │     │ block page, DNR rules│
  │ universe worker    │   │                  │     │                      │
  └──┬──────────────┬──┘   └──┬───────────┬───┘     └───┬──────────────┬───┘
-    │ PIN, session,│         │           │             │ PIN, refresh │
+    │ passcode, session,│         │           │             │ passcode, refresh │
     │ push, setup  │         │           │             │              │
     ▼              │         ▼           │             ▼              │
  ┌──────────────────────────────────┐    │  PostgREST, RPC, Realtime  │
  │ Next.js container (one process)  │    │  with a short-lived token  │
- │  /api/v1 REST, setup wizard,     │    │  (RLS: user_id = auth.uid) │
+ │  /api/v1 REST, setup,     │    │  (RLS: user_id = auth.uid) │
  │  auth, scheduler loop (2 s),     │    ▼              ▼             ▼
  │  migrations at boot, web push    │  ┌────────────────────────────────────┐
  │  /data: encrypted config, secret,│─▶│ the owner's Supabase               │
@@ -60,7 +60,7 @@ This document explains every part at the level of real names. The rules for chan
                                        └────────────────────────────────────┘
 ```
 
-- **The web app** (`apps/web`): Next.js App Router, React, TanStack Query, Tailwind v4. Pages are static shells with no server-rendered data, so all of them can be precached. They are drawn once, when the app is built, so nothing in them may come from the day or the hour: `useToday` gives a fixed day until the browser has taken the page over. The server side is the setup wizard, authentication, a thin REST facade (`/api/v1`), migrations and one scheduler loop.
+- **The web app** (`apps/web`): Next.js App Router, React, TanStack Query, Tailwind v4. Pages are static shells with no server-rendered data, so all of them can be precached. They are drawn once, when the app is built, so nothing in them may come from the day or the hour: `useToday` gives a fixed day until the browser has taken the page over. The server side is the setup, authentication, a thin REST facade (`/api/v1`), migrations and one scheduler loop.
 - **The browser** talks to Supabase **directly** (PostgREST, RPC, Realtime) with a short-lived access token; Row Level Security is the guard. Everything is optimistic: the cache changes first, and an outbox in IndexedDB sends the change.
 - **Supabase** is the owner's own: Postgres holds the rules (constraints, triggers, RPC functions), GoTrue the one hidden user, Realtime the live sync.
 - **Stellar Focus** (`apps/extension`) is a Manifest V3 extension (WXT) that shows the shared timer and blocks sites with `declarativeNetRequest` while a focus phase runs.
@@ -74,7 +74,7 @@ Internal packages export TypeScript source (`./src/*.ts`); Next (`transpilePacka
 
 | Path                 | What it is                                                                                           |
 | -------------------- | ---------------------------------------------------------------------------------------------------- |
-| `apps/web`           | The Next.js app: UI, service worker, setup wizard, `/api/v1`, scheduler                              |
+| `apps/web`           | The Next.js app: UI, service worker, setup, `/api/v1`, scheduler                                     |
 | `apps/extension`     | The WXT (Manifest V3) extension for Chrome and Firefox                                               |
 | `packages/shared`    | Pure logic for both apps: dates, recurrence, the timer state machine, progress, zod schemas, OpenAPI |
 | `packages/db`        | SQL migrations, the embedded migration bundle and its runner, generated table types                  |
@@ -146,20 +146,28 @@ Recurrence, streaks, the timer and site normalisation exist in both languages. T
 **Sending** (`run()`): strictly in order, oldest first, stopping at the first failure that can heal.
 
 - _Inserts_ are `upsert … ignoreDuplicates` on the client-made id: a replay is harmless.
-- _Updates_ that waited more than 15 s (an offline edit) are guarded with `updated_at <= <time of the edit>`: **last write wins**, so an old offline edit can't overwrite a newer change from another device. Once one of our own operations on a row has landed, the ones queued behind it are marked `chained` and skip the guard: our write moved `updated_at`, and what we queued after it is still our newest intent. The mark and the landed operation's removal are one IndexedDB transaction, because the app can be closed between any two. No row back means the row changed elsewhere or is gone: a **conflict**, settled by quietly reloading the collection. Unless the row already says what the edit wanted: then the edit itself landed, and the app was closed before it heard back.
+- _Updates_ that waited more than 15 s (an offline edit) are guarded with `updated_at <= <time of the edit>`. No row back means that the row changed elsewhere meanwhile, and the two are put together **column by column** (`merge()`): what only one side changed is taken from that side; of ticks, dates and numbers the later one stands; of words the later ones stand and the others are kept (see [What is kept](#what-is-kept)). Once one of our own operations on a row has landed, the ones queued behind it are marked `chained` and skip the guard: our write moved `updated_at`, and what we queued after it is still our newest intent. The mark and the landed operation's removal are one IndexedDB transaction, because the app can be closed between any two. If the row already says what the edit wanted, the edit itself landed, and the app was closed before it heard back.
 - _RPCs with an operation id_ (goal increments) are idempotent on the server. A database that hasn't run that migration yet answers `PGRST202`, and the call is retried without the id.
 
 **Failures** are sorted by `classifyFailure()`:
 
-| Class      | Examples                                                                     | What happens                                                      |
-| ---------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `network`  | offline, fetch failed, timeouts, 408/425/429, 502–504                        | stop, mark offline, retry with backoff (2 s doubling to 30 s)     |
-| `auth`     | 401, expired JWT                                                             | refresh the session once and retry; never drop a change over auth |
-| `server`   | 5xx with a connection-level Postgres code (PGRST000–003, classes 08, 53, 57) | retry, up to 8 attempts for that operation                        |
-| `gone`     | `P0002`, `PGRST116`                                                          | settle as a conflict (reload quietly)                             |
-| `rejected` | anything the database refuses (a constraint, a failed statement)             | drop it, reload the collection, show a toast                      |
+| Class      | Examples                                                                     | What happens                                                                                                                                          |
+| ---------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `network`  | offline, fetch failed, timeouts, 408/425/429, 502–504                        | stop, say that there is no signal or no answer, and try again: at once when the signal is back or the app is opened, else after 1 s, doubling to 30 s |
+| `auth`     | 401, expired JWT                                                             | refresh the session once and retry; never drop a change over auth                                                                                     |
+| `server`   | 5xx with a connection-level Postgres code (PGRST000–003, classes 08, 53, 57) | retry, up to 8 attempts for that operation                                                                                                            |
+| `gone`     | `P0002`, `PGRST116`                                                          | settle as a conflict (reload quietly)                                                                                                                 |
+| `rejected` | anything the database refuses (a constraint, a failed statement)             | keep it on the device, reload the collection, say so with _Look_                                                                                      |
 
-A refused operation is dropped rather than retried, so one bad operation can never hold up the queue behind it. Connectivity events (`online`, `offline`, visibility) restart sending.
+A refused operation leaves the queue rather than being retried, so one bad operation can never hold up the queue behind it. Connectivity events (`online`, `offline`, visibility) restart sending.
+
+### What is kept
+
+Nothing the owner wrote is thrown away in silence. `lib/client/kept.ts` stores, beside the outbox, the changes the server refused (with its reason) and the words that were changed on two devices at once. A message says so, and _Look_ opens _Kept here_ in Settings, which is there only while something is kept: a refused change is tried again or let go, kept words are taken after all or let go.
+
+### No signal
+
+`net.ts` is the one place that knows whether there is signal and whether the server answers, which are two things: with no signal the app says so once and then keeps a small sign with how much waits (_No signal, 2 waiting_); a server that is silent while there is signal has words of its own. `lib/client/messages.ts` has all of these words; `components/shell/messages.tsx` shows them, one at a time, in a box above the bar: 4 seconds, 6 with _Undo_ and a line that runs out. Several things that can be undone wait for one another, three at most.
 
 ## Realtime
 
@@ -167,6 +175,8 @@ A refused operation is dropped rather than retried, so one bad operation can nev
 
 - **Which device did it.** Every row carries `changed_by`. A change by another device goes through `lib/client/light/remote.ts`: it plays in the sky out of that device's star (as what it means, a task done or a goal moved on, or else as `changed`, at most two a second), and if its row is on the screen a light falls onto it first and the row changes as it lands.
 
+- **What is read or written stays where it is** (`steady.ts`, `components/light/slide.tsx`): when a change from elsewhere puts rows in above what is on the screen, the page keeps its place, and if somebody is in the middle of it a message says that there is more, with _Show_.
+- **Out of sight** the channel is let go after 30 s. Back, the app asks for what it missed (`catchUp()`), as it does every 30 s while it is open, in case Realtime has lost something.
 - **Echo suppression.** A change to a row with a pending outbox operation (`hasPending("<table>:<id>")`) is ignored: the cache already shows our intent, and the server's echo of an older state would flicker.
 - Hard-delete tables have an unfiltered `DELETE` listener, because a deleted row's filter column isn't in the payload.
 - Supabase Realtime throttles database changes per instance (100 a second by default). After a large burst (an import) it may drop changes for up to a minute; other devices catch up at their next refetch (return to the app, reload).
@@ -179,35 +189,38 @@ An app of the owner's own knows this server's address and an API token, and noth
 - **Realtime is a hint, the database is the truth.** Realtime drops changes under load, and focus sessions and devices are not in its publication. So every hint, and every 3 s while somebody listens, asks `sp_live()`: the clock and a mark, which is another one whenever a row, a tombstone or a device's name or star is. The same mark is no event, so a stream says nothing when nothing has changed.
 - **Who is here.** The subscription is the web app's own channel, with its Presence: the server says there which tokens' devices have a stream open, so their stars are lit, and hears which browsers are open. Both together are `online` in `/sync` and `/devices`, and part of the mark. When nobody listens the server is not in the channel and `online` is null.
 - **Together.** Changes within 50 ms are one event, and a burst that does not end gives one at least every 400 ms.
-- **Who may listen** is asked again every 30 s; revoking a token ends its streams at once. A server holds 20 streams. They end when the app goes or the server stops, so a deployment never waits for one.
+- **Who may listen** is asked again every 30 s; stopping a token ends its streams at once. A server holds 20 streams. They end when the app goes or the server stops, so a deployment never waits for one.
 - **Nothing on the way may hold it back**: `Cache-Control: no-cache, no-transform` (no compression, by Next or a proxy) and `X-Accel-Buffering: no`.
 
 The web app does not use it: it talks to Realtime itself, which carries the rows.
 
 ## Authentication
 
-There are no accounts: one owner, one PIN.
+There are no accounts: one owner, one passcode.
 
-- **The hidden owner.** The setup wizard creates one Supabase user, `owner@stellar.local`, with a random password kept only in the encrypted config. Nobody ever types it.
-- **PIN sign-in.** `POST /api/v1/auth/pin` checks the PIN (argon2id, 19 MiB, 2 passes: OWASP's recommendation) and then signs the hidden owner in with the stored password. How many digits it has is kept beside its hash and is public (`pinLength` in `GET /api/v1/instance`), so every PIN screen sends it on its last digit; it is as much as a phone's lock screen shows, and guesses are limited by the lockout below.
+- **The hidden owner.** Setup creates one Supabase user, `owner@stellar.local`, with a random password kept only in the encrypted config. Nobody ever types it.
+- **Signing in with the passcode.** `POST /api/v1/auth/passcode` checks the passcode (argon2id, 19 MiB, 2 passes: OWASP's recommendation) and then signs the hidden owner in with the stored password. How many digits it has is kept beside its hash and is public (`passcode_length` in `GET /api/v1/instance`), so every passcode screen sends it on its last digit; it is as much as a phone's lock screen shows, and guesses are limited by the lockout below.
 - **Where tokens live.** For the web app and the installed app, the refresh token lives only in httpOnly cookies (`sp-auth`, through `@supabase/ssr`). The page asks `GET /api/v1/auth/session` for a short-lived access token and keeps it in memory, so page scripts never hold the long-lived credential, yet the browser still talks to Supabase directly. The extension and API clients get both tokens in the response body and refresh through the API.
-- **What ends a session.** Only the auth server's own word that it is over (`sessionIsOver()` in `lib/server/supabase.ts`): a sign-out also clears what the device keeps for working offline, so it must never be a mistake. While Supabase restarts, reaches a rate limit or is answered for by its gateway, `/api/v1/auth/session` and `/auth/refresh` say 502 and leave the cookies alone; the app then goes on as it does offline and asks again. `@supabase/ssr` would clear them for any refusal, so the cookies it writes are held back until the reason is known. A lost answer ends nothing: the auth server (checked with GoTrue v2.198.0) takes a refresh token that is one behind however late, and the browser is only ever one behind, because nothing but its own cookie is ever spent.
-- **Lockout.** Five wrong PINs lock sign-in **globally** for 30 s; every further failure doubles it, up to an hour; a day without failures resets the count. It is persisted in `/data/lockout.json`, so a restart doesn't reset it. It is global, not per IP, because there is one owner: guesses from anywhere count together. PIN checks are queued one at a time in the process, so guesses sent in parallel can't all be checked before any of them counts. A per-IP in-memory rate limiter also covers the auth and setup endpoints.
+- **What ends a session.** Only the auth server's own word that it is over (`sessionIsOver()` in `lib/server/supabase.ts`). A device that was signed out from elsewhere keeps what it has: everything can still be read, new changes wait, a message offers to sign in, and signing in sends them. Only signing out on the device itself clears it, at once and without a signal too; the server is then told as soon as there is one (`sign-out.ts`, `sp-left`). While Supabase restarts, reaches a rate limit or is answered for by its gateway, `/api/v1/auth/session` and `/auth/refresh` say 502 and leave the cookies alone; the app then goes on as it does offline and asks again. `@supabase/ssr` would clear them for any refusal, so the cookies it writes are held back until the reason is known. A lost answer ends nothing: the auth server (checked with GoTrue v2.198.0) takes a refresh token that is one behind however late, and the browser is only ever one behind, because nothing but its own cookie is ever spent.
+- **The lock** (`lib/client/lock.ts`, `components/shell/app-lock.tsx`) is off until it is switched on, and asks at once, or after 1 minute, 5 minutes or 1 hour out of sight. The device checks the passcode itself, against an argon2id verifier of its own made in a worker (`workers/lock.worker.ts`), so it opens with no signal; its wrong tries are counted on the device by the server's rule. A script before the first paint (`LOCK_SCRIPT`) keeps what is behind it from being seen even for a frame. It is a screen, and no encryption. A passcode changed elsewhere is asked for once at the server.
+- **Passkeys** (`lib/server/passkeys.ts` with `@simplewebauthn/server`; the page's side by hand in `lib/client/passkey.ts`) are another way in beside the passcode, never the only one. One belongs to the address it was made at, so there is a list for each. A passkey is not held up by the passcode's lockout.
+- **The passcode's page** has no words: the galaxy, the dots and the keypad (`components/auth/`). The last digit sends it.
+- **Lockout.** Five wrong passcodes lock sign-in **globally** for 30 s; every further failure doubles it, up to an hour; a day without failures resets the count. It is persisted in `/data/lockout.json`, so a restart doesn't reset it. It is global, not per IP, because there is one owner: guesses from anywhere count together. Passcode checks are queued one at a time in the process, so guesses sent in parallel can't all be checked before any of them counts. A per-IP in-memory rate limiter also covers the auth and setup endpoints.
 - **Devices.** Each sign-in records a row in `sp_devices` with the GoTrue session id, and `sp_auth_events` logs every success, failure, lock, sign-out and revoke with the device kind and IP. "Sign out everywhere" ends every GoTrue session. Revoking **one** device deletes its row from `auth.sessions`, which needs the Postgres connection string.
-- **API tokens** (`lib/server/api-tokens.ts`, Settings → API tokens), for an iPhone app, a Shortcut, a script or another program. A token begins `sp_`, is 256 random bits, is shown once and kept in `sp_api_tokens` as its SHA-256, which only the service role can read. It does not expire; revoking deletes the row, and the next request is refused. `authenticate()` refuses a token unless the route says `tokens: true`, as `guard()` does, so a new route is closed to tokens until somebody opens it: they reach the planner's contents, the live stream, and a device and push tokens of their own, never signing in, the PIN, other devices, the connection or tokens themselves. The caller then acts through a session of the owner that the server holds in memory, so RLS applies as to everyone.
+- **API tokens** (`lib/server/api-tokens.ts`, Settings → API tokens), for an iPhone app, a Shortcut, a script or another program. A token begins `sp_`, is 256 random bits, is shown once and kept in `sp_api_tokens` as its SHA-256, which only the service role can read. It does not expire; stopping it deletes the row, and the next request is refused. `authenticate()` refuses a token unless the route says `tokens: true`, as `guard()` does, so a new route is closed to tokens until somebody opens it: they reach the planner's contents, the live stream, and a device and push tokens of their own, never signing in, the passcode, other devices, the connection or tokens themselves. The caller then acts through a session of the owner that the server holds in memory, so RLS applies as to everyone.
 - **A token's device.** `POST /api/v1/devices` makes a token a device, with a star. The server then keeps a session for that device alone, so `changed_by` works as it does for everybody and the phone's changes fall as light from its star. A token that never asked (a Shortcut) has none: its changes have `changed_by: null`. The device goes with its token and the token with its device, and Apple push tokens go with both. "Sign out everywhere" ends sessions, not tokens: the server signs the device in again on its next request. `tests/e2e/tokens.spec.ts` asks every operation of the description with a token.
 - **Navigation.** `proxy.ts` (Next's middleware) checks only that a session cookie exists, so navigation never waits on the network. Unconfigured instances send every page to `/setup`; configured ones without a session to `/lock`. The API accepts tokens for the owner's user id only.
-- `RESET_PIN=true` clears the PIN on every boot while set, and re-keys the hidden owner, which signs out every device.
+- `RESET_PASSCODE=1` clears the passcode on every boot while set, and re-keys the hidden owner, which signs out every device.
 
 ## Setup, configuration and boot
 
-**Configuration** lives in `config.json` in the data directory (`/data` in the container, `STELLAR_DATA_DIR` to override, `apps/web/.data` in development). It is an AES-256-GCM envelope `{ v, alg, salt, iv, tag, data }` whose key is derived from `APP_SECRET` with HKDF-SHA256 (a fresh 16-byte salt and 12-byte IV on every write). `APP_SECRET` comes from the environment (at least 16 characters) or, if unset, is generated once (48 random bytes) into `/data/secret` with mode 0600. Environment variables override stored values (`lib/server/config.ts`), so the same image can be configured by the wizard, by the environment, or both. A config that can't be decrypted (a different `APP_SECRET`) is explained by the setup page, not crashed on.
+**Configuration** lives in `config.json` in the data directory (`/data` in the container, `STELLAR_DATA_DIR` to override, `apps/web/.data` in development). It is an AES-256-GCM envelope `{ v, alg, salt, iv, tag, data }` whose key is derived from `APP_SECRET` with HKDF-SHA256 (a fresh 16-byte salt and 12-byte IV on every write). `APP_SECRET` comes from the environment (at least 16 characters) or, if unset, is generated once (48 random bytes) into `/data/secret` with mode 0600. Environment variables override stored values (`lib/server/config.ts`), so the same image can be configured by setup, by the environment, or both. A config that can't be decrypted (a different `APP_SECRET`) is explained by the setup page, not crashed on.
 
-**The setup wizard** (`components/setup`, `app/api/setup/*`, `lib/server/setup.ts`) asks for the Supabase URL and keys (and optionally the Postgres connection string), probes them, applies the migrations, creates the hidden owner and sets the PIN.
+**Setup** (`components/setup`, `app/api/setup/*`, `lib/server/setup.ts`) is three pages: where it lives (the Supabase address and the two keys, and the Postgres connection string if the tables can't be made without it), a passcode, and what the app wants to know. Each field is checked as it is left (`/api/setup/check`), _Connect_ ticks off what it reached, and what was typed survives _Back_. Whoever comes later goes on where setup was left. Until there is a passcode the setup routes are open to whoever opens the page first; after that they want the owner's session or token.
 
 **Boot** (`instrumentation.ts` → `lib/server/boot.ts`), once per process, never throwing:
 
-1. Applies `RESET_PIN`.
+1. Applies `RESET_PASSCODE`.
 2. Migrates the schema **beside** the server starting, not before it, so a slow database can't hold up the health check. It uses the Postgres connection string if configured, otherwise the instance's pg-meta endpoint with the service role key, and retries at 5 s, 15 s, 30 s, 1 min and 5 min.
 3. Starts the scheduler loop, which itself waits until the app is configured.
 
@@ -231,8 +244,8 @@ There are no accounts: one owner, one PIN.
 - `GET /api/v1/sync` (`sp_sync` in SQL) is the same for everything at once: settings, timer, devices and every table, in one consistent answer. It is what an app with its own store should call.
 - `GET /api/v1/live` says when to ask again (see [The live stream](#the-live-stream)).
 - `POST /goals/{id}/increment` takes an `op_id`, so a step that is sent twice counts once.
-- `lib/server/http.ts`: the error envelope `{ error: { code, message } }`, CORS, rate limits. Postgres errors map to 400/403/404/409.
-- `GET /api/v1/openapi.json` is built by `packages/shared/src/openapi.ts` from the zod schemas; a unit test fails on a route missing from it.
+- `lib/server/http.ts`: the error envelope `{ error: { code, message } }`, a word to act on and a sentence to show (`explain.ts` makes one of what a schema refuses), `Retry-After` on 429 and 503, CORS, rate limits. An address that is none answers in the same way. Postgres errors map to 400/403/404/409.
+- `GET /api/v1/openapi.json` describes every route under `/api`, setup and health included, and is built by `packages/shared/src/openapi.ts` from the zod schemas; a unit test fails on a route missing from it.
 - `GET /api/v1/instance` lets the extension discover an instance; `/api/health` answers 200 whenever the server can answer, even before setup, with `configured` and whether the scheduler runs.
 
 ## The installed app: service worker, push, iPhone
@@ -241,8 +254,9 @@ There are no accounts: one owner, one PIN.
 
 - Precaches the app shell (every hashed JS and CSS file, fonts, icons).
 - Serves pages stale-while-revalidate, so a cached open is instant and the app starts offline; any route falls back to the cached shell. Pages are static shells, and list detail is a query parameter (`/tasks?list=…`), so every page is precacheable.
-- When a page is answered with a redirect (the PIN screen, or a sign-in in front of the instance whose session ran out), the next opening asks the network first, so that the owner gets to sign in and the installed app to its update. Without a network the cached shell still opens.
+- When a page is answered with a redirect (the passcode screen, or a sign-in in front of the instance whose session ran out), the next opening asks the network first, so that the owner gets to sign in and the installed app to its update. Without a network the cached shell still opens.
 - **Never caches API or Supabase responses.** Data lives in the persisted query cache and the outbox; signing out deletes both.
+- **A new version never loads by itself.** The app compares the name of the build it runs with the server's (`build` in `/api/health`) when it opens, comes back to the screen, hears from Realtime again, and every 30 s while it stays in front, and says so with _Reload_ (`components/shell/service-worker.tsx`).
 - On activating a new version it drops the cached page shells, because they point at script files the new precache just removed.
 - Shows push notifications and focuses or opens the app when one is tapped.
 
@@ -254,9 +268,9 @@ There are no accounts: one owner, one PIN.
 
 ## Stellar Focus, the extension
 
-`apps/extension` (WXT, Manifest V3). Entrypoints: `background.ts`, `popup/`, `blocked/` (the block page); logic in `lib/`: `background.ts` (the sync loop), `client.ts` (supabase-js with a `storage.local` adapter), `rules.ts` (the rule builder), `blocking.ts` (the block decision), `icon.ts` (the toolbar icon), `sky.tsx` (the galaxy behind the block page), `face.tsx` (the timer), `storage.ts`, `api.ts` (instance discovery and PIN sign-in). The ring, its controls and the PIN keys are the app's own (`@stellar/ui-tokens/ring`, `css/eclipse.css`).
+`apps/extension` (WXT, Manifest V3). Entrypoints: `background.ts`, `popup/`, `blocked/` (the block page); logic in `lib/`: `background.ts` (the sync loop), `client.ts` (supabase-js with a `storage.local` adapter), `rules.ts` (the rule builder), `blocking.ts` (the block decision), `icon.ts` (the toolbar icon), `sky.tsx` (the galaxy behind the block page), `face.tsx` (the timer), `storage.ts`, `api.ts` (instance discovery and passcode sign-in). The ring, its controls and the passcode keys are the app's own (`@stellar/ui-tokens/ring`, `css/eclipse.css`).
 
-- **Connect**: instance URL → `GET /api/v1/instance` → PIN → `POST /api/v1/auth/pin` with `kind: "extension"`, which returns tokens.
+- **Connect**: instance URL → `GET /api/v1/instance` → passcode → `POST /api/v1/auth/passcode` with `kind: "extension"`, which returns tokens.
 - **No state in memory**, because a Manifest V3 background can be stopped at any moment: connection, session and the last snapshot are in `storage.local`. It re-syncs on install, browser start, a 30-second alarm, `online`, popup or block-page open and every Realtime event, reading everything in one call (`sp_focus_get`).
 - **Blocking** uses dynamic `declarativeNetRequest` redirect rules, one per blocked domain. `domainRegex()` matches a top-level navigation to the domain or any subdomain, over http or https, including the fully qualified form with a trailing dot (`youtube.com.`), and `regexSubstitution` carries the original URL to the block page, which opens it by itself when the phase ends. Chrome allows 1,000 regex rules, so past 900 domains, or for a domain whose regex the browser refuses, a plain `urlFilter` rule is used instead. An update replaces all rules at once (all-or-nothing), so one refused rule falls back rather than leaving nothing blocked. Tabs already open on a blocked site are redirected.
 - **Offline**: a running focus phase blocks until its cached end time, and an alarm lifts the block exactly then; a paused one blocks until a state change arrives. A session that is really gone (not merely offline) clears the cached state.
@@ -341,10 +355,12 @@ The glass is lit by the galaxy behind it, and pages, sheets and loading are lit 
 - **Changing pages** (`components/light/stage.tsx`, `light/stage.ts`): the new page is there, whole and taking input, in the same frame. The old one is a picture of itself that falls back for 240 ms; then the new title comes in letter by letter and the panes from the galaxy outward, about half a second in all. Everything that moves keeps its layer until all of it rests (`hold()`, `[data-moving]`): a layer given back in the middle makes the browser sort and paint the rest again.
 - **Loading** (`light/dust.ts`): a page that waits is laid out with sample content (`data/sample.ts`) that is hidden from sight and from the accessibility tree; dust in its exact shape is drawn from it, and one comet flies over the page and lights what it passes. When the data is there the comet bursts and its light turns dust into words. A page whose data takes under 160 ms just shows it. Without an answer the comet burns out, the shapes stay, and one card says what is going on. A page waits for what it cannot do without; for the rest (`useWaiting`) only while an answer can come, so offline the timer can be started although its chart was never brought to this device.
 - **Things that change places** (`components/light/slide.tsx`): rows and panes marked `data-flip` slide to where they now are.
-- **Sheets** (`ui/sheet-impl.tsx`) slide up from below the screen on a phone, and move with the keyboard. In a wider window they grow out of what was pressed and go back into it (`lib/client/pressed.ts`). Both are `transform` and `opacity` only: a sheet whose size is animated wraps its text again in every frame. While one is open, messages (`ui/toaster.tsx`) wait behind it and keep their time.
+- **Sheets** (`ui/sheet-impl.tsx`) slide up from below the screen on a phone, and move with the keyboard. In a wider window they grow out of what was pressed and go back into it (`lib/client/pressed.ts`). Both are `transform` and `opacity` only: a sheet whose size is animated wraps its text again in every frame. While one is open, messages (`shell/messages.tsx`) wait behind it and keep their time.
 - **Cut-off text**: the app's own words wrap; the owner's may end in "…", and then show in full in a bubble (`components/shell/tip.ts`: under a mouse, on a tap, or held where a tap does something else).
-- **The first time on a device** the app opens with a flight home from the cosmic web, as long as the data takes, once (`components/light/homecoming.tsx`).
-- **Opening the installed app** (`components/sky/launch.tsx`): iOS only shows a still while an app starts, so the still is a frame of the real galaxy, taken by `scripts/generate-launch.mjs` from where the camera begins (`LAUNCH` in `modes.ts`), one per iPhone size. The app's first paint is the same picture, the live sky fades in over it from the same place, and flies to where the page has it. The page is there and usable all the while.
+- **The first time on a device**, new or cleared, the app opens with a flight home from the cosmic web, which shows how much has come in and lands when everything has (`components/light/homecoming.tsx`).
+- **The opening** (`lib/pictures/opening.ts`, drawn by `workers/opening.worker.ts`): when the app is started, a spark becomes the star of the icon, a moon draws its orbit, and the star opens onto the page, in 2.6 s. It is drawn from the time alone, over a page that is ready as early as without it. A script in the layout decides before the first paint whether there is one: once a tab, not when a link or a reload comes back to it, and none with reduced motion. A tap or a key skips it. iOS shows a still while an app starts: the same sky before the spark, one per iPhone size (`scripts/generate-launch.mjs`).
+- **While the whole app isn't ready** (`lib/pictures/`), after the opening and only if it takes that long, planets go round their sun and a comet flies by. After that a page that waits has the shapes above.
+- **A wrong address and a page that breaks** have a picture each and a way out. A page that breaks takes only itself with it: the bar, the other pages and the outbox go on.
 - **Stepping aside** (`components/light/lighting.tsx`): when a goal is reached (on another device too, if nobody has touched this one for a few seconds and no sheet is open), and when a running timer is left alone for 5 s, everything but the sky (and the ring) fades. Any touch or key brings it back, and nothing under a finger is ever taken away. The timer is the exception to that touch: whoever pauses, skips or ends it there stays there, and a mouse has 0.7 s to reach it.
 - **Less motion** (`calm()`): none of the above is played. What was a movement becomes a short fade or nothing.
 - One set of curves for all of it: `@stellar/ui-tokens/motion`.
@@ -355,15 +371,19 @@ Everything under `/demo` is the real interface on invented data: `/demo/tasks` i
 
 **The address decides.** `lib/paths.ts` turns the app's paths into the demo's and back. The pages in `app/demo/` re-export the app's own, `usePath()` tells components which page they are on in the app's own names, `Link` (`components/ui/link.tsx`) and `here()` stay on the side they are on, and `isDemo()` reads the address.
 
-**Whether it is on** is one cookie (`sp-demo`), set by the button at `/demo/start` and taken away by Exit. Exit leads home on a device the owner has been signed in on, and to `/demo/start` for a visitor; that page has a way to the planner too, so nobody is ever kept in the demo. While it is on, `proxy.ts` leads the app's own pages to their twins under `/demo`; while it is off, `/demo/*` leads to that button. The pages are static shells without data, and every API still requires the owner's session.
+**Whether it is on** is known by the tab alone (`sessionStorage`, `lib/client/demo.ts`): opening any page under `/demo` switches it on, and it lasts until the tab is closed or _Exit_. Meanwhile a script before the first paint leads the app's own addresses in that tab to their twins under `/demo` (an icon on the Home Screen, a bookmark); other tabs are the planner's. If the lock is on, it asks when the demo is left. The pages are static shells without data, and every API still requires the owner's session.
 
 **One path is all of it.** Scripts, styles and fonts are served from `/demo/_next` for the whole app (`assetPrefix`), and rewrites in `next.config.ts` give the demo its icons, emoji, worker, manifest and service worker there too. So an instance can be closed with a sign-in in front (Cloudflare Access, for example) with `/api` and `/demo` as its only exceptions. `demo.spec.ts` proves it by refusing every other request.
 
 **Nothing leaves the tab.** `ask()` is the one way to our own server; in the demo it is answered by a stand-in for it (`lib/client/demo-server.ts`), which also has the sample tables (`demo-data.ts`). `getSession()` and `getSupabase()` refuse, the outbox neither stores nor sends, notifications are played, view preferences stay in memory, and neither the persisted cache nor what the app keeps in `localStorage` about the owner is touched.
 
-**Scenes** (`components/demo`): `scenes.ts` names everything there is to see, by group, and says how it comes about. `world` in the stand-in is how things are going (a slow server, no answer, a wrong key, a locked PIN), `hands.ts` taps and types like a person and plays what another device or a lost connection would do, `runner.ts` gives every scene the same fresh start, and `director.tsx` is the bar with the list, Previous, Next and Again. "Less motion" and "No 3D graphics" play a device that has them (`demo-look.ts`). The extension's popup and blocked page are the built ones in a frame: `apps/extension/scripts/publish-zips.mjs` copies them next to the zips with a stand-in for `browser` (`stand-in.js`), and `components/demo/extension.tsx` holds their state and shares the demo's timer with them. `demo-scenes.spec.ts` plays every scene.
+**Journeys** (`components/demo`) are how the demo is watched: somebody uses the real app from a beginning to an end, by itself, like a film. `journeys-*.ts` has them, each a list of moments: what the bar says, what is done with `hands.ts` (a finger that taps, types and scrolls; what another device or a lost connection would do; `world`, how things are going on the server), and how long it is looked at. A new page is reached by pressing what is on the page.
 
-**Journeys** (`journeys.ts`, _Play all_) are how the demo is meant to be watched: somebody uses the app, from setup to signing out, and everything the scenes name comes up on the way. A step says in a few words what is being done and which scenes it `covers`; `demo-journeys.test.ts` fails when a scene is in no journey. Inside a journey the app is never put back: a step goes on from where the one before it ended, and what has to be different out there is changed meanwhile. Only between two journeys is there a fresh start, behind the sky and the next one's name. `film.ts` plays them, `ghost.ts` is the hand that moves, presses, types and scrolls, a touch pauses, and a step that ends with the page itself (`leaves`: a sign-out, a reload) goes on in the next one. The caption has a line of its own at the top (`--strip`), so nothing of the page is under it.
+- **The player** (`player.ts`) puts the app back to a fresh start between two journeys (`stand.ts`) without loading the page again. A jump to a part is made by doing everything before it at once, unseen, under a card with the part's name. `passed` in a moment is a shorter way to the same end for that.
+- **Time** (`clock.ts`): while a journey plays, the page's timers, frames and time of day go by a clock of the journey's. Held, everything stands still, the timer and the sky included; rushed, no wait is one.
+- **The bar** (`bar.tsx`, `line.ts`, `parts.ts`, from the owner's Feed) lies over the page, which makes no room for it, and folds into a ring whose outline is the same line. Each part of the line is as long as the part takes: `lengths.json`, measured by `pnpm demo:lengths` after a journey has changed.
+- **The extension** is shown in the browser it lives in: `apps/extension/scripts/publish-zips.mjs` copies the built popup and blocked page next to the zips with a stand-in for `browser` (`stand-in.js`), and `extension.tsx` holds their state and shares the demo's timer with them.
+- **Everything there is to see is in a journey.** `tests/e2e/demo-shown.spec.ts` plays all of them on a phone and a computer, and fails for a text, an animation or an event of the sky in the source that never came up. What a journey can't show is listed with its reason in `tests/support/unshown.ts`.
 
 ## Design system
 
@@ -391,7 +411,7 @@ Keeping the budgets means: zod stays out of the browser, `@supabase/supabase-js`
 
 **Image** (`Dockerfile`, three stages on `node:24-bookworm-slim`): install with the lockfile; build the extension zips and then the web app (`next build` standalone, the service worker, the universe worker); a runtime stage with only Next's standalone output, static assets and `public/` (including both extension zips). It runs as the `node` user, exposes 3000, declares `VOLUME /data`, and has a `HEALTHCHECK` on `/api/health`.
 
-**Running it.** Any host that runs the image with a volume at `/data` and HTTPS in front of port 3000 works. Serverless platforms don't, because of the on-disk config and the scheduler loop. Without `/data` mounted, every redeploy returns to the setup wizard. No environment variables are required; `APP_SECRET`, `PUBLIC_APP_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `DATABASE_URL` override the wizard. `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID` and `APPLE_TEAM_ID` let the server notify an iPhone app.
+**Running it.** Any host that runs the image with a volume at `/data` and HTTPS in front of port 3000 works. Serverless platforms don't, because of the on-disk config and the scheduler loop. Without `/data` mounted, every redeploy returns to setup. No environment variables are required; `APP_SECRET`, `PUBLIC_APP_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `DATABASE_URL` override what setup saved. `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID` and `APPLE_TEAM_ID` let the server notify an iPhone app.
 
 **Connecting to Supabase.** The Supabase URL must be the public HTTPS one, because browsers and the extension call it directly. The Postgres connection string is used only by the server (migrations, per-device revoke), so it must be reachable **from the container**: for a Supabase on the same host, usually its pooler or database service on a shared Docker network, not `localhost`.
 
@@ -418,7 +438,7 @@ End-to-end tests run **with animations on**, because reduced motion once hid a n
 - **Logic in Postgres, mirrored in TypeScript.** One source of truth for every client (web, extension, API); the mirror exists only for optimistic UI and is kept honest by parity tests.
 - **Direct browser → Supabase** rather than proxying through Next: the fastest path, and RLS is the guard. The cost is that the Supabase URL must be public.
 - **Refresh token in httpOnly cookies, access token in memory**, so page scripts never hold the long-lived credential. The cost: an access token already handed out stays valid until it expires (up to an hour) after a sign-out everywhere.
-- **Global PIN lockout, not per IP**: there is one owner, so guesses are counted together.
+- **Global passcode lockout, not per IP**: there is one owner, so guesses are counted together.
 - **Idempotent migrations embedded in the bundle**, so the runner, the pg-meta route and the paste-into-the-SQL-editor fallback share one source and the server reads no files.
 - **Hard delete with tombstones** where history must really go (routines) or Undo re-inserts the same id (events); soft delete elsewhere so offline clients can sync deletions.
 - **Goal increments as deltas with operation ids**, so offline increments add up and replays apply once.
@@ -433,7 +453,7 @@ End-to-end tests run **with animations on**, because reduced motion once hid a n
 
 - Dynamic Type is not honoured: the type ramp is fixed pixels.
 - Timer actions made offline replay against the server's clock when the connection returns; the device's timestamps aren't carried over.
-- An access token in memory stays valid until it expires (up to an hour) after "Sign out everywhere" or a device revoke. Per-device revoke needs the Postgres connection string.
+- An access token in memory stays valid until it expires (up to an hour) after "Sign out everywhere" or a device was signed out from another. Signing out one device needs the Postgres connection string.
 - Blocking is per browser profile and by domain (no paths); private windows only if the extension is allowed there. It is a commitment device, not parental control.
 - A hosted Supabase project with neither a connection string nor pg-meta needs its migrations pasted by hand.
 - Realtime's per-instance change limit delays other devices after a large burst.
@@ -441,7 +461,7 @@ End-to-end tests run **with animations on**, because reduced motion once hid a n
 
 ## Glossary
 
-- **Owner**: the one user. **Hidden owner**: the Supabase user the PIN signs in as.
+- **Owner**: the one user. **Hidden owner**: the Supabase user the passcode signs in as.
 - **Outbox**: the ordered queue of pending writes in IndexedDB.
 - **Echo**: the Realtime notification of one's own write.
 - **Phase**: a focus period or a break; **round**: one focus phase and its break.

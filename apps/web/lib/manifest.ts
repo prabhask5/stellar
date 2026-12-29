@@ -11,8 +11,8 @@ export function manifest(demo: boolean): MetadataRoute.Manifest {
   });
   return {
     id: at("/"),
-    name: demo ? "Stellar Planner demo" : "Stellar Planner",
-    short_name: demo ? "Stellar demo" : "Stellar Planner",
+    name: demo ? "Stellar demo" : "Stellar",
+    short_name: demo ? "Stellar demo" : "Stellar",
     description: "Tasks, goals, routines and focus, with a galaxy of your own behind them.",
     start_url: at("/"),
     scope: at("/"),

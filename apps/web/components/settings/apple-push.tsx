@@ -4,14 +4,14 @@ import type { zApplePushStatus } from "@stellar/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import type { z } from "zod";
-import { Button } from "@/components/ui/button";
 import { TextArea, TextField } from "@/components/ui/field";
-import { ListRow } from "@/components/ui/grouped-list";
-import { ChevronRightIcon } from "@/components/ui/icons";
+import { Key } from "@/components/ui/key";
 import { Sheet } from "@/components/ui/sheet";
 import { api, ApiRequestError } from "@/lib/client/api";
+import { askFirst } from "@/lib/client/ask-first";
 import { useReady } from "@/lib/client/data/hooks";
-import { toast } from "@/lib/client/toast";
+import { said } from "@/lib/client/messages";
+import { Row } from "./parts";
 
 type Status = z.infer<typeof zApplePushStatus>;
 const PATH = "/api/v1/push/apple/key";
@@ -39,7 +39,7 @@ export function ApplePushRow() {
     setError(null);
     try {
       client.setQueryData(KEY, await api<Status>(PATH, request));
-      toast(done, { tone: "success" });
+      said(done);
       setKey("");
       setOpen(false);
     } catch (err) {
@@ -51,28 +51,29 @@ export function ApplePushRow() {
     e.preventDefault();
     void send(
       { method: "PUT", body: { key_id: keyId.trim(), team_id: teamId.trim(), key } },
-      "Apple key saved",
+      "The Apple key is saved.",
     );
+  };
+
+  const remove = async () => {
+    const sure = await askFirst({
+      question: "Remove the Apple key?",
+      about: "Your iPhone app gets no notifications until there is a new one.",
+      verb: "Remove it",
+    });
+    if (sure) await send({ method: "DELETE" }, "The Apple key is removed.");
   };
 
   return (
     <>
-      <ListRow
-        title="iPhone app"
-        subtitle={
+      <Row
+        name="iPhone app"
+        about={
           !data?.configured
             ? "A native app needs a push key of your own from Apple."
             : `Key ${data.key_id}${data.from_env ? ", from the environment" : ""}. ${data.devices} ${data.devices === 1 ? "iPhone" : "iPhones"} registered.`
         }
-        trailing={
-          data?.from_env ? undefined : (
-            <>
-              {data?.configured ? "On" : "Off"}
-              <ChevronRightIcon size={16} />
-            </>
-          )
-        }
-        onClick={
+        onPress={
           data?.from_env
             ? undefined
             : () => {
@@ -120,27 +121,27 @@ export function ApplePushRow() {
             className="resize-none text-[12px]"
             error={error ?? undefined}
           />
-          <div className="flex gap-3">
-            {data?.configured && (
-              <Button
-                variant="danger"
-                size="lg"
-                disabled={busy}
-                onClick={() => void send({ method: "DELETE" }, "Apple key removed")}
-              >
-                Remove
-              </Button>
-            )}
-            <Button
+          <div className="flex gap-2.5">
+            <Key
+              main
               type="submit"
-              variant="primary"
-              size="lg"
-              className="flex-1"
-              loading={busy}
-              disabled={keyId.length !== 10 || teamId.length !== 10 || !key.trim()}
+              className="min-w-0 flex-1"
+              disabled={busy || keyId.length !== 10 || teamId.length !== 10 || !key.trim()}
             >
-              Save
-            </Button>
+              Save it
+            </Key>
+            {data?.configured && (
+              <Key
+                className="min-w-0 flex-1"
+                disabled={busy}
+                onClick={() => {
+                  setOpen(false);
+                  void remove();
+                }}
+              >
+                Remove it
+              </Key>
+            )}
           </div>
         </form>
       </Sheet>

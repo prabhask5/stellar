@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { decryptJson, encryptJson, type Envelope } from "./crypto";
 import { dataPath } from "./paths";
+import type { StoredPasskey } from "./passkeys";
 import { appSecret } from "./secret";
 
 /** A key from an Apple developer account (Certificates, Identifiers & Profiles, Keys). */
@@ -23,10 +24,14 @@ export interface StoredConfig {
   ownerUserId: string | null;
   /** Random 64-char password of the hidden owner user. Exists only here. */
   ownerPassword: string | null;
-  /** argon2id hash of the PIN. Null until the PIN step, or after RESET_PIN. */
-  pinHash: string | null;
-  /** How many digits it has, so that every PIN screen can send it on the last one. */
-  pinLength: number | null;
+  /** argon2id hash of the passcode. Null until the passcode step, or after RESET_PASSCODE. */
+  passcodeHash: string | null;
+  /** How many digits it has, so that every keypad can send it on the last one. */
+  passcodeLength: number | null;
+  /** Counts up with every change, so that a device knows when the one it checks by itself is old. */
+  passcodeVersion: number;
+  /** Other ways in beside the passcode, each for the address it was made at (passkeys.ts). */
+  passkeys: StoredPasskey[];
   vapid: { publicKey: string; privateKey: string } | null;
   /** Signs notifications to an iPhone app. Null until the owner adds their Apple key. */
   applePush: ApplePushKey | null;
@@ -35,7 +40,7 @@ export interface StoredConfig {
   updatedAt: string;
 }
 
-export type SetupStage = "connect" | "database" | "pin" | "complete";
+export type SetupStage = "connect" | "database" | "passcode" | "complete";
 
 /** Config with environment overrides applied. */
 export interface EffectiveConfig extends StoredConfig {
@@ -65,13 +70,29 @@ export function emptyConfig(): StoredConfig {
     schemaVerified: false,
     ownerUserId: null,
     ownerPassword: null,
-    pinHash: null,
-    pinLength: null,
+    passcodeHash: null,
+    passcodeLength: null,
+    passcodeVersion: 0,
+    passkeys: [],
     vapid: null,
     applePush: null,
     setupCompletedAt: null,
     createdAt: now,
     updatedAt: now,
+  };
+}
+
+/** What it was called until version 1.0 (December 2026). */
+interface OldNames {
+  pinHash?: string | null;
+  pinLength?: number | null;
+}
+function withNewNames(stored: StoredConfig & OldNames): StoredConfig {
+  const { pinHash, pinLength, ...rest } = stored;
+  return {
+    ...rest,
+    passcodeHash: rest.passcodeHash ?? pinHash ?? null,
+    passcodeLength: rest.passcodeLength ?? pinLength ?? null,
   };
 }
 
@@ -92,7 +113,10 @@ export function readStoredConfig(): StoredConfig | null {
   const stat = statSync(file);
   if (cache && cache.mtimeMs === stat.mtimeMs && cache.size === stat.size) return cache.stored;
   const envelope = JSON.parse(readFileSync(file, "utf8")) as Envelope;
-  const stored = { ...emptyConfig(), ...decryptJson<StoredConfig>(envelope, appSecret().value) };
+  const stored = withNewNames({
+    ...emptyConfig(),
+    ...decryptJson<StoredConfig & OldNames>(envelope, appSecret().value),
+  });
   cache = { mtimeMs: stat.mtimeMs, size: stat.size, stored };
   return stored;
 }
@@ -123,14 +147,14 @@ export function stageOf(
     | "supabaseAnonKey"
     | "supabaseServiceRoleKey"
     | "schemaVerified"
-    | "pinHash"
+    | "passcodeHash"
     | "ownerUserId"
     | "ownerPassword"
   >,
 ): SetupStage {
   if (!c.supabaseUrl || !c.supabaseAnonKey || !c.supabaseServiceRoleKey) return "connect";
   if (!c.schemaVerified) return "database";
-  if (!c.pinHash || !c.ownerUserId || !c.ownerPassword) return "pin";
+  if (!c.passcodeHash || !c.ownerUserId || !c.ownerPassword) return "passcode";
   return "complete";
 }
 
@@ -176,12 +200,12 @@ export interface ReadyConfig extends EffectiveConfig {
   supabaseServiceRoleKey: string;
   ownerUserId: string;
   ownerPassword: string;
-  pinHash: string;
+  passcodeHash: string;
 }
 
 export class NotConfiguredError extends Error {
   constructor() {
-    super("Stellar Planner has not been set up yet.");
+    super("Stellar has not been set up yet.");
     this.name = "NotConfiguredError";
   }
 }
@@ -192,19 +216,19 @@ export function requireConfig(): ReadyConfig {
   return c as ReadyConfig;
 }
 
-export function resetPinRequested(): boolean {
-  return /^(1|true|yes)$/i.test(process.env.RESET_PIN ?? "");
+export function resetPasscodeRequested(): boolean {
+  return /^(1|true|yes)$/i.test(process.env.RESET_PASSCODE ?? "");
 }
 
 /**
- * RESET_PIN=true recovery: on boot, clear the PIN so the app returns to the
- * "Create your PIN" step. Returns true when a PIN was cleared.
+ * RESET_PASSCODE=1 recovery: on boot, clear the passcode so the app returns to the
+ * "Create your passcode" step. Returns true when a passcode was cleared.
  */
-export function applyPinReset(): boolean {
-  if (!resetPinRequested()) return false;
+export function applyPasscodeReset(): boolean {
+  if (!resetPasscodeRequested()) return false;
   const stored = readStoredConfig();
-  if (!stored?.pinHash) return false;
-  writeStoredConfig({ ...stored, pinHash: null, pinLength: null });
+  if (!stored?.passcodeHash) return false;
+  writeStoredConfig({ ...stored, passcodeHash: null, passcodeLength: null });
   return true;
 }
 

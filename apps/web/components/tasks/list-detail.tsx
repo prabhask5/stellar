@@ -68,6 +68,7 @@ export function ListSheet({ list, onClose, ...rest }: ListSheetProps) {
         onOpenChange={setEditing}
         list={shown}
         noun="list"
+        table="sp_task_lists"
         defaultEmoji="📋"
         onCreate={() => {}}
         onUpdate={updateTaskList}
@@ -77,8 +78,8 @@ export function ListSheet({ list, onClose, ...rest }: ListSheetProps) {
         }}
         deleteWarning={
           count === 0
-            ? "The list is empty."
-            : `Its ${count === 1 ? "task is" : `${count} tasks are`} deleted with it.`
+            ? "There is nothing in it."
+            : `Its ${count === 1 ? "task goes" : `${count} tasks go`} with it.`
         }
       />
     </>

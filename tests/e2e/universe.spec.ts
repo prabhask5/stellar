@@ -582,10 +582,10 @@ test.describe("universe", () => {
     page,
   }) => {
     await setQuality("balanced");
-    await page.goto("/settings");
+    await page.goto("/settings#sky");
     await galaxyReady(page);
     await expect(page.locator("html")).toHaveAttribute("data-tier", "balanced");
-    const quality = page.getByRole("radiogroup", { name: "Universe quality" });
+    const quality = page.getByRole("radiogroup", { name: "How richly it is drawn" });
     await expect(quality.getByRole("radio")).toHaveText([/^Auto/, /^High/, /^Balanced/, /^Low/]);
     await quality.getByRole("radio", { name: /^Low/ }).click();
     await expect(page.locator("html")).toHaveAttribute("data-tier", "low");

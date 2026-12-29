@@ -223,7 +223,7 @@ test.describe("native feel", () => {
         }),
     );
     await swipeRow("09", -290);
-    await expect(page.getByText("Task deleted")).toBeVisible();
+    await expect(page.locator(".sp-message").filter({ hasText: "deleted." })).toBeVisible();
     await expect
       .poll(
         async () =>

@@ -5,25 +5,20 @@ import { usePath } from "@/lib/client/path";
 import { calm } from "@/lib/client/motion";
 import { useSync } from "@/lib/client/sync-store";
 
-const KEY = "sp-been-home";
-
-/** Nothing stored on this device, and never was: the flight home is fetched and flown once. */
+/**
+ * Nothing is stored on this device, because it is new or was cleared: the flight home is fetched
+ * and flown. It is flown again whenever a device begins with nothing, and never otherwise.
+ */
 export function HomecomingGate() {
   const fresh = useSync((s) => s.fresh);
   const pathname = usePath();
   const [Flight, setFlight] = useState<ComponentType<{ onDone: () => void }> | null>(null);
   useEffect(() => {
-    if (!fresh) return;
-    try {
-      if (localStorage.getItem(KEY)) return;
-      localStorage.setItem(KEY, "1");
-    } catch {
-      return; // without storage it would be flown every time
-    }
-    if (pathname !== "/" || calm()) return;
+    if (!fresh || pathname !== "/" || calm()) return;
     void import("./homecoming").then((m) => setFlight(() => m.Homecoming)).catch(() => {});
     // Decided once, for the page the app opened on.
   }, [fresh]); // eslint-disable-line react-hooks/exhaustive-deps
   const done = useCallback(() => setFlight(null), []);
-  return Flight ? <Flight onDone={done} /> : null;
+  // Whoever has gone on to another page is home already.
+  return Flight && pathname === "/" ? <Flight onDone={done} /> : null;
 }

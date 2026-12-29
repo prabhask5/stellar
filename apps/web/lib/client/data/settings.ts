@@ -2,7 +2,7 @@ import type { Quote, Settings } from "@stellar/db";
 import { keys, queryClient } from "../cache";
 import { noticed } from "@stellar/universe/bus";
 import { enqueue } from "../outbox";
-import { toast } from "../toast";
+import { undoable } from "../messages";
 import {
   currentUserId,
   hardDeleteRow,
@@ -56,12 +56,11 @@ export function addQuote(text: string, author: string): Quote {
 export function deleteQuote(id: string): void {
   const removed = hardDeleteRow("sp_quotes", id);
   if (!removed) return;
-  toast("Quote removed", {
-    undo: () =>
-      insertRow("sp_quotes", removed, {
-        id: removed.id,
-        text: removed.text,
-        author: removed.author,
-      }),
-  });
+  undoable("The quote is removed.", () =>
+    insertRow("sp_quotes", removed, {
+      id: removed.id,
+      text: removed.text,
+      author: removed.author,
+    }),
+  );
 }

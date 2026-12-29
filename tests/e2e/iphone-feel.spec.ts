@@ -6,11 +6,11 @@ import {
   applyInsets,
   arrived,
   ensureConfigured,
-  enterPin,
+  enterPasscode,
   expect,
   hydrated,
   isPhone,
-  isWebKit,
+  signIn,
   test,
 } from "./support/helpers";
 import { atRest } from "./support/invariants";
@@ -22,9 +22,6 @@ const EDGE = 62 + 28;
 test.describe("iPhone feel", () => {
   test.beforeAll(async ({ request }) => {
     await ensureConfigured(request);
-  });
-  test.beforeEach(async ({ context, baseURL }) => {
-    await context.addCookies([{ name: "sp-demo", value: "1", url: baseURL! }]);
   });
 
   test("nothing to read is under the blur at the top of the installed app", async ({
@@ -47,7 +44,9 @@ test.describe("iPhone feel", () => {
           const r = range.getBoundingClientRect();
           if (r.width > 0) top = Math.min(top, r.top);
         }
-        for (const el of document.querySelectorAll("main button, main a[href]")) {
+        for (const el of document.querySelectorAll(
+          "main button:not([data-testid=way-back]), main a[href]",
+        )) {
           const r = el.getBoundingClientRect();
           if (r.width > 1) top = Math.min(top, r.top);
         }
@@ -55,7 +54,8 @@ test.describe("iPhone feel", () => {
       });
     for (const path of [...PAGES, "/lock"]) {
       await page.goto(`/demo${path}`);
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      if (path === "/lock") await page.locator('[data-testid="lock"][data-ready]').waitFor();
+      else await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       if (path === "/lock") await atRest(page);
       else await arrived(page);
       // The box of a line begins a few pixels above its letters.
@@ -110,60 +110,6 @@ test.describe("iPhone feel", () => {
         )
         .toEqual([]);
     }
-  });
-
-  test("a section is gone to smoothly, and its heading lands clear of the bar", async ({
-    page,
-  }, info) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    if (isPhone(info.project.name)) await applyInsets(page, "installed");
-    await page.goto("/demo/settings");
-    await hydrated(page);
-    await arrived(page);
-    const nav = page.getByRole("navigation", { name: "Settings sections" });
-    // They are the first thing on the page.
-    const first = (await nav.boundingBox())!.y;
-    expect(first).toBeLessThan(
-      (await page.getByRole("heading", { level: 2 }).first().boundingBox())!.y,
-    );
-    const seen = await nav.getByRole("link", { name: "Connection" }).evaluate(
-      (link: HTMLElement) =>
-        new Promise<number[]>((resolve) => {
-          const at: number[] = [];
-          link.click();
-          let still = 0;
-          const look = () => {
-            const y = Math.round(scrollY);
-            still = y > 0 && y === at.at(-1) ? still + 1 : 0;
-            at.push(y);
-            if (still < 12) requestAnimationFrame(look);
-            else resolve(at);
-          };
-          requestAnimationFrame(look);
-        }),
-    );
-    const end = seen.at(-1)!;
-    expect(
-      new Set(seen.filter((y) => y > 0 && y < end)).size,
-      `stops on the way: ${[...new Set(seen)].join(" ")}`,
-    ).toBeGreaterThan(isWebKit(info.project.name) ? 1 : 3);
-    const heading = (await page
-      .getByRole("heading", { name: "Connection", level: 2 })
-      .boundingBox())!;
-    const bar = await page.getByTestId("compact-title").boundingBox();
-    expect(heading.y).toBeGreaterThanOrEqual((bar ? bar.y + bar.height : 0) + 8);
-    expect(heading.y).toBeLessThan((bar ? bar.y + bar.height : 0) + 60);
-    await expect(page).toHaveURL(/#connection$/);
-  });
-
-  test("the crosses beside the devices stand under one another", async ({ page }) => {
-    await page.goto("/demo/settings");
-    const list = page.getByTestId("devices");
-    await expect(list.getByRole("button")).toHaveCount(2);
-    const lefts = await list
-      .getByRole("button")
-      .evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().left)));
-    expect(new Set(lefts).size).toBe(1);
   });
 
   test("the ring of the Routines icon is round its planet when it has turned", async ({ page }) => {
@@ -262,97 +208,101 @@ test.describe("iPhone feel", () => {
   });
 
   /** The app opens with nothing here yet, and no answer until it is told to. */
-  const waitingFor = (page: Page, world: object) =>
-    page.addInitScript(
-      (w) => sessionStorage.setItem("sp-demo-boot", JSON.stringify({ world: w })),
-      world,
-    );
+  test.describe("with a server that is slow, or silent", () => {
+    // In WebKit, requests made under a service worker pass the routes of a test by.
+    test.use({ serviceWorkers: "block" });
+    test.beforeEach(async ({ context, request }) => {
+      await ensureConfigured(request);
+      await signIn(context);
+    });
 
-  test("while a page waits, every card shows what it will hold, and no shape lies on another", async ({
-    page,
-  }) => {
-    await waitingFor(page, { tables: "coming" });
-    for (const path of ["", "/tasks", "/tasks?tab=lists", "/goals", "/routines", "/focus"]) {
-      await page.goto(`/demo${path}`);
-      await expect(page.locator(".sp-dust").first()).toBeAttached();
-      const wrong = await page.evaluate(() => {
-        const out: string[] = [];
-        for (const card of document.querySelectorAll<HTMLElement>("main .glass")) {
-          const ink = card.querySelector(".sp-ink");
-          if (!ink || !card.getClientRects().length) continue;
-          const name = (card.textContent ?? "").trim().slice(0, 30);
-          const dust = card.querySelector<HTMLElement>(".sp-dust > i");
-          if (!dust) {
-            out.push(`${name}: blank`);
-            continue;
-          }
-          const svg = decodeURIComponent(dust.style.getPropertyValue("--m"));
-          const rects = [
-            ...svg.matchAll(/x='([\d.-]+)' y='([\d.-]+)' width='([\d.]+)' height='([\d.]+)'/g),
-          ].map((m) => m.slice(1).map(Number));
-          if (!rects.length) out.push(`${name}: nothing in it`);
-          rects.forEach(([x, y, w, h], i) => {
-            if (
-              x! < -1 ||
-              y! < -1 ||
-              x! + w! > card.offsetWidth + 1 ||
-              y! + h! > card.offsetHeight + 1
-            )
-              out.push(`${name}: a shape leaves the card`);
-            for (const [x2, y2, w2, h2] of rects.slice(i + 1)) {
-              const both =
-                Math.max(0, Math.min(x! + w!, x2! + w2!) - Math.max(x!, x2!)) *
-                Math.max(0, Math.min(y! + h!, y2! + h2!) - Math.max(y!, y2!));
-              if (both > 0.2 * Math.min(w! * h!, w2! * h2!))
-                out.push(`${name}: two shapes in one place`);
+    test("while a page waits, every card shows what it will hold, and no shape lies on another", async ({
+      page,
+    }) => {
+      await page.route("**/rest/v1/**", () => new Promise(() => {}));
+      for (const path of ["", "/tasks", "/tasks?tab=lists", "/goals", "/routines", "/focus"]) {
+        await page.goto(path || "/");
+        await expect(page.locator(".sp-dust").first()).toBeAttached();
+        const wrong = await page.evaluate(() => {
+          const out: string[] = [];
+          for (const card of document.querySelectorAll<HTMLElement>("main .glass")) {
+            const ink = card.querySelector(".sp-ink");
+            if (!ink || !card.getClientRects().length) continue;
+            const name = (card.textContent ?? "").trim().slice(0, 30);
+            const dust = card.querySelector<HTMLElement>(".sp-dust > i");
+            if (!dust) {
+              out.push(`${name}: blank`);
+              continue;
             }
-          });
-          // What is lit up when the data comes is all of it: nothing hangs over the edge.
-          const box = ink.getBoundingClientRect();
-          for (const el of ink.querySelectorAll("svg, span")) {
-            const r = el.getBoundingClientRect();
-            if (
-              r.width &&
-              !el.closest(".sr-only") &&
-              (r.right > box.right + 2 || r.top < box.top - 2)
-            )
-              out.push(`${name}: ${el.tagName} is outside of what is lit`);
+            const svg = decodeURIComponent(dust.style.getPropertyValue("--m"));
+            const rects = [
+              ...svg.matchAll(/x='([\d.-]+)' y='([\d.-]+)' width='([\d.]+)' height='([\d.]+)'/g),
+            ].map((m) => m.slice(1).map(Number));
+            if (!rects.length) out.push(`${name}: nothing in it`);
+            rects.forEach(([x, y, w, h], i) => {
+              if (
+                x! < -1 ||
+                y! < -1 ||
+                x! + w! > card.offsetWidth + 1 ||
+                y! + h! > card.offsetHeight + 1
+              )
+                out.push(`${name}: a shape leaves the card`);
+              for (const [x2, y2, w2, h2] of rects.slice(i + 1)) {
+                const both =
+                  Math.max(0, Math.min(x! + w!, x2! + w2!) - Math.max(x!, x2!)) *
+                  Math.max(0, Math.min(y! + h!, y2! + h2!) - Math.max(y!, y2!));
+                if (both > 0.2 * Math.min(w! * h!, w2! * h2!))
+                  out.push(`${name}: two shapes in one place`);
+              }
+            });
+            // What is lit up when the data comes is all of it: nothing hangs over the edge.
+            const box = ink.getBoundingClientRect();
+            for (const el of ink.querySelectorAll("svg, span")) {
+              const r = el.getBoundingClientRect();
+              if (
+                r.width &&
+                !el.closest(".sr-only") &&
+                (r.right > box.right + 2 || r.top < box.top - 2)
+              )
+                out.push(`${name}: ${el.tagName} is outside of what is lit`);
+            }
           }
-        }
-        return [...new Set(out)];
-      });
-      expect(wrong, path || "/").toEqual([]);
-    }
+          return [...new Set(out)];
+        });
+        expect(wrong, path || "/").toEqual([]);
+      }
+    });
+
+    test("the message that says the server is silent only comes up, in the middle, and stays while it tries", async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.route("**/rest/v1/**", (route) => route.abort());
+      await page.goto("/tasks");
+      const box = page.locator('.sp-message[data-about="signal"]');
+      await box.waitFor({ state: "attached", timeout: 40_000 });
+      const lefts = await box.evaluate(
+        (el) =>
+          new Promise<number[]>((resolve) => {
+            const seen: number[] = [];
+            const look = () => {
+              seen.push(Math.round(el.getBoundingClientRect().left));
+              if (seen.length < 12) requestAnimationFrame(look);
+              else resolve(seen);
+            };
+            look();
+          }),
+      );
+      expect(new Set(lefts).size, lefts.join(" ")).toBe(1);
+      // The same one, and not a new one every few seconds.
+      await box.evaluate((el) => el.setAttribute("data-same", ""));
+      await box.getByRole("button", { name: "Try now" }).click();
+      await page.waitForTimeout(6000);
+      await expect(box).toHaveAttribute("data-same", "");
+    });
   });
 
-  test("the card that says the server is silent only comes up, in the middle", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await waitingFor(page, { tables: "lost" });
-    await page.goto("/demo/tasks");
-    const card = page.getByTestId("data-failed");
-    await card.waitFor({ state: "attached", timeout: 40_000 });
-    const lefts = await card.evaluate(
-      (el) =>
-        new Promise<number[]>((resolve) => {
-          const seen: number[] = [];
-          const look = () => {
-            seen.push(Math.round(el.getBoundingClientRect().left));
-            if (seen.length < 12) requestAnimationFrame(look);
-            else resolve(seen);
-          };
-          look();
-        }),
-    );
-    expect(new Set(lefts).size, lefts.join(" ")).toBe(1);
-    // It stays while it tries again: the same card, not a new one every few seconds.
-    await card.evaluate((el) => el.setAttribute("data-same", ""));
-    await card.getByRole("button", { name: "Try now" }).click();
-    await expect(card.getByRole("button", { name: "Try now" })).toBeDisabled();
-    await expect(card.getByRole("button", { name: "Try now" })).toBeEnabled();
-    await expect(card).toHaveAttribute("data-same", "");
-  });
-
-  test("the PIN is sent by its last digit, and nothing of the page before is left in the sky", async ({
+  test("nothing of the page before is left in the sky behind the keypad", async ({
     page,
   }, info) => {
     test.setTimeout(90_000);
@@ -365,20 +315,19 @@ test.describe("iPhone feel", () => {
         return post.call(this, message, ...rest);
       } as typeof post;
     });
-    await page.goto("/demo/tasks");
+    await page.goto("/demo/settings#devices");
     await hydrated(page);
     await arrived(page);
     await page.locator('.sp-universe[data-ready="true"]').waitFor({ timeout: 30_000 });
-    await page.getByRole("button", { name: "Show me" }).click();
-    await page.locator('[data-scene-id="lock"]').click();
-    await expect(page.getByText("Enter your PIN")).toBeVisible();
-    // One that was never told of any has none, either.
+    await page.getByRole("button", { name: "Sign out here" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByTestId("lock")).toHaveAttribute("data-ready", "");
+    // Only its own window of glass, or none where the browser frosts nothing.
     await expect
       .poll(() => page.evaluate(() => (window as unknown as { panes: number[] }).panes.at(-1) ?? 0))
-      .toBe(0);
-    await page.getByText("Enter your PIN").click();
-    await enterPin(page, "123456", info.project.name);
-    await expect(page.getByTestId("lock-card")).toHaveCount(0);
+      .toBeLessThanOrEqual(1);
+    await enterPasscode(page, "123456", info.project.name);
+    await expect(page.getByTestId("lock")).toHaveCount(0);
   });
 
   test("what can be undone waits behind a sheet, and is there again after it", async ({ page }) => {
@@ -386,17 +335,16 @@ test.describe("iPhone feel", () => {
     await hydrated(page);
     await arrived(page);
     await page.getByRole("button", { name: "Move all to today" }).click();
-    const toasts = page.locator("[data-toasts]");
-    await expect(toasts.getByRole("button", { name: "Undo" })).toBeVisible();
+    const box = page.locator(".sp-message");
+    await expect(box.getByRole("button", { name: "Undo" })).toBeVisible();
     await page.getByRole("button", { name: /^Edit Call the dentist/ }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
-    await expect(toasts).toHaveCSS("opacity", "0");
+    await expect(page.locator(".sp-messages")).toHaveCSS("opacity", "0");
     // Longer than it would have been there.
-    await page.waitForTimeout(5500);
+    await page.waitForTimeout(7000);
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(toasts).toHaveCSS("opacity", "1");
-    await toasts.getByRole("button", { name: "Undo" }).click();
+    await box.getByRole("button", { name: "Undo" }).click();
     await expect(page.getByText("Overdue")).toBeVisible();
   });
 
@@ -506,13 +454,23 @@ test.describe("iPhone feel", () => {
           })
           .map((el) => el.textContent!.trim()),
       );
-    const widths = isPhone(info.project.name) ? [320, 375, 402] : [768, 1024, 1280];
+    const widths = isPhone(info.project.name) ? [320, 375, 402] : [768, 900, 1024, 1280];
     for (const width of widths) {
       await page.setViewportSize({ width, height: 800 });
-      for (const path of [...PAGES, "/tasks?tab=lists", "/tasks?tab=all"]) {
+      for (const path of [
+        ...PAGES,
+        "/tasks?tab=lists",
+        "/tasks?tab=all",
+        "/settings#devices",
+        "/settings#connection",
+        "/settings#data",
+        "/settings#passcode",
+        "/settings#tokens",
+      ]) {
         await page.goto(`/demo${path}`);
+        // (Between two places on one page nothing is loaded.)
+        if (path.includes("#")) await page.reload();
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-        if (path === "/settings") await expect(page.getByText("Clocks agree")).toBeAttached();
         const mine = (await cut()).filter((text) => !YOURS.test(text));
         expect(mine, `${path || "/"} at ${width}px`).toEqual([]);
       }

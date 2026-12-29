@@ -336,7 +336,7 @@ test.describe("ux flows", () => {
 
   test("a goal taken past its total laps its bar: colour, stars and the real percentage", async ({
     page,
-  }) => {
+  }, info) => {
     await sql(
       `with l as (insert into sp_goal_lists (user_id, name, emoji) values (${OWNER}, 'Reading', '📚') returning id)
        insert into sp_goals (user_id, list_id, name, type, current_amount, total_amount, unit)
@@ -350,7 +350,7 @@ test.describe("ux flows", () => {
     await expect(bar("Under")).not.toHaveAttribute("data-over");
     await expect(bar("Under").getByTestId("over-badge")).toHaveCount(0);
     // One lap past the goal per 100%, capped at three times it.
-    const wide = page.viewportSize()!.width >= 768;
+    const wide = !isPhone(info.project.name);
     for (const [name, tier, percent] of [
       ["Beyond", "1", "150%"],
       ["Stellar", "2", "250%"],
@@ -477,16 +477,10 @@ test.describe("ux flows", () => {
     await expectInvariants(page, "focus stats");
   });
 
-  test("settings: chips scroll sideways only, long values are readable", async ({ page }, info) => {
-    await page.goto("/settings");
-    const nav = page.getByRole("navigation", { name: "Settings sections" });
-    await expect(nav).toBeVisible();
-    expect(
-      await nav.evaluate((el) => ({
-        vertical: el.scrollHeight - el.clientHeight,
-        overflowY: getComputedStyle(el).overflowY,
-      })),
-    ).toEqual({ vertical: 0, overflowY: "hidden" });
+  test("settings: long values are readable, and leave their row its room", async ({
+    page,
+  }, info) => {
+    await page.goto("/settings#general");
     const zone = page.getByLabel("Time zone");
     await zone.selectOption("America/Los_Angeles");
     // City first, so the part that tells zones apart survives a narrow row; the tooltip has it all.
@@ -495,21 +489,13 @@ test.describe("ux flows", () => {
       expect(await zone.evaluate((el) => el.getBoundingClientRect().right <= innerWidth)).toBe(
         true,
       );
-    // The control is as wide as its value, not as its longest option, so the row's title and
-    // caption beside it keep their room.
-    const row = await zone.evaluate((el) => {
-      const title = [...el.closest("label, div.flex")!.querySelectorAll("span")].find(
-        (s) => s.textContent === "Time zone",
-      )!;
-      return {
-        control: el.getBoundingClientRect().width,
-        titleCut: title.scrollWidth > title.clientWidth,
-        titleWidth: title.getBoundingClientRect().width,
-      };
-    });
-    expect(row.titleCut, "the row title is cut off").toBe(false);
-    expect(row.control, "the select is wider than its value needs").toBeLessThan(230);
-    expect(row.titleWidth, "the title and caption are squeezed").toBeGreaterThan(110);
+    // The control is as wide as its value, not as its longest option.
+    expect(
+      await zone.evaluate((el) => el.getBoundingClientRect().width),
+      "the select is wider than its value needs",
+    ).toBeLessThan(230);
+    const name = page.getByText("Time zone", { exact: true }).filter({ visible: true }).first();
+    expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
     await expectInvariants(page, "settings");
   });
 
@@ -525,6 +511,12 @@ test.describe("ux flows", () => {
       ["/routines", "Routines"],
       ["/focus", "Focus"],
       ["/settings", "Settings"],
+      ["/settings#sky", "The sky"],
+      ["/settings#passcode", "Passcode"],
+      ["/settings#devices", "Devices"],
+      ["/settings#tokens", "API tokens"],
+      ["/settings#connection", "Connection"],
+      ["/settings#data", "Bring in and take out"],
     ] as const) {
       await page.goto(path);
       if (heading)
@@ -544,12 +536,7 @@ test.describe("ux flows", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a page is taken over without a fault long after the app was built", async ({
-    page,
-    context,
-    baseURL,
-  }) => {
-    await context.addCookies([{ name: "sp-demo", value: "1", url: baseURL! }]);
+  test("a page is taken over without a fault long after the app was built", async ({ page }) => {
     const errors = watchErrors(page);
     // The pages carry the day they were drawn on, and React says so when the browser's is another.
     await page.clock.setFixedTime(new Date(Date.now() + 40 * 86_400_000));

@@ -1,17 +1,23 @@
+import { isRushed } from "./clock";
+
 /**
  * The one who uses the app while you watch: a fingertip on a phone, a pointer on a computer. It
  * goes from one thing to the next at the pace of a calm hand, and is seen only while it is busy.
  */
 const IDLE_MS = 1100;
+/** How slow a journey goes: 1 as it is meant, less in a test, and next to nothing on a jump. */
+export const quick = (): number =>
+  isRushed() ? 0.01 : Number(sessionStorage.getItem("sp-demo-quick") ?? 0) || 1;
 const frame = () => new Promise<number>(requestAnimationFrame);
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
 /** Slow, quick, slow: how a hand moves. */
 export const ease = (t: number): number => t * t * t * (t * (6 * t - 15) + 10);
 
-export function makeGhost(speed: number) {
+export function makeGhost() {
   const touch = window.matchMedia("(pointer: coarse)").matches;
   const el = document.createElement("i");
   el.setAttribute("data-demo-tools", "");
+  el.ariaHidden = "true";
   el.className = "sp-hand";
   el.dataset.kind = touch ? "finger" : "pointer";
   let x = window.innerWidth * 0.62;
@@ -27,15 +33,16 @@ export function makeGhost(speed: number) {
   const show = () => {
     clearTimeout(idle);
     el.dataset.seen = "";
-    idle = setTimeout(() => delete el.dataset.seen, IDLE_MS / Math.max(0.5, speed));
+    idle = setTimeout(() => delete el.dataset.seen, IDLE_MS * Math.min(2, quick()));
   };
 
   return {
     at: (nx: number, ny: number) => (show(), at(nx, ny)),
     async to(nx: number, ny: number, signal: AbortSignal, brisk = false): Promise<void> {
+      if (isRushed()) return at(nx, ny);
       const [fromX, fromY] = [x, y];
       const far = Math.hypot(nx - fromX, ny - fromY);
-      const ms = clamp((brisk ? 90 : 260) + far * (brisk ? 0.7 : 0.95), 90, 900) / speed;
+      const ms = clamp((brisk ? 90 : 260) + far * (brisk ? 0.7 : 0.95), 90, 900) * quick();
       const began = performance.now();
       show();
       for (let t = 0; t < 1 && !signal.aborted;) {
@@ -54,6 +61,7 @@ export function makeGhost(speed: number) {
     up() {
       show();
       delete el.dataset.down;
+      if (isRushed()) return;
       const ring = document.createElement("i");
       ring.className = "sp-hand-ring";
       ring.setAttribute("data-demo-tools", "");
@@ -89,7 +97,8 @@ export async function glide(
   const end = clamp(to, 0, scroller.scrollHeight - scroller.clientHeight);
   const way = end - from;
   if (Math.abs(way) < 3) return;
-  const time = ms ?? clamp(420 + Math.abs(way) * 0.55, 420, 1300);
+  if (isRushed()) return void scroller.scrollTo({ top: end, behavior: "instant" });
+  const time = (ms ?? clamp(420 + Math.abs(way) * 0.55, 420, 1300)) * quick();
   const began = performance.now();
   for (let t = 0; t < 1 && !signal.aborted;) {
     t = Math.min(1, ((await frame()) - began) / time);

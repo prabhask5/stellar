@@ -53,7 +53,7 @@ describe("migration bundle", () => {
 
   it("produces one paste-able script", () => {
     const sql = fullMigrationSql();
-    expect(sql.startsWith("-- Stellar Planner")).toBe(true);
+    expect(sql.startsWith("-- Stellar")).toBe(true);
     expect(sql).toContain("sp_schema_version");
     expect(sql.trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
   });
@@ -81,7 +81,19 @@ describe.skipIf(!available)("migration runner", () => {
 
   it("the full script can be pasted repeatedly", async () => {
     await db.query(fullMigrationSql());
+    // On a database that has been used: the log knows words that older steps do not.
+    const owner = await db.query(
+      "insert into auth.users (id, email) values (gen_random_uuid(), 'log@stellar.local') returning id",
+    );
+    const { id } = owner.rows[0] as { id: string };
+    await db.query(
+      "insert into public.sp_auth_events (user_id, kind) values ($1, 'passcode_success')",
+      [id],
+    );
     await db.query(fullMigrationSql());
+    const log = await db.query("select kind from public.sp_auth_events where user_id = $1", [id]);
+    await db.query("delete from auth.users where id = $1", [id]);
+    expect(log.rows).toEqual([{ kind: "passcode_success" }]);
     const r = await db.query(
       "select max(version)::int as v, count(*)::int as n from public.sp_schema_version",
     );

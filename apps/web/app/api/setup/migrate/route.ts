@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: NextRequest) {
   try {
-    await guardSetup(req);
+    await guardSetup(req, { tokens: true });
   } catch (err) {
     return toErrorResponse(err);
   }

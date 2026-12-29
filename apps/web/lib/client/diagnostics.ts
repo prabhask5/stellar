@@ -47,6 +47,7 @@ function pathOf(input: RequestInfo | URL): string {
   try {
     const url = new URL(
       typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+      window.location.origin,
     );
     return url.pathname;
   } catch {

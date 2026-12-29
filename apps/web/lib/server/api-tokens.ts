@@ -12,7 +12,7 @@ import { adminClient, decodeJwt, statelessClient } from "./supabase";
 /**
  * API tokens: how a Shortcut, a script or another program of the owner's calls the API. A token
  * does not expire, can be revoked at once, and is kept as its SHA-256 only. (A token is 256 random
- * bits, so unlike the PIN it needs no slow hash.)
+ * bits, so unlike the passcode it needs no slow hash.)
  */
 export const TOKEN_PREFIX = "sp_";
 const COLUMNS = "id, name, hint, last_used_at, created_at";
@@ -70,7 +70,7 @@ export async function revokeToken(id: string): Promise<boolean> {
   return true;
 }
 
-/** Which token this is, and the device it has registered. Refuses one that is not known, or was revoked. */
+/** Which token this is, and the device it has registered. Refuses one that is not known, or was stopped. */
 export async function knownToken(
   req: NextRequest,
   token: string,
@@ -93,7 +93,7 @@ export async function knownToken(
         "Too many requests. Wait a moment and try again.",
         limited.retryAfterSeconds,
       );
-    throw new ApiError("unauthorized", "That API token isn't known, or was revoked.");
+    throw new ApiError("unauthorized", "That API token isn't known, or was stopped.");
   }
   // Once a minute is enough to say when it was last used.
   if (Date.now() - Date.parse(data.last_used_at ?? "1970-01-01") > 60_000) {

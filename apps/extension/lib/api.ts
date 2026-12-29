@@ -3,12 +3,11 @@ import { normalizeAppUrl } from "@stellar/shared/normalize";
 export interface InstanceInfo {
   name: string;
   version: string;
-  apiVersion: number;
   configured: boolean;
   supabaseUrl: string | null;
   supabaseAnonKey: string | null;
-  /** Not said by an older planner, nor until it has seen the PIN once. */
-  pinLength?: number | null;
+  /** Not said by an older planner, nor until it has seen the passcode once. */
+  passcode_length?: number | null;
 }
 
 export class ApiError extends Error {
@@ -21,7 +20,7 @@ export class ApiError extends Error {
   }
 }
 
-/** Step 1 of connecting: confirm that the address is a Stellar Planner instance. */
+/** Step 1 of connecting: confirm that the address is a Stellar instance. */
 export async function findInstance(
   input: string,
 ): Promise<{ appUrl: string; instance: InstanceInfo }> {
@@ -37,45 +36,45 @@ export async function findInstance(
       `Can't reach ${new URL(appUrl).host}. Check the address and your connection.`,
     );
   }
-  if (!res.ok)
-    throw new ApiError("not_found", "That address answered, but it isn't Stellar Planner.");
+  if (!res.ok) throw new ApiError("not_found", "That address answered, but it isn't Stellar.");
   const instance = (await res.json().catch(() => null)) as InstanceInfo | null;
-  if (!instance || instance.name !== "Stellar Planner")
-    throw new ApiError("not_found", "That address answered, but it isn't Stellar Planner.");
+  // (Its name was longer once, and still is for an extension: the planner's instance route.)
+  if (!instance || !/^Stellar( Planner)?$/.test(instance.name))
+    throw new ApiError("not_found", "That address answered, but it isn't Stellar.");
   if (!instance.configured || !instance.supabaseUrl || !instance.supabaseAnonKey) {
     throw new ApiError(
       "not_configured",
-      "This Stellar Planner hasn't been set up yet. Open it in a tab and finish setup first.",
+      "This Stellar hasn't been set up yet. Open it in a tab and finish setup first.",
     );
   }
   return { appUrl, instance };
 }
 
-export interface PinSession {
+export interface PasscodeSession {
   access_token: string;
   refresh_token: string;
   expires_at: number;
   user_id: string;
 }
 
-/** Step 2: exchange the PIN for a Supabase session. */
-export async function pinLogin(
+/** Step 2: exchange the passcode for a Supabase session. */
+export async function passcodeLogin(
   appUrl: string,
-  pin: string,
+  passcode: string,
   deviceName: string,
-): Promise<{ session: PinSession; deviceId: string | null }> {
+): Promise<{ session: PasscodeSession; deviceId: string | null }> {
   let res: Response;
   try {
-    res = await fetch(`${appUrl}/api/v1/auth/pin`, {
+    res = await fetch(`${appUrl}/api/v1/auth/passcode`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pin, device: { name: deviceName, kind: "extension" } }),
+      body: JSON.stringify({ passcode, device: { name: deviceName, kind: "extension" } }),
     });
   } catch {
-    throw new ApiError("network", "Can't reach your Stellar Planner. Check your connection.");
+    throw new ApiError("network", "Can't reach your Stellar. Check your connection.");
   }
   const body = (await res.json().catch(() => null)) as {
-    session?: PinSession;
+    session?: PasscodeSession;
     device_id?: string | null;
     error?: { code: string; message: string; retry_after_seconds?: number };
   } | null;

@@ -14,7 +14,7 @@ const failQueue: { message: string; code?: string; status?: number }[] = [];
 /** The next call answers with no row (a guarded update that matched nothing). */
 let emptyNext = false;
 /** What a row says when it is read. */
-let rowNow: Record<string, unknown> | null = null;
+let rowNow: Record<string, unknown> | "gone" | null = null;
 let now = 1_000_000;
 
 function builder(table: string) {
@@ -29,7 +29,11 @@ function builder(table: string) {
       return Promise.resolve({ data: null, error, status: error.status ?? 400 });
     }
     if (call.method === "select" && rowNow)
-      return Promise.resolve({ data: rowNow, error: null, status: 200 });
+      return Promise.resolve({
+        data: rowNow === "gone" ? null : rowNow,
+        error: null,
+        status: 200,
+      });
     if (emptyNext) {
       emptyNext = false;
       return Promise.resolve({ data: null, error: null, status: 200 });
@@ -96,15 +100,18 @@ const {
   flush,
   hasPending,
   hasPendingFor,
+  merge,
   opRowKey,
   pendingOps,
   resetOutbox,
 } = await import("@web/lib/client/outbox");
+const { readKept } = await import("@web/lib/client/kept");
 const { useSync } = await import("@web/lib/client/sync-store");
 
 const settled: string[] = [];
 const rejected: string[] = [];
 const conflicts: string[] = [];
+const twice: { column: string; stands: string; other: string; mine: boolean }[] = [];
 
 async function drain(): Promise<void> {
   for (let i = 0; i < 20; i++) {
@@ -120,6 +127,7 @@ beforeEach(() => {
   settled.length = 0;
   rejected.length = 0;
   conflicts.length = 0;
+  twice.length = 0;
   failNext = null;
   failQueue.length = 0;
   emptyNext = false;
@@ -129,6 +137,10 @@ beforeEach(() => {
     onSuccess: (item) => settled.push(item.op.kind),
     onError: (item) => rejected.push(item.op.kind),
     onConflict: (item) => conflicts.push(item.op.kind),
+    onTwice: (_, found) =>
+      twice.push(
+        ...found.map(({ column, stands, other, mine }) => ({ column, stands, other, mine })),
+      ),
   });
 });
 
@@ -163,24 +175,27 @@ describe("outbox", () => {
     });
   });
 
-  it("guards an update that waited offline with updated_at, but not a fresh one", async () => {
-    enqueue({ kind: "update", table: "sp_tasks", id: "a", patch: { name: "now" } });
+  it("writes over nothing it has not seen: an update says which version of the row it was made on", async () => {
+    const base = "2026-12-28T10:00:00.123456+00:00";
+    enqueue({ kind: "update", table: "sp_tasks", id: "a", patch: { name: "now" }, base });
     await drain();
-    expect(calls[0]?.filters).toEqual([["eq", "id", "a"]]);
+    expect(calls[0]?.filters).toEqual([
+      ["eq", "id", "a"],
+      ["lte", "updated_at", base],
+    ]);
 
+    // One from before there was that goes by the time it was made, however late it is sent.
     calls.length = 0;
     failNext = { message: "TypeError: Failed to fetch" };
     enqueue({ kind: "update", table: "sp_tasks", id: "a", patch: { name: "made offline" } });
     await vi.waitFor(() => expect(useSync.getState().online).toBe(false));
     expect(pendingOps()).toHaveLength(1);
-    // Twenty seconds later the connection is back.
     now += 20_000;
     await drain();
-    const replay = calls[calls.length - 1];
-    expect(replay?.filters[0]).toEqual(["eq", "id", "a"]);
-    expect(replay?.filters[1]?.[0]).toBe("lte");
-    expect(replay?.filters[1]?.[1]).toBe("updated_at");
-    expect(replay?.filters[1]?.[2]).toBe(new Date(1_000_000).toISOString());
+    expect(calls.at(-1)?.filters).toEqual([
+      ["eq", "id", "a"],
+      ["lte", "updated_at", new Date(1_000_000).toISOString()],
+    ]);
     expect(useSync.getState().online).toBe(true);
   });
 
@@ -273,12 +288,13 @@ describe("outbox", () => {
     ]);
   });
 
-  it("P1-011: a guarded update that matches nothing is a conflict, not a success", async () => {
+  it("P1-011: a change to a row that is gone is a conflict, not a success", async () => {
     failNext = { message: "TypeError: Failed to fetch" };
     enqueue({ kind: "update", table: "sp_tasks", id: "a", patch: { completed: true } });
     enqueue({ kind: "update", table: "sp_tasks", id: "a", patch: { name: "later" } });
     await offline();
     emptyNext = true;
+    rowNow = "gone";
     await drain();
     expect(conflicts).toEqual(["update"]);
     // What followed on that row is still checked against the other device's change.
@@ -299,6 +315,110 @@ describe("outbox", () => {
     expect(conflicts).toEqual([]);
     expect(settled).toEqual(["update", "update"]);
     expect(calls[2]?.filters.map((f) => f[0])).toEqual(["eq"]);
+  });
+
+  // ── the same row, changed on two devices ─────────────────────────────────
+  const both = async (
+    patch: Record<string, unknown>,
+    was: Record<string, unknown>,
+    theirs: Record<string, unknown>,
+  ) => {
+    emptyNext = true; // theirs moved updated_at, so the first try finds nothing
+    rowNow = { id: "a", ...theirs };
+    const base = new Date(500_000).toISOString();
+    enqueue({ kind: "update", table: "sp_tasks", id: "a", patch, was, base });
+    await drain();
+    return calls.filter((c) => c.method === "update").at(-1)?.args[0];
+  };
+  const LATER = new Date(2_000_000).toISOString();
+  const EARLIER = new Date(700_000).toISOString();
+
+  it("puts together what each of two devices changed", async () => {
+    const wrote = await both(
+      { completed: true },
+      { completed: false },
+      { name: "Theirs", completed: false, updated_at: LATER },
+    );
+    expect(wrote).toEqual({ completed: true });
+    // On the version that was looked at, so a third one is not written over either.
+    expect(calls.at(-1)?.filters).toEqual([
+      ["eq", "id", "a"],
+      ["lte", "updated_at", LATER],
+    ]);
+    expect(twice).toEqual([]);
+    expect(settled).toEqual(["update"]);
+  });
+
+  it("the same words changed on two: the later stand, the others are kept, and it is told", async () => {
+    const wrote = await both(
+      { name: "Mine" },
+      { name: "Before" },
+      { name: "Theirs", updated_at: EARLIER },
+    );
+    expect(wrote).toEqual({ name: "Mine" });
+    expect(twice).toEqual([{ column: "name", stands: "Mine", other: "Theirs", mine: false }]);
+
+    twice.length = 0;
+    calls.length = 0;
+    await both({ name: "Mine" }, { name: "Before" }, { name: "Theirs", updated_at: LATER });
+    // Nothing of ours is left to write.
+    expect(calls.filter((c) => c.method === "update")).toHaveLength(1);
+    expect(twice).toEqual([{ column: "name", stands: "Theirs", other: "Mine", mine: true }]);
+    expect(rejected).toEqual([]);
+  });
+
+  it("a tick or a date changed on two is the later one's, and nobody is told", async () => {
+    const was = { completed: false, due_date: null };
+    const patch = { completed: true, due_date: "2026-12-30" };
+    const theirs = { completed: null, due_date: "2026-12-31" };
+    expect(await both(patch, was, { ...theirs, updated_at: EARLIER })).toEqual(patch);
+    calls.length = 0;
+    await both(patch, was, { ...theirs, updated_at: LATER });
+    expect(calls.filter((c) => c.method === "update")).toHaveLength(1);
+    expect(twice).toEqual([]);
+  });
+
+  it("the same words written on two are no two versions", () => {
+    const op = {
+      kind: "update",
+      table: "sp_tasks",
+      id: "a",
+      patch: { name: "Same" },
+      was: { name: "x" },
+    };
+    const item = { id: "1", at: 1_000_000, op } as Parameters<typeof merge>[0];
+    expect(merge(item, { name: "Same", updated_at: LATER })).toEqual({ patch: {}, twice: [] });
+  });
+
+  it("what the server refuses is kept, with the words of it and why", async () => {
+    failNext = { message: "That is too long.", code: "23514", status: 400 };
+    enqueue({ kind: "insert", table: "sp_tasks", row: { id: "bad", name: "A name" } });
+    await drain();
+    expect(readKept()[0]).toMatchObject({
+      kind: "refused",
+      words: "A name",
+      why: "That is too long.",
+    });
+    expect(useSync.getState().refused).toBeGreaterThan(0);
+  });
+
+  it("tries again after a second, then doubles up to thirty", async () => {
+    vi.useFakeTimers();
+    try {
+      for (let i = 0; i < 8; i++) failQueue.push({ message: "TypeError: Failed to fetch" });
+      enqueue({ kind: "insert", table: "sp_tasks", row: { id: "a" } });
+      await vi.advanceTimersByTimeAsync(0);
+      const at: number[] = [];
+      for (let ms = 0, seen = calls.length; ms < 130_000; ms += 500) {
+        if (calls.length > seen) at.push(ms);
+        seen = calls.length;
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      const waits = at.map((t, i) => Math.round((t - (at[i - 1] ?? 0)) / 1000));
+      expect(waits.slice(0, 7)).toEqual([1, 2, 4, 8, 16, 30, 30]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("P0-002: a database error behind a 500 is dropped and the queue carries on", async () => {

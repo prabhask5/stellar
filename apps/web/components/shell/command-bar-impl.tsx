@@ -4,6 +4,7 @@ import { isBlockingActive, phaseLabel } from "@stellar/shared";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
 import { type ComponentType, useEffect, useMemo, useRef, useState } from "react";
+import { toSettingsList } from "@/lib/client/settings-list";
 import { here } from "@/lib/client/demo";
 import { cx } from "@/components/ui/cx";
 import {
@@ -18,7 +19,7 @@ import {
 import { timerAction } from "@/lib/client/data/focus";
 import { useFocus } from "@/lib/client/data/hooks";
 import { createTaskForToday } from "@/lib/client/data/tasks";
-import { toast } from "@/lib/client/toast";
+import { said } from "@/lib/client/messages";
 import { useUi } from "@/lib/client/ui-store";
 import { NAV } from "./nav";
 
@@ -60,7 +61,7 @@ export function CommandBar() {
         keywords: "",
         run: () => {
           createTaskForToday({ name: text });
-          toast("Task added for today", { tone: "success" });
+          said("Added for today.");
         },
       });
     }
@@ -123,7 +124,10 @@ export function CommandBar() {
       label: "Go to Settings",
       icon: GearIcon,
       keywords: "settings preferences",
-      run: () => router.push(here("/settings")),
+      run: () => {
+        router.push(here("/settings"));
+        toSettingsList();
+      },
     });
 
     if (!text) return list;
@@ -221,11 +225,6 @@ export function CommandBar() {
                 {c.hint && <span className="shrink-0 text-caption text-fg-2">{c.hint}</span>}
               </li>
             ))}
-            {commands.length === 0 && (
-              <li className="px-3 py-6 text-center text-subhead text-fg-2">
-                Nothing matches that.
-              </li>
-            )}
           </ul>
         </Dialog.Content>
       </Dialog.Portal>

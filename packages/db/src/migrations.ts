@@ -30,16 +30,31 @@ export function migrationSql(m: Migration): string {
   return `begin;\n${VERSION_TABLE_SQL}\n${m.sql}\n${recordVersionSql(m.version)}\ncommit;`;
 }
 
+// Run again on a database that is newer, an older step would refuse what the sign-in log has learned
+// to say since. So the log steps aside until every step has run.
+const LOG_ASIDE_SQL = `do $$ begin
+  if to_regclass('public.sp_auth_events') is not null then
+    create temp table sp__log on commit drop as select * from public.sp_auth_events;
+    delete from public.sp_auth_events;
+  end if;
+end $$;`;
+const LOG_BACK_SQL = `do $$ begin
+  if to_regclass('pg_temp.sp__log') is not null then
+    insert into public.sp_auth_events select * from pg_temp.sp__log;
+  end if;
+end $$;`;
+
 /**
  * Every migration as one script, for pasting into the Supabase Studio SQL
  * editor. Each migration is idempotent, so running the script twice is safe.
  */
 export function fullMigrationSql(): string {
   const parts = [
-    "-- Stellar Planner: full database setup.",
+    "-- Stellar: full database setup.",
     "-- Paste into your Supabase Studio SQL editor and run. Safe to run more than once.",
     "begin;",
     VERSION_TABLE_SQL,
+    LOG_ASIDE_SQL,
   ];
   for (const m of MIGRATIONS) {
     parts.push(
@@ -48,7 +63,7 @@ export function fullMigrationSql(): string {
       recordVersionSql(m.version),
     );
   }
-  parts.push("commit;", "notify pgrst, 'reload schema';", "");
+  parts.push(LOG_BACK_SQL, "commit;", "notify pgrst, 'reload schema';", "");
   return parts.join("\n");
 }
 

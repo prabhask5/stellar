@@ -27,12 +27,12 @@ function changeable(): void {
     throw new ApiError("conflict", "The Apple key is set in the server's environment.");
 }
 
-export const GET = api(async (req) => status(await authenticate(req)));
+export const GET = api(async (req) => status(await authenticate(req, { tokens: true })));
 
 /** Stores the key. It goes into the encrypted config and never comes back out. */
 export const PUT = api(async (req) => {
   // Changes the server's own configuration, so the auth server is asked about the token.
-  const auth = await authenticate(req, { verify: true });
+  const auth = await authenticate(req, { verify: true, tokens: true });
   changeable();
   const body = zApplePushKey.parse(await readJson(req));
   const problem = appleKeyProblem(body.key);
@@ -44,7 +44,7 @@ export const PUT = api(async (req) => {
 });
 
 export const DELETE = api(async (req) => {
-  const auth = await authenticate(req, { verify: true });
+  const auth = await authenticate(req, { verify: true, tokens: true });
   changeable();
   updateStoredConfig({ applePush: null });
   return status(auth);

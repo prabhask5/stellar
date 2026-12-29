@@ -146,7 +146,7 @@ test.describe("tasks", () => {
     await page.getByRole("button", { name: "Move all to today" }).click();
     await expect(page.getByText("Overdue ·")).toBeHidden();
     await expect(page.getByText("Today · 7")).toBeVisible();
-    await expect(page.getByText("Moved 3 tasks to today")).toBeVisible();
+    await expect(page.getByText("3 tasks moved to today.")).toBeVisible();
     await expect
       .poll(
         async () =>
@@ -186,7 +186,7 @@ test.describe("tasks", () => {
     await expect(row).toBeVisible();
     await expect(row).toBeHidden({ timeout: 3000 });
     await expect(page.getByText("Today · 3")).toBeVisible();
-    await expect(page.getByText("Task completed")).toBeVisible();
+    await expect(page.getByText("One task done.")).toBeVisible();
     await expect
       .poll(
         async () =>
@@ -345,8 +345,8 @@ test.describe("tasks", () => {
       .click();
     await page.getByTestId("list-detail").getByRole("button", { name: "Edit list" }).click();
     await page.getByRole("button", { name: "Delete" }).click();
-    await expect(page.getByText("Its 2 tasks are deleted with it.")).toBeVisible();
-    await page.getByRole("button", { name: "Delete" }).last().click();
+    await expect(page.getByText("Its 2 tasks go with it.")).toBeVisible();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete the list" }).click();
     await expect(page.getByTestId("list-detail")).toBeHidden();
     await expect
       .poll(
@@ -477,7 +477,7 @@ test.describe("tasks", () => {
 
     await swipe("Draft Q1 roadmap", -150);
     await page.getByRole("button", { name: "Delete “Draft Q1 roadmap”" }).click();
-    await expect(page.getByText("Task deleted")).toBeVisible();
+    await expect(page.locator(".sp-message").filter({ hasText: "deleted." })).toBeVisible();
     await expect
       .poll(
         async () =>

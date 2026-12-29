@@ -519,7 +519,7 @@ var StellarBase = (() => {
   };
   return __toCommonJS(base_exports);
 })();
-/* The upgraded sky for Stellar Planner. The galaxy, its camera and its maths (StellarBase) are the
+/* The upgraded sky for Stellar. The galaxy, its camera and its maths (StellarBase) are the
    app's own, unchanged. New here: everything around the galaxy, and events that the whole universe
    answers. Plain WebGL2, no library. */
 {

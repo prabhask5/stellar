@@ -44,6 +44,11 @@
   --color-warning: var(--sp-warning);
   --color-success: var(--sp-success);
   --color-danger: var(--sp-danger);
+  --color-danger-key: var(--sp-danger-key);
+  --color-said: var(--sp-said);
+  --color-key: var(--sp-key);
+  --color-message: var(--sp-message);
+  --color-bar: var(--sp-bar);
   --font-sans: var(--sp-font);
   --spacing: 4px;
   --radius-*: initial;
@@ -118,7 +123,7 @@
   --text-timer-block--font-weight: 200;
   --text-timer-block--letter-spacing: -0.045em;
   --breakpoint-*: initial;
-  --breakpoint-md: 768px;
+  --breakpoint-md: 900px;
   --breakpoint-lg: 1024px;
   --breakpoint-xl: 1440px;
   --shadow-glow: var(--sp-glow);

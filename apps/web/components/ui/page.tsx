@@ -10,6 +10,7 @@ import {
 } from "react";
 import { loadLight, withLight } from "@/lib/client/light";
 import { useSync } from "@/lib/client/sync-store";
+import { isWide } from "@/lib/client/wide";
 import { cx } from "./cx";
 
 /** A page whose data arrives this quickly simply shows it. */
@@ -75,7 +76,7 @@ export function Page({
   useEffect(() => {
     const main = ref.current;
     if (!main || typeof IntersectionObserver === "undefined") return;
-    if (window.matchMedia("(min-width: 768px)").matches) return;
+    if (isWide()) return;
     const h1 = main.querySelector("h1");
     if (titleEl.current) titleEl.current.textContent = (h1?.textContent ?? "").trim();
     if (!h1 || h1 === watched.current) return;

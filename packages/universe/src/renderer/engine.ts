@@ -240,6 +240,13 @@ export class Engine {
   /** Until then something is going on that wants every frame the screen can show. */
   private busyUntil = 0;
 
+  /** Its own time stands still while it is held: how long it has been, and since when. */
+  private stood = 0;
+  private held: { how: "still" | "unseen"; since: number } | null = null;
+  private clock(): number {
+    return (this.held?.since ?? performance.now()) - this.stood;
+  }
+
   private readonly askBound = () => void this.requestFrame(this.tickBound);
 
   constructor(canvas: OffscreenCanvas | HTMLCanvasElement, post: (message: FromEngine) => void) {
@@ -283,10 +290,10 @@ export class Engine {
 
   handle(message: ToEngine): void {
     if (this.disposed) return;
-    if (message.type !== "probe") this.busyUntil = performance.now() + BUSY_MS;
+    if (message.type !== "probe") this.busyUntil = this.clock() + BUSY_MS;
     switch (message.type) {
       case "init": {
-        this.startedAt = performance.now();
+        this.startedAt = this.clock();
         this.cssWidth = message.width;
         this.cssHeight = message.height;
         this.dpr = message.dpr;
@@ -376,17 +383,18 @@ export class Engine {
         this.invalidate();
         return;
       case "event": {
+        if (this.held?.how === "unseen") return;
         const origin =
           message.u === undefined || message.v === undefined
             ? null
             : { u: message.u, v: message.v };
-        this.player.offer(message.event, origin, this.stage.targetCount, performance.now());
+        this.player.offer(message.event, origin, this.stage.targetCount, this.clock());
         this.wake();
         return;
       }
       case "input": {
         if (!this.page.interactive || this.still) return;
-        const now = performance.now();
+        const now = this.clock();
         const input = message.input;
         if (input.type === "grab") this.camera.grab(now);
         else if (input.type === "drag") this.camera.drag(input.dx, input.dy, now);
@@ -404,6 +412,9 @@ export class Engine {
         // Coming back: draw one frame whatever the mode. Safari can hand back a blank canvas.
         if (this.visible) this.invalidate();
         return;
+      case "hold":
+        this.hold(message.how);
+        return;
       case "probe":
         this.post({ type: "probe", id: message.id, ...this.inspect() });
         return;
@@ -411,6 +422,21 @@ export class Engine {
         this.dispose();
         return;
     }
+  }
+
+  private hold(how: false | "still" | "unseen"): void {
+    if (how === (this.held?.how ?? false)) return;
+    const now = performance.now();
+    if (this.held) {
+      this.stood += now - this.held.since;
+      const unseen = this.held.how === "unseen";
+      this.held = null;
+      if (unseen && !how) this.standAt(this.page);
+    }
+    if (how) this.held = { how, since: now };
+    // The first frame after it is no long one.
+    this.lastLive = false;
+    if (!how) this.invalidate();
   }
 
   /** The camera at a place, with no way there. */
@@ -733,7 +759,7 @@ export class Engine {
   }
 
   private wake(): void {
-    if (this.scheduled || this.disposed || !this.visible) return;
+    if (this.scheduled || this.disposed || !this.visible || this.held) return;
     this.scheduled = true;
     if (this.rest > 0) setTimeout(this.askBound, this.rest);
     else this.requestFrame(this.tickBound);
@@ -761,9 +787,10 @@ export class Engine {
     return !this.still;
   }
 
-  private tick(now: number): void {
+  private tick(at: number): void {
     this.scheduled = false;
-    if (this.disposed || !this.visible) return;
+    if (this.disposed || !this.visible || this.held) return;
+    const now = at - this.stood;
     const gl = this.gl;
     if (this.lost || gl.isContextLost()) {
       // Safari does not always send the restored event to a worker: look again shortly.
@@ -775,7 +802,7 @@ export class Engine {
       return;
     }
     if (!this.targets) return;
-    const began = performance.now();
+    const began = this.clock();
     const live = this.live;
     const gap = now - this.lastTick;
     if (live && this.lastLive && gap < this.pace(began)) return this.wake();
@@ -830,7 +857,7 @@ export class Engine {
     }
     drawDevices(stage);
     this.standing = this.particles.count;
-    const playing = this.player.draw(stage, performance.now()) > 0;
+    const playing = this.player.draw(stage, this.clock()) > 0;
     const hasFx = this.particles.count > this.standing;
     if (live) this.waves.step(dt);
     this.coreBoost = Math.max(0.2, 1 + 0.3 * this.focusLevel + stage.boost + stage.core);
@@ -880,7 +907,7 @@ export class Engine {
         this.frameMs = this.frameMs === 0 ? took : this.frameMs * 0.95 + took * 0.05;
         if (this.probe.frame(took)) this.judge();
       }
-      const work = performance.now() - began;
+      const work = this.clock() - began;
       this.workMs = this.workMs === 0 ? work : this.workMs * 0.95 + work * 0.05;
       if (!this.announced) {
         this.announced = true;
@@ -889,7 +916,7 @@ export class Engine {
           tier: this.plan.current,
           still: this.still,
           hdr: this.hdr,
-          firstFrameMs: performance.now() - this.startedAt,
+          firstFrameMs: this.clock() - this.startedAt,
         });
       }
     }

@@ -1,3 +1,6 @@
+import type { NextRequest } from "next/server";
+import { ApiError, clientIp } from "./http";
+
 /** Small in-memory sliding-window limiter for the auth and setup endpoints. */
 interface Bucket {
   hits: number[];
@@ -38,4 +41,15 @@ export function rateLimit(
 
 export function resetRateLimits(): void {
   buckets.clear();
+}
+
+/** Refuses the request when this caller has made more than `perMinute` of its kind. */
+export function limit(req: NextRequest, kind: string, perMinute: number): void {
+  const { allowed, retryAfterSeconds } = rateLimit(`${kind}:${clientIp(req)}`, perMinute, 60_000);
+  if (!allowed)
+    throw new ApiError(
+      "rate_limited",
+      "Too many requests. Wait a moment and try again.",
+      retryAfterSeconds,
+    );
 }

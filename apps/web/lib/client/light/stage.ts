@@ -4,9 +4,10 @@
  * from its first frame, while its title, its glass and what is written on it come in.
  */
 import { calm, OUT, play, SOFT, SPRING } from "../motion";
+import { isWide } from "../wide";
 import { flare, heart, lightNow, panesMove, panesRest } from "./glass";
 
-const phone = (): boolean => window.innerWidth < 768;
+const phone = (): boolean => !isWide();
 const all = <T extends Element = HTMLElement>(root: ParentNode, selector: string): T[] => [
   ...root.querySelectorAll<T>(selector),
 ];

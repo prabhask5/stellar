@@ -39,6 +39,14 @@ async function hold(page: Page): Promise<() => void> {
   return open;
 }
 
+/** Nothing of the app is on this device, the first time the page is opened. */
+const clearDevice = (page: Page) =>
+  page.addInitScript(() => {
+    if (sessionStorage.getItem("flown")) return;
+    sessionStorage.setItem("flown", "1");
+    indexedDB.deleteDatabase("stellar-cache");
+  });
+
 test.describe("the light", () => {
   test.beforeAll(async ({ request }) => {
     await ensureConfigured(request);
@@ -49,12 +57,9 @@ test.describe("the light", () => {
     await signIn(context);
   });
 
-  test("the first time on a device you fly home, once; a tap lands at once", async ({ page }) => {
-    // `signIn` says that this device has been home before. Here it has not.
-    await page.addInitScript(() => {
-      if (!sessionStorage.getItem("flown")) localStorage.removeItem("sp-been-home");
-      sessionStorage.setItem("flown", "1");
-    });
+  test("on a device with nothing on it you fly home; a tap lands at once", async ({ page }) => {
+    // `signIn` leaves something on the device, as if it had been here before. Here there is nothing.
+    await clearDevice(page);
     await sql(
       `insert into sp_tasks (user_id, name, due_date) select ${OWNER}, 'Row ' || g, ${today} from generate_series(1, 30) g`,
     );
@@ -105,27 +110,31 @@ test.describe("the light", () => {
     // In WebKit, requests made under a service worker pass the routes of a test by.
     test.use({ serviceWorkers: "block" });
 
-    test("without an answer one card says so, and it heals by itself", async ({ page }) => {
+    test("without an answer a message says so, and it heals by itself", async ({ page }) => {
       let broken = true;
       await page.route("**/rest/v1/**", (route) =>
         broken ? route.fulfill({ status: 503, json: { message: "down" } }) : route.continue(),
       );
       await page.goto("/tasks");
-      const card = page.getByTestId("data-failed");
-      await expect(card).toContainText("Your server isn’t answering", { timeout: 30_000 });
+      const card = page.locator('.sp-message[data-about="signal"]');
+      await expect(card).toContainText("Your server isn’t answering.", { timeout: 30_000 });
       await expect(page.locator(".sp-comet")).toHaveCount(0);
       broken = false;
       await card.getByRole("button", { name: "Try now" }).click();
-      await expect(card).toHaveCount(0, { timeout: 15_000 });
+      await expect(card).toContainText("Back online.", { timeout: 15_000 });
       await expect(page.getByText("Nothing left in orbit today.")).toBeVisible();
     });
 
-    test("a page opened with the card already there has shapes, and no comet", async ({ page }) => {
+    test("a page opened with the message already there has shapes, and no comet", async ({
+      page,
+    }) => {
       await page.route("**/rest/v1/**", (route) =>
         route.fulfill({ status: 503, json: { message: "down" } }),
       );
       await page.goto("/tasks");
-      await expect(page.getByTestId("data-failed")).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator('.sp-message[data-about="signal"]')).toBeVisible({
+        timeout: 30_000,
+      });
       await page.getByRole("link", { name: "Goals" }).filter({ visible: true }).click();
       await expect(page).toHaveURL(/\/goals$/);
       // The two come together, so with the shapes there, a comet would be there as well.
@@ -235,13 +244,14 @@ test.describe("the light", () => {
     await expect(page.getByTestId("today-tab")).toContainText("Later");
     // The parts that say so load when the browser is idle; a late "connected" would say online.
     await live;
-    await expect(page.locator("[data-toasts]")).toBeAttached();
     await goOffline(context, page);
-    await expect(page.getByText("You're offline. Keep going.")).toBeVisible();
+    await expect(page.getByText("No signal.")).toBeVisible();
     await page.getByRole("checkbox", { name: "Complete “Later”" }).click();
     await expect(page.locator(".sp-wait")).toHaveCount(1);
     await goOnline(context, page);
-    await expect(page.getByText("Back online. 1 sent.")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(".sp-message").filter({ hasText: "1 sent." })).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(page.locator(".sp-wait")).toHaveCount(0);
     await expect
       .poll(async () => (await sql(`select completed from sp_tasks where name = 'Later'`))[0])
@@ -280,7 +290,7 @@ test.describe("the light", () => {
     await page.getByRole("button", { name: "Resume" }).click();
     await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
     await page.keyboard.press("Space");
-    await expect(page.getByTestId("timer-caption")).toHaveText("Paused");
+    await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
     await page.keyboard.press("Space");
     await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
     await expect(html(page)).toHaveAttribute("data-cinema", "");

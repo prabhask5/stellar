@@ -7,8 +7,8 @@ import { installable } from "@/lib/page-metadata";
  * which; what makes them the demo is their address (lib/paths.ts).
  */
 export const metadata: Metadata = {
-  title: { default: "Stellar Planner demo", template: "%s · Stellar Planner demo" },
-  description: "Try Stellar Planner with sample data. Nothing you do is saved.",
+  title: "Stellar demo",
+  description: "Try Stellar with sample data. Nothing you do is saved.",
   ...installable(true),
 };
 

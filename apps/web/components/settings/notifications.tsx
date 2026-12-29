@@ -1,10 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { Button } from "@/components/ui/button";
-import { GroupedList, ListRow } from "@/components/ui/grouped-list";
-import { BellIcon } from "@/components/ui/icons";
+import { Key } from "@/components/ui/key";
 import { Switch } from "@/components/ui/switch";
+import { failed, said } from "@/lib/client/messages";
 import {
   describeTest,
   disablePush,
@@ -14,9 +13,9 @@ import {
   sendTestPush,
   syncPush,
 } from "@/lib/client/push";
-import { toast, toastError } from "@/lib/client/toast";
+
 import { ApplePushRow } from "./apple-push";
-import { Section } from "./parts";
+import { Note, Row, Rows, Say } from "./parts";
 
 // One status for the whole app, so the switch in Settings and the prompt on Focus can never
 // disagree: both read this, and a change made through either updates both.
@@ -66,13 +65,13 @@ export function usePush() {
     try {
       if (on) {
         await enablePush();
-        toast("Notifications are on", { tone: "success" });
+        said("Notifications are on.");
       } else {
         await disablePush();
-        toast("Notifications are off");
+        said("Notifications are off.");
       }
     } catch (err) {
-      toastError(err instanceof Error ? err.message : "Could not change notifications.");
+      failed(err instanceof Error ? err.message : "Could not change notifications.");
     }
     setBusy(false);
     refresh();
@@ -81,10 +80,10 @@ export function usePush() {
 }
 
 const IOS_HINT =
-  "On iPhone and iPad, first add Stellar Planner to your Home Screen (Share, then Add to Home Screen). Notifications work from the installed app.";
+  "On iPhone and iPad, first add Stellar to your Home Screen (Share, then Add to Home Screen). Notifications work from the installed app.";
 
-/** Subscribe / unsubscribe for web push. Permission is only requested from this button, never on load. */
-export function NotificationsSection() {
+/** Subscribe / unsubscribe for web push. Permission is only requested from this switch, never on load. */
+export function Notifications() {
   const { status, busy, toggle } = usePush();
   const [testing, setTesting] = useState(false);
 
@@ -92,38 +91,35 @@ export function NotificationsSection() {
     setTesting(true);
     try {
       const { ok, message } = describeTest(await sendTestPush());
-      if (ok) toast(message, { tone: "success" });
-      else toastError(message);
+      (ok ? said : failed)(message);
     } catch {
-      toastError("Could not send a test notification.");
+      failed("A test could not be sent.");
     }
     setTesting(false);
   };
 
   return (
-    <Section
-      id="notifications"
-      title="Notifications"
-      description="A short notification when a focus phase or a break ends. Nothing else is ever sent, and there is no sound in the app itself."
-    >
-      <GroupedList>
+    <>
+      <Say>
+        A short notification when a focus phase or a break ends. Nothing else is ever sent, and the
+        app itself makes no sound.
+      </Say>
+      <Rows>
         {status?.support === "supported" || status === null ? (
-          <ListRow
-            as="label"
+          <Row
             htmlFor="set-push"
-            leading={<BellIcon size={20} />}
-            title="Phase-end notifications"
-            subtitle={
+            name="When a phase ends"
+            about={
               status?.permission === "denied"
-                ? "Blocked in your browser settings for this site."
+                ? "Your browser has it blocked for this address."
                 : status?.subscribed
-                  ? "On for this device."
-                  : "Off for this device."
+                  ? "On, for this device."
+                  : "Off, for this device."
             }
-            trailing={
+            end={
               <Switch
                 id="set-push"
-                label="Phase-end notifications"
+                label="When a phase ends"
                 checked={Boolean(status?.subscribed)}
                 disabled={busy || status === null}
                 onChange={(on) => void toggle(on)}
@@ -131,29 +127,26 @@ export function NotificationsSection() {
             }
           />
         ) : (
-          <div className="p-4 text-subhead text-fg-2" data-testid="push-unavailable">
+          <p className="py-4 text-[15px] leading-[21px] text-fg-2" data-testid="push-unavailable">
             {status.support === "needs-install"
               ? IOS_HINT
-              : "This browser does not support notifications for web apps."}
-          </div>
+              : "This browser has no notifications for web apps."}
+          </p>
         )}
         {status?.subscribed && (
-          <ListRow
-            title="Send a test"
-            subtitle="Arrives on every device that has notifications on."
-            trailing={
-              <Button variant="secondary" size="sm" loading={testing} onClick={test}>
+          <Row
+            name="Send a test"
+            about="It comes to every device that has them on."
+            end={
+              <Key small disabled={testing} onClick={() => void test()}>
                 Send
-              </Button>
+              </Key>
             }
           />
         )}
         <ApplePushRow />
-      </GroupedList>
-      {/* There while the browser is asked, too, so that nothing below it moves. */}
-      {(status === null || status.support === "supported") && (
-        <p className="px-1 text-footnote text-fg-2">{IOS_HINT}</p>
-      )}
-    </Section>
+      </Rows>
+      {(status === null || status.support === "supported") && <Note>{IOS_HINT}</Note>}
+    </>
   );
 }

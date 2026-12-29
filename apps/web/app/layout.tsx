@@ -3,11 +3,15 @@ import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import { DemoTools } from "@/components/demo/demo-tools";
 import { ManifestLink } from "@/components/shell/manifest-link";
+import { Ready } from "@/components/shell/ready";
 import { ServiceWorker } from "@/components/shell/service-worker";
 import { SettledViewport } from "@/components/shell/settled-viewport";
 import { TouchFeelLoader } from "@/components/shell/touch-feel-loader";
 import { Starfield } from "@/components/sky/starfield";
 import { UniverseHost } from "@/components/universe/universe-host";
+import { DEMO_SCRIPT } from "@/lib/client/demo";
+import { LOCK_SCRIPT } from "@/lib/client/lock";
+import { OPENING_SCRIPT } from "@/lib/opening-script";
 import { installable } from "@/lib/page-metadata";
 import "./globals.css";
 
@@ -24,12 +28,11 @@ const inter = localFont({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Stellar Planner", template: "%s · Stellar Planner" },
+  title: "Stellar",
   description: "Tasks, goals, routines and focus, with a galaxy of your own behind them.",
-  applicationName: "Stellar Planner",
+  applicationName: "Stellar",
   ...installable(false),
   formatDetection: { telephone: false, date: false, address: false, email: false },
-  other: { "mobile-web-app-capable": "yes" },
 };
 
 export const viewport: Viewport = {
@@ -50,8 +53,18 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       data-tier="auto"
       data-first=""
       style={{ backgroundColor: "#070615" }}
+      // The two scripts below mark it before React is there.
+      suppressHydrationWarning
     >
       <body>
+        <div id="sp-over" dangerouslySetInnerHTML={{ __html: "" }} suppressHydrationWarning />
+        {/* Before anything is painted: whether the app is locked, and how it opens. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: DEMO_SCRIPT + ";" + LOCK_SCRIPT + ";" + OPENING_SCRIPT,
+          }}
+        />
+        <Ready />
         <ManifestLink />
         <Starfield />
         <UniverseHost />

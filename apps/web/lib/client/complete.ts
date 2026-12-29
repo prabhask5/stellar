@@ -3,12 +3,12 @@ import { emitCosmic, originOf } from "@stellar/universe/bus";
 import { findRow, getRows } from "./cache";
 import { currentToday } from "./data/core";
 import { setTaskCompleted } from "./data/tasks";
-import { toast, UNDO_MS } from "./toast";
+import { UNDO_MS, undoable } from "./messages";
 import { LINGER_MS, useUi } from "./ui-store";
 
 let batch: string[] = [];
 let batchTimer: ReturnType<typeof setTimeout> | null = null;
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
+let sayTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** The sky answers the last task of the day once its own light has come back. */
 const CLEARED_AFTER_MS = 1300;
@@ -51,18 +51,19 @@ export function toggleTask(task: Pick<Task, "id" | "completed">, element?: Eleme
     batch = [];
     batchTimer = null;
   }, UNDO_MS + LINGER_MS);
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(() => {
     // Only what is still completed counts: some may have been taken back while lingering.
     const ids = batch.filter((id) => findRow("sp_tasks", id)?.completed);
     if (ids.length === 0) return;
-    toast(ids.length === 1 ? "Task completed" : `${ids.length} tasks completed`, {
-      id: "task-completed",
-      undo: () => {
+    undoable(
+      ids.length === 1 ? "One task done." : `${ids.length} tasks done.`,
+      () => {
         for (const id of ids) setTaskCompleted(id, false);
         batch = batch.filter((id) => !ids.includes(id));
       },
-    });
+      "done",
+    );
   }, LINGER_MS);
 }
 

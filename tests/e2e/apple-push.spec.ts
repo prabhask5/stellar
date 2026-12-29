@@ -10,7 +10,7 @@ import {
   clearLockout,
   ensureConfigured,
   expect,
-  PIN,
+  PASSCODE,
   sql,
   test,
   uniqueIp,
@@ -67,9 +67,9 @@ test.describe("Apple push", () => {
     await ensureConfigured(request);
     await wipeData();
     clearLockout();
-    const res = await request.post("/api/v1/auth/pin", {
+    const res = await request.post("/api/v1/auth/passcode", {
       headers: { "x-forwarded-for": uniqueIp() },
-      data: { pin: PIN, device: { name: "iPhone", kind: "ios" } },
+      data: { passcode: PASSCODE, device: { name: "iPhone", kind: "ios" } },
     });
     auth = `Bearer ${(await res.json()).session.access_token}`;
   });
@@ -99,7 +99,7 @@ test.describe("Apple push", () => {
     const text = await res.text();
     expect(JSON.parse(text)).toMatchObject({ configured: true, key_id: "ABCDE12345" });
     expect(text).not.toContain("PRIVATE");
-    expect((await (await request.get("/api/v1/instance")).json()).applePush).toBe(true);
+    expect((await (await request.get("/api/v1/instance")).json()).apple_push).toBe(true);
     // Nobody else may set it.
     const anon = await request.put("/api/v1/push/apple/key", { data: {}, headers: { cookie: "" } });
     expect(anon.status()).toBe(401);
@@ -138,7 +138,7 @@ test.describe("Apple push", () => {
     expect(mine.headers["apns-topic"]).toBe("app.example.stellar");
     expect(mine.headers["apns-push-type"]).toBe("alert");
     expect(mine.headers.authorization).toMatch(/^bearer [\w-]+\.[\w-]+\.[\w-]+$/);
-    expect(mine.body.aps.alert.title).toBe("Stellar Planner");
+    expect(mine.body.aps.alert.title).toBe("Stellar");
     expect(await sql("select 1 from public.sp_apple_tokens where token = $1", [gone])).toEqual([]);
   });
 

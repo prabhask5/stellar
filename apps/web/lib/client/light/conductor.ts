@@ -175,6 +175,34 @@ export function startConductor(): () => void {
   };
 }
 
+/** How long a line of light stands around what has changed. */
+const GLOW_MS = 1900;
+/** Something has changed in its place, by itself: a line of light around it, for a moment. */
+export function glow(row: HTMLElement | null, color = "var(--sp-accent)"): void {
+  const at = row?.querySelector<HTMLElement>(".sp-row") ?? row;
+  if (!at || document.hidden) return;
+  if (getComputedStyle(at).position === "static") at.style.position = "relative";
+  const light = document.createElement("i");
+  light.className = "sp-glow";
+  light.ariaHidden = "true";
+  light.style.setProperty("--c", color);
+  at.append(light);
+  play(
+    light,
+    [
+      { opacity: 0, transform: "scale(1.05)" },
+      { opacity: 1, transform: "none", offset: 0.18 },
+      { opacity: 1, transform: "none", offset: 0.6 },
+      { opacity: 0, transform: "none" },
+    ],
+    GLOW_MS,
+  );
+  setTimeout(() => light.remove(), GLOW_MS - 20);
+}
+/** Once the page has been drawn with the change in it. */
+const thenGlow = (key: string, color?: string): void =>
+  void setTimeout(() => glow(rowOf(key), color), 60);
+
 /**
  * Done on another device: a light falls out of that device's star onto the row, and when it
  * lands the row changes. Without a row to land on, `then` runs at once.
@@ -182,7 +210,10 @@ export function startConductor(): () => void {
 export function fall(key: string, device: string, then: () => void): void {
   const row = rowOf(key);
   const star = skyPlace().stars.get(device);
-  if (!row || !star || !skyPlace().drawn || calm() || document.hidden) return then();
+  if (!row || !star || !skyPlace().drawn || calm() || document.hidden) {
+    then();
+    return thenGlow(key, starColor(device));
+  }
   const color = starColor(device);
   const mark = row.querySelector("[role=checkbox], .sp-bar, .sp-stepper") ?? row;
   const from = [
@@ -190,14 +221,7 @@ export function fall(key: string, device: string, then: () => void): void {
     clamp(star.y, 0, 1) * window.innerHeight,
   ] as const;
   spark(from, middle(mark), color, 720, () => {
-    play(
-      row.querySelector(".sp-row") ?? row,
-      [
-        { background: `color-mix(in srgb, ${color} 26%, transparent)` },
-        { background: "transparent" },
-      ],
-      1600,
-    );
     then();
+    thenGlow(key, color);
   });
 }

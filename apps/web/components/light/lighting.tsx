@@ -11,8 +11,9 @@ import { useCollection, useFocus, useSettings, useTimeZone } from "@/lib/client/
 import { loadLight, withLight } from "@/lib/client/light";
 import { calm } from "@/lib/client/motion";
 import { serverNow } from "@/lib/client/session";
+import { isWide } from "@/lib/client/wide";
 
-const phone = () => window.innerWidth < 768;
+const phone = () => !isWide();
 const root = () => document.documentElement;
 const app = () => document.querySelector<HTMLElement>(".sp-app");
 

@@ -1,6 +1,6 @@
 import { buildOpenApi } from "@stellar/shared/openapi";
 import { NextResponse } from "next/server";
-import { APP_VERSION } from "@/lib/server/version";
+import { APP_VERSION } from "@/lib/version";
 
 export const dynamic = "force-static";
 

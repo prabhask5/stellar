@@ -1,4 +1,4 @@
-# Stellar Planner
+# Stellar
 
 A self-hosted personal planner with a galaxy behind it. Tasks, long-term goals, daily routines and a focus timer, in one calm, fast app that you run yourself on top of your own Supabase.
 
@@ -31,11 +31,11 @@ A self-hosted personal planner with a galaxy behind it. Tasks, long-term goals, 
 - **Your universe.** A spiral galaxy of up to 190,000 stars turns behind the app, among other galaxies and satellites, and when you reach a goal its neighbour falls into it: the two collide, and one galaxy is left. What you do flies into it as light, and its answer crosses the glass of every card. It is drawn off the main thread, so it never slows a tap or a scroll.
 - **Every device is a star.** Whatever you do on one device shows on the others within about a second, falling out of that device's star onto the row it is about. A pause of the timer, a new name, a setting: every action has its answer in the sky.
 - **Built iPhone-first.** Installable to the Home Screen, aware of the Dynamic Island and home indicator, instant, and fully usable offline: what you do waits, and goes up when the connection is back.
-- **One owner, one PIN.** No accounts. Your data lives in your own Postgres, protected by row-level security.
+- **One owner, one passcode.** No accounts; a passkey beside the passcode if you like, and a lock that opens with no signal. Your data lives in your own Postgres, protected by row-level security.
 
 ## Browser extension
 
-**Stellar Focus** puts the same focus timer in your browser toolbar and blocks the sites you choose while a focus phase runs, with no way around it until the phase ends. Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/stellar-focus/bbmpcnffjjmnjedignkaocpifhiaoemf) or [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/stellar-focus/), then connect it with your instance's address and your PIN. Source and details: [`apps/extension`](apps/extension).
+**Stellar Focus** puts the same focus timer in your browser toolbar and blocks the sites you choose while a focus phase runs, with no way around it until the phase ends. Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/stellar-focus/bbmpcnffjjmnjedignkaocpifhiaoemf) or [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/stellar-focus/), then connect it with your instance's address and your passcode. Source and details: [`apps/extension`](apps/extension).
 
 ## Self-hosting
 
@@ -49,11 +49,11 @@ docker compose up -d --build
 # open http://localhost:3000
 ```
 
-Mount a volume at `/data` (the compose file does). It holds the encrypted configuration; without it, every redeploy returns to the setup wizard. Anything beyond `localhost` needs HTTPS in front: installing the app, push notifications and offline use all require it.
+Mount a volume at `/data` (the compose file does). It holds the encrypted configuration; without it, every redeploy returns to setup. Anything beyond `localhost` needs HTTPS in front: installing the app, push notifications and offline use all require it.
 
 ### Deploying on a server
 
-Stellar Planner is one long-running container: the `Dockerfile` builds it and `docker-compose.yml` runs it. Any host that can run either works: a VPS, a home server, or a self-hosted or managed platform that builds from a `Dockerfile` or a compose file. It needs three things:
+Stellar is one long-running container: the `Dockerfile` builds it and `docker-compose.yml` runs it. Any host that can run either works: a VPS, a home server, or a self-hosted or managed platform that builds from a `Dockerfile` or a compose file. It needs three things:
 
 1. **The image**, built from this repository's `Dockerfile`. It listens on port `3000` and reports health at `/api/health`.
 2. **A persistent volume mounted at `/data`.**
@@ -79,33 +79,34 @@ On a platform, point it at the repository and choose either the Dockerfile build
 
 **Serverless hosts such as Vercel or Netlify do not fit.** The app keeps its encrypted configuration on disk and runs a background loop that advances the focus timer and sends notifications, and neither survives in functions that start per request.
 
-### The setup wizard
+### Setup
 
-The first visit leads to `/setup`, which asks for:
+The first visit leads to `/setup`, three short pages:
 
-- your Supabase **address**, its **public key** (the anon or publishable key) and its **secret key** (the service role or secret key). Use the public HTTPS address: browsers and the extension talk to Supabase directly.
-- optionally a **Postgres connection string**. With it the app runs its migrations over a direct connection and can revoke single devices. It is used by the server only, so it must be reachable from inside the container (for a Supabase on the same host, its pooler or database service on a shared Docker network, not `localhost`). Without it, migrations go through your instance's pg-meta service, or the wizard shows the SQL to paste.
-- a **PIN** of 6 to 12 digits, and optionally your time zone, week start and birthdate.
+1. **Where it lives**: your Supabase **address**, its **public key** (the anon or publishable key) and its **secret key** (the service role or secret key). Use the public HTTPS address: browsers and the extension talk to Supabase directly. If the tables can't be made with the keys alone, it asks for a **Postgres connection string** or shows the SQL to paste. With the connection string the app can also sign out single devices. Only the server uses it, so it must be reachable from inside the container (for a Supabase on the same host, its pooler or database service on a shared Docker network, not `localhost`).
+2. **A passcode** of 6 to 12 digits, and a passkey beside it if you like.
+3. Your time zone, week start and birthdate, all optional.
 
-The wizard creates one hidden Supabase user that your PIN unlocks. Stellar Planner needs exactly one user, so turning off sign-ups on your Supabase (`GOTRUE_DISABLE_SIGNUP=true`) is good hardening.
+Setup creates one hidden Supabase user that your passcode unlocks. Stellar needs exactly one user, so turning off sign-ups on your Supabase (`GOTRUE_DISABLE_SIGNUP=true`) is good hardening. Do it before anybody else finds the address: until there is a passcode, whoever opens `/setup` first chooses it.
 
 ### Environment overrides
 
-All optional. A value set here wins over what the wizard saved. See [`.env.example`](.env.example).
+All optional. A value set here wins over what setup saved. See [`.env.example`](.env.example).
 
 | Variable                                                         | Purpose                                                                                                   |
 | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `APP_SECRET`                                                     | Key that encrypts the config in `/data`. Generated if unset. Set it before setup; do not change it later. |
 | `PUBLIC_APP_URL`                                                 | The app's public address, if it is not detected correctly behind your proxy.                              |
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | The Supabase connection, instead of entering it in the wizard.                                            |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | The Supabase connection, instead of entering it in setup.                                                 |
 | `DATABASE_URL`                                                   | The Postgres connection string.                                                                           |
+| `RESET_PASSCODE`                                                 | `1` for one start, to choose a new passcode (below).                                                      |
 | `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID`, `APPLE_TEAM_ID`           | Only for an iPhone app: the key that signs its notifications.                                             |
 
-### Updating, PIN recovery, backups
+### Updating, passcode recovery, backups
 
 - **Updating:** rebuild and redeploy (`git pull && docker compose up -d --build`). Database migrations apply themselves on start.
-- **Forgot your PIN:** set `RESET_PIN=true`, restart, choose a new PIN in the app, then remove the variable and restart again. Your data is untouched.
-- **Backups:** your data is in the Supabase database (the `sp_` tables); back it up as you back up Postgres. Also keep the `/data` volume, and `APP_SECRET` if you set it. If `/data` is lost, run the wizard again against the same Supabase: nothing of yours is gone. **Settings → Data** exports and imports everything as one JSON file.
+- **Forgot your passcode:** set `RESET_PASSCODE=1`, restart, choose a new passcode in the app, then remove the variable and restart again. Your data is untouched.
+- **Backups:** your data is in the Supabase database (the `sp_` tables); back it up as you back up Postgres. Also keep the `/data` volume, and `APP_SECRET` if you set it. If `/data` is lost, run setup again against the same Supabase: nothing of yours is gone. **Settings → Your data** exports and imports everything as one JSON file.
 
 ## REST API
 
@@ -139,7 +140,7 @@ Setup, every command and how CI runs: [docs/development.md](docs/development.md)
 ## Project structure
 
 ```
-apps/web             Next.js app: UI, PWA, setup wizard, /api/v1
+apps/web             Next.js app: UI, PWA, setup, /api/v1
 apps/extension       Stellar Focus, the Chrome and Firefox extension
 packages/shared      Logic shared by both apps: dates, recurrence, timer, schemas
 packages/db          SQL migrations, migration runner, table types

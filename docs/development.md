@@ -1,6 +1,6 @@
 # Development
 
-Everything you need to run Stellar Planner locally, change it and check the change. How the parts work is in [ARCHITECTURE.md](../ARCHITECTURE.md); the rules are in [CLAUDE.md](../CLAUDE.md).
+Everything you need to run Stellar locally, change it and check the change. How the parts work is in [ARCHITECTURE.md](../ARCHITECTURE.md); the rules are in [CLAUDE.md](../CLAUDE.md).
 
 ## Setup
 

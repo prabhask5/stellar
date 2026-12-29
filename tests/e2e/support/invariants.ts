@@ -27,7 +27,10 @@ export function findProblems(): string[] {
   const dialogOpen = document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]');
 
   // 1. Nothing invisible sits on top of the page: a visible navigation link can be hit.
-  if (!dialogOpen && !document.querySelector("[data-locked], [data-testid='lock-screen']")) {
+  if (
+    !dialogOpen &&
+    !document.querySelector("[data-locked], [data-testid='lock'], [data-testid='setup']")
+  ) {
     const link = [...document.querySelectorAll('nav[aria-label="Main"] a')].find((a) => {
       const r = a.getBoundingClientRect();
       return shown(a) && r.top >= 0 && r.bottom <= innerHeight && !a.closest("[inert]");

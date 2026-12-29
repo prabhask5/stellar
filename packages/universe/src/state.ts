@@ -18,12 +18,15 @@ export interface UniverseAppState {
   reach: Reach;
   /** A view that stands in for the page's own: the lock, setup, the flight home, a great event. */
   view: PageView | null;
-  /** The app was just opened: the sky begins as the launch picture and flies to its place. */
-  launch: boolean;
   /** The owner's devices, this one too. */
   devices: readonly DeviceStar[];
   /** Draw what is around the galaxy. */
   surroundings: boolean;
+  /**
+   * The demo has the sky stand still in the middle of whatever it does. "unseen": what happens
+   * meanwhile is not taken up, and it goes on where the page has it by then.
+   */
+  held: false | "still" | "unseen";
 }
 
 let state: UniverseAppState = {
@@ -33,9 +36,9 @@ let state: UniverseAppState = {
   focusing: false,
   reach: "home",
   view: null,
-  launch: false,
   devices: [],
   surroundings: true,
+  held: false,
 };
 const stateListeners = new Set<(s: UniverseAppState) => void>();
 

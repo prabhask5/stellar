@@ -320,14 +320,15 @@ function ListEditor({
         onOpenChange={setEditing}
         list={list}
         noun="block list"
+        table="sp_block_lists"
         defaultEmoji="🚫"
         onCreate={() => {}}
         onUpdate={updateBlockList}
         onDelete={deleteBlockList}
         deleteWarning={
           mine.length
-            ? `Its ${mine.length === 1 ? "site is" : `${mine.length} sites are`} removed with it.`
-            : "The list is empty."
+            ? `Its ${mine.length === 1 ? "site goes" : `${mine.length} sites go`} with it.`
+            : "There is nothing in it."
         }
       />
     </div>
@@ -401,6 +402,7 @@ export function BlockListsSheet({
         open={creating}
         onOpenChange={setCreating}
         noun="block list"
+        table="sp_block_lists"
         defaultEmoji="🚫"
         onCreate={(name, emoji) => createBlockList(name, emoji)}
         onUpdate={updateBlockList}

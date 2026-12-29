@@ -2,132 +2,115 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm";
-import { GroupedList, ListRow } from "@/components/ui/grouped-list";
 import { DownloadIcon, UploadIcon } from "@/components/ui/icons";
+import { Key } from "@/components/ui/key";
 import { api, ApiRequestError } from "@/lib/client/api";
+import { askFirst } from "@/lib/client/ask-first";
 import { ask } from "@/lib/client/demo";
-import { toast, toastError } from "@/lib/client/toast";
-import { Section } from "./parts";
+import { failed, said } from "@/lib/client/messages";
+import { Row, Rows, Say } from "./parts";
 
-export function DataSection() {
+/** What the file says it is. Older than the app's name, and kept so that old files still come in. */
+const FORMAT = "stellar-planner-export";
+
+export function Data() {
   const client = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
-  const [exporting, setExporting] = useState(false);
-  const [pending, setPending] = useState<{ name: string; data: unknown } | null>(null);
-  const [importing, setImporting] = useState(false);
+  const [busy, setBusy] = useState<"out" | "in" | null>(null);
 
-  const exportAll = async () => {
-    setExporting(true);
+  const takeOut = async () => {
+    setBusy("out");
     try {
       const res = await ask("/api/v1/export", { credentials: "same-origin", cache: "no-store" });
       if (!res.ok) throw new Error("export failed");
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
+      const url = URL.createObjectURL(await res.blob());
       const a = document.createElement("a");
       a.href = url;
-      a.download = `stellar-planner-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `stellar-${new Date().toISOString().slice(0, 10)}.json`;
       document.body.append(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      toast("Export downloaded", { tone: "success" });
+      said("Export saved.");
     } catch {
-      toastError("Could not export your data. Try again.");
+      failed("The export could not be made. Try again.");
     }
-    setExporting(false);
+    setBusy(null);
   };
 
-  const onFile = async (file: File | undefined) => {
-    if (!file) return;
-    try {
-      const data = JSON.parse(await file.text()) as { format?: string };
-      if (data?.format !== "stellar-planner-export") throw new Error("format");
-      setPending({ name: file.name, data });
-    } catch {
-      toastError("That file is not a Stellar Planner export.");
-    }
+  const bringIn = async (file: File | undefined) => {
     if (input.current) input.current.value = "";
-  };
-
-  const runImport = async () => {
-    if (!pending) return;
-    setImporting(true);
+    if (!file) return;
+    let body: { format?: string } | null = null;
     try {
-      const res = await api<{ imported: Record<string, number> }>("/api/v1/import", {
-        body: pending.data,
-      });
-      const total = Object.values(res.imported ?? {}).reduce((a, b) => a + b, 0);
-      await client.invalidateQueries();
-      toast(
-        total === 0 ? "Nothing new to import" : `Imported ${total.toLocaleString("en-US")} items`,
-        { tone: "success" },
-      );
-    } catch (err) {
-      toastError(err instanceof ApiRequestError ? err.message : "The import failed.");
+      body = JSON.parse(await file.text()) as { format?: string };
+    } catch {
+      // Not even JSON.
     }
-    setImporting(false);
-    setPending(null);
+    if (body?.format !== FORMAT) return failed("That file is not a Stellar export.");
+    const sure = await askFirst({
+      question: "Bring this file in?",
+      about: `“${file.name}” is merged into your planner. What is there already is updated, and nothing is removed.`,
+      verb: "Bring it in",
+      harmless: true,
+    });
+    if (!sure) return;
+    setBusy("in");
+    try {
+      const { imported } = await api<{ imported: Record<string, number> }>("/api/v1/import", {
+        body,
+      });
+      const total = Object.values(imported ?? {}).reduce((a, b) => a + b, 0);
+      await client.invalidateQueries();
+      said(total === 0 ? "Nothing in it was new." : `${total.toLocaleString("en-US")} came in.`);
+    } catch (error) {
+      failed(error instanceof ApiRequestError ? error.message : "The file could not be read.");
+    }
+    setBusy(null);
   };
 
   return (
-    <Section
-      id="data"
-      title="Data"
-      description="Your data lives in your own database. Exports include everything: tasks, goals, routines and their history, focus sessions, block lists and quotes."
-    >
-      <GroupedList>
-        <ListRow
-          title="Export everything"
-          subtitle="One JSON file."
-          trailing={
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={exporting}
-              icon={<DownloadIcon size={16} />}
-              onClick={exportAll}
-            >
+    <>
+      <Say>
+        Your planner lives in your own database. The file has everything: tasks, goals, routines and
+        their history, focus sessions, block lists and quotes.
+      </Say>
+      <Rows>
+        <Row
+          name="Take it out"
+          about="Everything, as one JSON file"
+          end={
+            <Key small icon={<DownloadIcon size={17} />} disabled={busy !== null} onClick={takeOut}>
               Export
-            </Button>
+            </Key>
           }
         />
-        <ListRow
-          title="Import"
-          subtitle="Merges a Stellar Planner export into this account."
-          trailing={
+        <Row
+          name="Bring it in"
+          about="Merges a Stellar export into this planner"
+          end={
             <>
               <input
                 ref={input}
                 type="file"
                 accept="application/json,.json"
                 className="sr-only"
+                tabIndex={-1}
                 aria-label="Import file"
-                onChange={(e) => void onFile(e.target.files?.[0])}
+                onChange={(e) => void bringIn(e.target.files?.[0])}
               />
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={importing}
-                icon={<UploadIcon size={16} />}
+              <Key
+                small
+                icon={<UploadIcon size={17} />}
+                disabled={busy !== null}
                 onClick={() => input.current?.click()}
               >
                 Import
-              </Button>
+              </Key>
             </>
           }
         />
-      </GroupedList>
-      <ConfirmDialog
-        open={pending !== null}
-        onOpenChange={(o) => !o && setPending(null)}
-        title="Import this file?"
-        body={`“${pending?.name ?? ""}” will be merged into your data. Items that already exist are updated; nothing is removed.`}
-        confirmLabel="Import"
-        destructive={false}
-        onConfirm={() => void runImport()}
-      />
-    </Section>
+      </Rows>
+    </>
   );
 }

@@ -1,121 +1,158 @@
 "use client";
 
 import { emitCosmic } from "@stellar/universe/bus";
-import { viewAt } from "@stellar/universe/modes";
+import { type PageView, viewAt, viewFor } from "@stellar/universe/modes";
 import { onSkyPlace, setUniverseState, skyPlace } from "@stellar/universe/state";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { getRows } from "@/lib/client/cache";
+import { type CollectionTable, getRows } from "@/lib/client/cache";
 import { fetchTable, TABLES } from "@/lib/client/data/core";
 import { useReady } from "@/lib/client/data/hooks";
 import { loadLight, withLight } from "@/lib/client/light";
 import { play } from "@/lib/client/motion";
 
-const from = (framing: "web" | "group" | "home", ms: number, fill?: number) => ({
-  ...viewAt(framing, 0.5, 0.41, { ms, ...(fill ? { fill } : {}) }),
-});
-/** How far everything has come when the next leg of the flight begins. */
+const at = (framing: "web" | "group", ms: number, fill?: number): PageView =>
+  viewAt(framing, 0.5, 0.41, { ms, ...(fill ? { fill } : {}) });
+/** How much of everything is here when the next leg of the flight begins. */
 const LEGS = [
-  [0.12, from("web", 1800, 0.1)],
-  [0.3, from("group", 2000)],
-  [0.66, from("home", 2400, 0.7)],
+  [0, at("web", 5200, 0.1)],
+  [0.3, at("group", 3600)],
 ] as const;
+/** The last leg, all the way to where the page has the galaxy; the page is there before its end. */
+const LAND_MS = 2600;
+const PAGE_AT_MS = 1150;
+/** A sky that is not there after this is not waited for. */
+const SKY_WAIT_MS = 1200;
+/** The last number is read before the words go. */
+const READ_MS = 650;
 
-/** Rows do not come in evenly; each step is a wave of them. One turn is the whole way. */
-const STEPS = (() => {
-  const out: number[] = [];
-  for (let n = 0; n < 1204;) {
-    n = Math.min(1204, n + 14 + Math.round(26 * (1 + Math.sin(n / 90))));
-    out.push(n / 1204);
-  }
-  return out;
-})();
-const STEP_MS = 130;
-/** The flight is as long as there is something to bring, within what is worth watching. */
-const SHORTEST = 0.6;
-/** The sky is still being made when this begins; after this it goes on without. */
-const SKY_WAIT_MS = 4000;
+/** What is coming in, in the owner's words. */
+const NAMES: Partial<Record<CollectionTable, string>> = {
+  sp_tasks: "Tasks",
+  sp_task_lists: "Task lists",
+  sp_goals: "Goals",
+  sp_goal_lists: "Goal lists",
+  sp_routines: "Routines",
+  sp_routine_logs: "Routines and their logs",
+  sp_events: "Events",
+  sp_quotes: "Quotes",
+  sp_focus_sessions: "Focus sessions",
+  sp_block_lists: "Block lists",
+  sp_block_list_sites: "Blocked sites",
+};
 
-const until = (ready: () => boolean, listen: (f: () => void) => () => void, ms: number) =>
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const skyIsDrawn = () =>
   new Promise<void>((resolve) => {
-    if (ready()) return resolve();
+    if (skyPlace().drawn) return resolve();
     const done = () => {
-      clearTimeout(t);
+      clearTimeout(timer);
       off();
       resolve();
     };
-    const t = setTimeout(done, ms);
-    const off = listen(() => ready() && done());
+    const timer = setTimeout(done, SKY_WAIT_MS);
+    const off = onSkyPlace(() => skyPlace().drawn && done());
   });
 
+/** Where Home has the galaxy on this screen: the flight ends exactly there. */
+const home = (): PageView => {
+  const nav = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--nav-w"));
+  const screen = { width: window.innerWidth, height: window.innerHeight, nav: nav || 0 };
+  return { ...viewFor("/", screen), ms: LAND_MS };
+};
+
 /**
- * The first time on a device you fly home while everything comes in: from the whole cosmic
- * web, past the neighbours, into your own galaxy. Any touch ends the flight.
+ * The first time on a device you fly home while everything comes in: from the whole cosmic web,
+ * past the neighbours, into your own galaxy. It is as far as your things are, says how many are
+ * here, and lands when all of them are. Any touch ends the flight.
  */
 export function Homecoming({ onDone }: { onDone: () => void }) {
   const ready = useReady((s) => s.ready);
   const words = useRef<HTMLDivElement>(null);
-  const [share, setShare] = useState(0);
-  const [total, setTotal] = useState<number | null>(null);
+  const [landed, setLanded] = useState(false);
+  const [come, setCome] = useState({ here: 0, all: 0, what: "" });
 
   useEffect(() => {
-    setUniverseState({ view: from("web", 0, 0.05) });
+    setUniverseState({ view: at("web", 0, 0.05) });
     document.documentElement.dataset.away = "";
     play(words.current, [{ opacity: 0 }, {}], 700);
     return () => {
       delete document.documentElement.dataset.away;
+      setUniverseState({ view: null });
     };
   }, []);
 
   useEffect(() => {
     if (!ready) return;
     let over = false;
-    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    const land = () => {
-      if (over) return;
-      over = true;
-      off();
+    const arrive = () => {
+      setLanded(true);
       delete document.documentElement.dataset.away;
-      setUniverseState({ view: null });
       withLight((light) => {
         const app = document.querySelector<HTMLElement>(".sp-app");
         if (app) light.arrive(app, 1);
         light.wave("var(--sp-champagne)", 1.2, 500);
       });
       emitCosmic({ type: "tasks_cleared" });
+    };
+    /** Straight home, from wherever one is. */
+    const skip = () => {
+      if (over) return;
+      over = true;
+      off();
+      arrive();
       onDone();
     };
     const events = ["pointerdown", "keydown"] as const;
-    for (const e of events) window.addEventListener(e, land, true);
+    for (const e of events) window.addEventListener(e, skip, true);
     const off = () => {
-      for (const e of events) window.removeEventListener(e, land, true);
+      for (const e of events) window.removeEventListener(e, skip, true);
     };
-    const everything = Promise.allSettled(TABLES.map(fetchTable));
+
+    const legs = [...LEGS];
+    const counts = new Map<CollectionTable, { here: number; all: number }>();
+    const tell = (table: CollectionTable, here: number, all: number) => {
+      counts.set(table, { here, all });
+      if (over) return;
+      const sums = [...counts.values()];
+      const here_ = sums.reduce((n, c) => n + c.here, 0);
+      const all_ = sums.reduce((n, c) => n + c.all, 0);
+      setCome({ here: here_, all: all_, what: NAMES[table] ?? "" });
+      // How many there are is known when every table has answered once.
+      const share = counts.size < TABLES.length ? 0 : here_ / Math.max(1, all_);
+      while (legs[0] && share >= legs[0][0]) setUniverseState({ view: legs.shift()![1] });
+    };
     void (async () => {
       void loadLight().catch(() => {});
-      const results = await everything;
-      // Without an answer there is nothing to bring home; the page says so itself.
-      if (results.every((r) => r.status === "rejected")) return land();
-      const rows = TABLES.reduce((n, t) => n + getRows(t).length, 0);
-      await until(() => skyPlace().drawn, onSkyPlace, SKY_WAIT_MS);
+      const [results] = await Promise.all([
+        Promise.allSettled(
+          TABLES.map((table) =>
+            fetchTable(table, (here, all) => tell(table, here, all)).then(() => {
+              const n = getRows(table).length;
+              tell(table, n, n);
+            }),
+          ),
+        ),
+        skyIsDrawn(),
+      ]);
       if (over) return;
-      setTotal(rows);
-      const pace = STEP_MS * Math.max(SHORTEST, Math.min(1, rows / 1204));
-      const legs = [...LEGS];
-      for (const step of STEPS) {
-        await wait(pace);
-        if (over) return;
-        setShare(step);
-        while (legs[0] && step > legs[0][0]) setUniverseState({ view: legs.shift()![1] });
-      }
-      await wait(500);
+      // Without an answer there is nothing to bring home; the page says so itself.
+      if (results.every((r) => r.status === "rejected")) return skip();
+      setUniverseState({ view: home() });
+      await wait(READ_MS);
       if (over) return;
       play(words.current, [{ opacity: 1 }, { opacity: 0, filter: "blur(8px)" }], {
         duration: 420,
         fill: "forwards",
       });
-      await wait(380);
-      land();
+      await wait(PAGE_AT_MS - READ_MS);
+      if (over) return;
+      // The page comes up while the galaxy still glides into its place behind it.
+      over = true;
+      off();
+      arrive();
+      await wait(LAND_MS - PAGE_AT_MS);
+      onDone();
     })();
     return () => {
       over = true;
@@ -123,9 +160,10 @@ export function Homecoming({ onDone }: { onDone: () => void }) {
     };
   }, [ready, onDone]);
 
+  const share = come.all ? come.here / come.all : 0;
   return createPortal(
     <div
-      className="fixed inset-0 z-[70] grid content-end justify-items-center pb-[13vh] text-center"
+      className={`fixed inset-0 z-[70] grid content-end justify-items-center pb-[13vh] text-center ${landed ? "pointer-events-none" : ""}`}
       data-testid="homecoming"
     >
       <div ref={words} role="status">
@@ -133,18 +171,19 @@ export function Homecoming({ onDone }: { onDone: () => void }) {
           Bringing your universe home
         </h1>
         <span
-          className="sp-bar mx-auto mb-3.5 mt-5 block !h-1 w-[260px]"
+          className="sp-bar mx-auto mb-3 mt-[18px] block !h-1 w-[260px]"
           data-none={share === 0 || undefined}
           style={{ "--v": share, "--c": "var(--sp-accent)" } as CSSProperties}
           aria-hidden="true"
         >
           <i style={{ transitionDuration: "0.3s" }} />
         </span>
-        <p className="text-[15px] leading-[18px] text-fg-2 tnum">
-          {total === null
+        <b className="block text-[20px] font-semibold leading-6 tnum">
+          {come.all === 0
             ? "\u00a0"
-            : `${Math.round(share * total).toLocaleString("en-US")} of ${total.toLocaleString("en-US")}`}
-        </p>
+            : `${come.here.toLocaleString("en-US")} of ${come.all.toLocaleString("en-US")}`}
+        </b>
+        <p className="mt-1.5 text-[14px] leading-5 text-fg-2">{come.what || "\u00a0"}</p>
       </div>
     </div>,
     document.body,

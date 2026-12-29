@@ -1,6 +1,6 @@
 import type { CountdownEvent } from "@stellar/db";
 import type { DateStr } from "@stellar/shared";
-import { toast } from "../toast";
+import { undoable } from "../messages";
 import { currentUserId, hardDeleteRow, insertRow, newId, nowIso, updateRow } from "./core";
 
 export interface EventInput {
@@ -45,14 +45,13 @@ export function updateEvent(id: string, patch: Partial<EventInput>): void {
 export function deleteEvent(id: string): void {
   const removed = hardDeleteRow("sp_events", id);
   if (!removed) return;
-  toast(`Deleted “${removed.name}”`, {
-    undo: () =>
-      insertRow("sp_events", removed, {
-        id: removed.id,
-        name: removed.name,
-        emoji: removed.emoji,
-        date: removed.date,
-        time: removed.time,
-      }),
-  });
+  undoable(`“${removed.name}” deleted.`, () =>
+    insertRow("sp_events", removed, {
+      id: removed.id,
+      name: removed.name,
+      emoji: removed.emoji,
+      date: removed.date,
+      time: removed.time,
+    }),
+  );
 }

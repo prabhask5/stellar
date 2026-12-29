@@ -9,22 +9,23 @@ import { queryClient } from "@/lib/client/cache";
 import { fetchTable, TABLES } from "@/lib/client/data/core";
 import { focusStats } from "@/lib/client/data/focus-stats";
 import { useReady } from "@/lib/client/data/hooks";
-import { demoOn } from "@/lib/client/demo";
 import { whenIdle } from "@/lib/client/idle";
 import { deviceKind } from "@/lib/client/device";
 import { startOutbox } from "@/lib/client/outbox";
 import { createIdbPersister } from "@/lib/client/persist";
 import { useDemo } from "@/lib/client/path";
+import { startNet } from "@/lib/client/net";
 import { startRealtime } from "@/lib/client/realtime";
 import { getSession, readMeta } from "@/lib/client/session";
 import { useSync } from "@/lib/client/sync-store";
-import { DEMO_START, demoPath } from "@/lib/paths";
 
 const DAY = 86_400_000;
 /** Bump when the cached shapes change in an incompatible way. */
 const CACHE_VERSION = "1";
 /** Away for longer than this, the app refreshes its data when it comes back. */
 const RESUME_REFRESH_MS = 20_000;
+/** Out of sight for longer than this, the live updates are let go: a phone ends them anyway. */
+const LET_GO_MS = 30_000;
 
 /**
  * Data plumbing for the signed-in app: persisted query cache, session
@@ -33,12 +34,6 @@ const RESUME_REFRESH_MS = 20_000;
  */
 export function Providers({ children }: { children: ReactNode }) {
   const demo = useDemo();
-  useEffect(() => {
-    // The page gate does this too, but a page can come out of the service worker's cache.
-    const { pathname, search } = window.location;
-    if (demoOn() && !demo) window.location.replace(demoPath(pathname + search));
-    if (!demoOn() && demo) window.location.replace(DEMO_START);
-  }, [demo]);
   return demo ? (
     <DemoProviders>{children}</DemoProviders>
   ) : (
@@ -95,8 +90,10 @@ function LiveProviders({ children }: { children: ReactNode }) {
     let stopRealtime: (() => void) | null = null;
     let cancelled = false;
     let retry: ReturnType<typeof setTimeout> | null = null;
-    let delay = 2000;
+    let delay = 1000;
     let cancelRest = () => {};
+    let net: ReturnType<typeof startNet> | null = null;
+    let letGo: ReturnType<typeof setTimeout> | null = null;
     // Known connection details (from a previous launch) let cached data and queued changes work at once.
     if (readMeta()) useReady.setState({ ready: true });
     const stopOutbox = startOutbox();
@@ -109,9 +106,10 @@ function LiveProviders({ children }: { children: ReactNode }) {
       getSession()
         .then(() => {
           if (cancelled || stopRealtime) return;
-          delay = 2000;
+          delay = 1000;
           useReady.setState({ ready: true });
           stopRealtime = startRealtime(deviceKind());
+          net ??= startNet();
           // The pages not opened yet: whole when they are, and there when offline.
           cancelRest = whenIdle(() => {
             for (const table of TABLES) void fetchTable(table).catch(() => {});
@@ -119,9 +117,12 @@ function LiveProviders({ children }: { children: ReactNode }) {
           });
         })
         .catch((err: unknown) => {
-          // Unauthorized: getSession already left for the PIN screen. Anything else heals.
+          // Signed out: the app says so (session.ts), and signing in is a new start.
           if (cancelled || (err instanceof ApiRequestError && err.code === "unauthorized")) return;
-          useSync.setState({ realtime: "disconnected" });
+          useSync.setState({
+            realtime: "disconnected",
+            ...(err instanceof ApiRequestError && err.code === "network" ? { online: false } : {}),
+          });
           retry = setTimeout(connect, delay);
           delay = Math.min(delay * 2, 30_000);
         });
@@ -133,8 +134,9 @@ function LiveProviders({ children }: { children: ReactNode }) {
       void import("@/lib/client/push").then((m) => m.syncPush()).catch(() => {});
     }, 6000);
     const onOnline = () => {
-      delay = 2000;
+      delay = 1000;
       connect();
+      net?.now();
     };
     // Coming back to the app: whatever is on screen may be minutes or days old.
     let hiddenAt = 0;
@@ -145,9 +147,16 @@ function LiveProviders({ children }: { children: ReactNode }) {
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
         hiddenAt = Date.now();
+        letGo = setTimeout(() => {
+          stopRealtime?.();
+          stopRealtime = null;
+        }, LET_GO_MS);
         return;
       }
+      if (letGo) clearTimeout(letGo);
+      delay = 1000;
       connect();
+      net?.now();
       if (hiddenAt && Date.now() - hiddenAt > RESUME_REFRESH_MS) refresh();
     };
     const onPageShow = (e: PageTransitionEvent) => {
@@ -164,6 +173,8 @@ function LiveProviders({ children }: { children: ReactNode }) {
       window.removeEventListener("pageshow", onPageShow);
       cancelSync();
       cancelRest();
+      if (letGo) clearTimeout(letGo);
+      net?.stop();
       stopOutbox();
       stopRealtime?.();
     };

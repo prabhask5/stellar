@@ -127,7 +127,7 @@ export function normalizeSupabaseUrl(input: string): Normalized<NormalizedUrl> {
 /** Normalises the app's public URL as typed into the extension or another client. */
 export function normalizeAppUrl(input: string): Normalized<string> {
   const entered = input.trim();
-  if (!entered) return { ok: false, message: "Enter your Stellar Planner address." };
+  if (!entered) return { ok: false, message: "Enter your Stellar address." };
   let parsed: URL;
   try {
     parsed = new URL(withScheme(entered));

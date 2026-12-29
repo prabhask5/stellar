@@ -1,4 +1,5 @@
 import { ask } from "./demo";
+import { recordRequest } from "./diagnostics";
 import type { ErrorBody, ErrorCode } from "@stellar/shared";
 
 /** Error thrown for any non-2xx answer from our own API. */
@@ -33,14 +34,15 @@ export interface ApiOptions {
 export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
   let res: Response;
   try {
-    res = await ask(path, {
+    const init: RequestInit = {
       method: options.method ?? (options.body === undefined ? "GET" : "POST"),
       headers: options.body === undefined ? undefined : { "Content-Type": "application/json" },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       credentials: "same-origin",
       cache: "no-store",
       signal: options.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    };
+    res = await recordRequest(path, init, () => ask(path, init));
   } catch {
     throw new ApiRequestError(
       "network",

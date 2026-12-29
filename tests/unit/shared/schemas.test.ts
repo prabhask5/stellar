@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   zFocusActionRequest,
   zGoalCreate,
-  zPin,
-  zPinRequest,
+  zPasscode,
+  zPasscodeRequest,
   zRoutineCreate,
   zRoutineUpdate,
   zSettingsUpdate,
@@ -13,17 +13,19 @@ import {
 } from "@stellar/shared/schemas";
 
 describe("schemas", () => {
-  it("accepts 6–12 digit PINs only", () => {
-    expect(zPin.safeParse("123456").success).toBe(true);
-    expect(zPin.safeParse("123456789012").success).toBe(true);
-    expect(zPin.safeParse("12345").success).toBe(false);
-    expect(zPin.safeParse("1234567890123").success).toBe(false);
-    expect(zPin.safeParse("12a456").success).toBe(false);
+  it("accepts 6–12 digit passcodes only", () => {
+    expect(zPasscode.safeParse("123456").success).toBe(true);
+    expect(zPasscode.safeParse("123456789012").success).toBe(true);
+    expect(zPasscode.safeParse("12345").success).toBe(false);
+    expect(zPasscode.safeParse("1234567890123").success).toBe(false);
+    expect(zPasscode.safeParse("12a456").success).toBe(false);
     expect(
-      zPinRequest.safeParse({ pin: "123456", device: { name: "Mac", kind: "web" } }).success,
+      zPasscodeRequest.safeParse({ passcode: "123456", device: { name: "Mac", kind: "web" } })
+        .success,
     ).toBe(true);
     expect(
-      zPinRequest.safeParse({ pin: "123456", device: { name: "Mac", kind: "toaster" } }).success,
+      zPasscodeRequest.safeParse({ passcode: "123456", device: { name: "Mac", kind: "toaster" } })
+        .success,
     ).toBe(false);
   });
 

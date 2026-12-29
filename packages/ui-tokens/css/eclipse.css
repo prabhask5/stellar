@@ -1,6 +1,6 @@
 /* ---------------------------------------------------------------------------
    What the planner and its browser extension both draw: the eclipse that is the
-   timer, its controls, the slow nebula, the PIN pad, and the curves everything
+   timer, its controls, the slow nebula, the passcode pad, and the curves everything
    moves on.
    Written by hand (the other two files in this folder are generated).
 --------------------------------------------------------------------------- */
@@ -73,7 +73,7 @@
   text-align: center;
   border-radius: 50%;
 }
-@media (min-width: 768px) {
+@media (min-width: 900px), (min-width: 768px) and (max-height: 480px) {
   .sp-ring {
     --size: 324px;
   }
@@ -300,20 +300,20 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 
-/* The PIN: its dots, and the keys they light up from. */
-.sp-pin-dot {
-  width: 12px;
-  height: 12px;
+/* The passcode: its dots, and the keys they light up from. */
+.sp-passcode-dot {
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1.6px #aaa3d6;
+  box-shadow: inset 0 0 0 2px #ffe6b8;
   transition:
     transform 0.3s var(--spring),
     background 0.15s,
     box-shadow 0.2s;
 }
-.sp-pin-dot[data-on] {
-  background: var(--sp-champagne);
-  transform: scale(1.18);
+.sp-passcode-dot[data-on] {
+  background: #ffe6b8;
+  transform: scale(1.1);
   box-shadow: 0 0 16px 3px rgba(246, 199, 110, 0.6);
 }
 @keyframes sp-hop {
@@ -321,14 +321,14 @@
     transform: translateY(-13px);
   }
 }
-.sp-pin-dot[data-hop] {
+.sp-passcode-dot[data-hop] {
   animation: sp-hop 0.42s var(--out);
 }
 .sp-key {
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.07);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-  font-weight: 300;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  font-weight: 400;
   transition:
     background 0.4s,
     transform 0.12s;

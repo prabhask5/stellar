@@ -16,3 +16,4 @@ tests/**/.tmp
 .github/workflows/ci.yml
 # the approved prototype, kept as it was
 tests/approved
+apps/web/components/demo/lengths.json

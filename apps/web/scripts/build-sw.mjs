@@ -16,7 +16,11 @@ await build({
   minify: true,
   format: "iife",
   target: ["es2022"],
-  define: { "process.env.NODE_ENV": '"production"' },
+  // Another file for every build, so that an open app hears of each of them.
+  define: {
+    "process.env.NODE_ENV": '"production"',
+    "process.env.STELLAR_BUILD": JSON.stringify(process.env.STELLAR_BUILD ?? ""),
+  },
   legalComments: "none",
 });
 
@@ -28,6 +32,7 @@ const { count, size, warnings } = await injectManifest({
     ".next/static/**/*.{js,css,woff2}",
     "public/icons/*.png",
     "public/universe-worker.js",
+    "public/{lock,opening}-worker.js",
     "public/emoji/en/*.json",
   ],
   globIgnores: ["**/*.map"],

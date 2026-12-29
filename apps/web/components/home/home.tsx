@@ -22,15 +22,7 @@ import {
   sendStageInput,
   setUniverseState,
 } from "@stellar/universe/state";
-import {
-  type ComponentType,
-  type ReactNode,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { Link } from "@/components/ui/link";
 import { Slide } from "@/components/light/slide";
 import { TaskRow } from "@/components/tasks/task-row";
@@ -150,15 +142,6 @@ function ReachControl({ even }: { even?: boolean }) {
 
 /** Universe home: greeting and the glass Today card over the interactive galaxy. */
 export function Home() {
-  // The "Add to Home Screen" hint only exists for iOS Safari, so only iOS fetches it, and
-  // straight away rather than when idle (it is the largest text on a first visit).
-  const [Hint, setHint] = useState<ComponentType | null>(null);
-  useEffect(() => {
-    if (!/iP(hone|ad|od)/.test(navigator.userAgent)) return;
-    void import("@/components/shell/install-hint")
-      .then((m) => setHint(() => m.InstallHint))
-      .catch(() => {});
-  }, []);
   const mounted = useMounted();
   const tz = useTimeZone();
   const today = useToday();
@@ -255,7 +238,6 @@ export function Home() {
       <div className="relative mb-3 w-full max-w-[460px] lg:hidden" data-reach="">
         <ReachControl even />
       </div>
-      {Hint && <Hint />}
       <div className="pointer-events-none flex items-end justify-between gap-7 [&>*]:pointer-events-auto">
         <GlassCard
           radius="hero"

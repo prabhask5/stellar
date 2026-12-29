@@ -3,7 +3,7 @@ import { isOverdue, rankAtEnd, rankBetween } from "@stellar/shared";
 import { emitCosmic, noticed, type ScreenPoint } from "@stellar/universe/bus";
 import { findRow, getRows, patchRow, removeRow, setRows, upsertRow } from "../cache";
 import { enqueue } from "../outbox";
-import { toast } from "../toast";
+import { undoable } from "../messages";
 import {
   currentToday,
   currentUserId,
@@ -118,11 +118,9 @@ export function deleteTask(id: string): void {
   const removed = softDeleteRow("sp_tasks", id);
   if (!removed) return;
   emitCosmic({ type: "task_deleted", id });
-  toast("Task deleted", {
-    undo: () => {
-      restoreRow("sp_tasks", removed);
-      emitCosmic({ type: "task_created", id });
-    },
+  undoable(`“${removed.name}” deleted.`, () => {
+    restoreRow("sp_tasks", removed);
+    emitCosmic({ type: "task_created", id });
   });
 }
 
@@ -136,14 +134,15 @@ export function postponeOverdue(origin?: ScreenPoint): number {
   const rowKeys = moved.map((m) => `sp_tasks:${m.id}`);
   enqueue({ kind: "rpc", fn: "sp_postpone_overdue_to_today", args: {}, rowKeys });
   emitCosmic({ type: "overdue_postponed", count: overdue.length, origin });
-  toast(overdue.length === 1 ? "Moved 1 task to today" : `Moved ${overdue.length} tasks to today`, {
-    undo: () => {
+  undoable(
+    overdue.length === 1 ? "One task moved to today." : `${overdue.length} tasks moved to today.`,
+    () => {
       for (const m of moved)
         patchRow("sp_tasks", m.id, { due_date: m.due_date, updated_at: nowIso() });
       enqueue({ kind: "rpc", fn: "sp_restore_due_dates", args: { p_moved: moved }, rowKeys });
       noticed(moved[0]!.id);
     },
-  });
+  );
   return overdue.length;
 }
 
@@ -188,11 +187,9 @@ export function deleteTaskList(id: string): void {
   const removed = softDeleteRow("sp_task_lists", id);
   if (!removed) return;
   setRows("sp_tasks", (rows) => rows.filter((t) => t.list_id !== id));
-  toast(`Deleted “${removed.name}”`, {
-    undo: () => {
-      restoreRow("sp_task_lists", removed);
-      for (const t of tasks) upsertRow("sp_tasks", t);
-    },
+  undoable(`“${removed.name}” deleted.`, () => {
+    restoreRow("sp_task_lists", removed);
+    for (const t of tasks) upsertRow("sp_tasks", t);
   });
 }
 

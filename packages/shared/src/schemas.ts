@@ -56,32 +56,58 @@ export type ErrorBody = z.infer<typeof zErrorBody>;
 
 // ── instance & auth ─────────────────────────────────────────────────────────
 export const zInstance = z.object({
-  name: z.literal("Stellar Planner"),
+  name: z.literal("Stellar"),
   version: z.string(),
-  apiVersion: z.literal(1),
-  configured: z.boolean(),
-  supabaseUrl: z.string().nullable(),
-  supabaseAnonKey: z.string().nullable(),
-  vapidPublicKey: z.string().nullable().optional(),
-  applePush: z.boolean().optional().describe("Whether the server can send Apple pushes"),
-  pinLength: z
+  api_version: z.literal(1),
+  configured: z.boolean().describe("Whether it has been set up"),
+  passcode_length: z
     .number()
     .int()
     .nullable()
-    .optional()
-    .describe("How many digits the PIN has, to send it on the last one. Null until it is known"),
+    .describe("How many digits the passcode has: the last one sends it"),
+  passcode_version: z
+    .number()
+    .int()
+    .describe("Counts up with every change, for a device that checks the passcode by itself"),
+  passkeys: z.array(z.string()).describe("The ids of the passkeys for the address you asked at"),
+  apple_push: z.boolean().describe("Whether the server can send Apple pushes"),
+  supabaseUrl: z.string().nullable().describe("For Stellar Focus, which listens there"),
+  supabaseAnonKey: z.string().nullable().describe("For Stellar Focus"),
+  apiVersion: z.literal(1).describe("The older name of `api_version`"),
 });
 export type Instance = z.infer<typeof zInstance>;
 
-export const zPin = z.string().regex(/^\d{6,12}$/, "Your PIN must be 6 to 12 digits.");
+export const zPasscode = z.string().regex(/^\d{6,12}$/, "Your passcode must be 6 to 12 digits.");
 
 export const zDeviceInput = z.object({
   name: z.string().trim().min(1).max(120),
   kind: zDeviceKind,
 });
 
-export const zPinRequest = z.object({ pin: z.string().min(1).max(64), device: zDeviceInput });
-export type PinRequest = z.infer<typeof zPinRequest>;
+export const zPasscodeRequest = z.object({
+  passcode: z.string().min(1).max(64),
+  device: zDeviceInput,
+});
+export type PasscodeRequest = z.infer<typeof zPasscodeRequest>;
+
+/** What a browser answers when it is asked for a passkey, in the shape of the WebAuthn standard. */
+const zCredential = z.looseObject({ id: z.string().min(1).max(1400) });
+export const zPasskeyRequest = z.object({ response: zCredential, device: zDeviceInput });
+export type PasskeyRequest = z.infer<typeof zPasskeyRequest>;
+export const zPasskeyCreate = z.object({
+  response: zCredential,
+  name: z.string().trim().min(1).max(120),
+});
+export const zPasskey = z.object({
+  id: z.string(),
+  name: z.string(),
+  host: z.string().describe("The address it was made at: it works nowhere else"),
+  created_at: zTimestamp,
+  last_used_at: zTimestamp.nullable(),
+});
+export type Passkey = z.infer<typeof zPasskey>;
+/** What to give to `navigator.credentials`. */
+export const zPasskeyOptions = z.looseObject({ challenge: z.string() });
 
 export const zSession = z.object({
   access_token: z.string(),
@@ -93,16 +119,16 @@ export const zSession = z.object({
 });
 export type SessionTokens = z.infer<typeof zSession>;
 
-export const zPinResponse = z.object({
+export const zPasscodeResponse = z.object({
   ok: z.literal(true),
   device_id: zId.nullable(),
   /** Present for extension and iOS clients only; web clients get httpOnly cookies. */
   session: zSession.optional(),
 });
 export const zRefreshRequest = z.object({ refresh_token: z.string().min(1) });
-export const zChangePinRequest = z.object({
-  current_pin: z.string().min(1).max(64),
-  new_pin: zPin,
+export const zChangePasscodeRequest = z.object({
+  current_passcode: z.string().min(1).max(64),
+  new_passcode: zPasscode,
 });
 
 export const zDevice = z.object({
@@ -164,7 +190,12 @@ export const zSettings = z.object({
   lifespan_years: z.number().int().min(1).max(150),
   quality_tier: zQualityTier,
   show_completed: z.boolean(),
-  lock_after_minutes: z.number().int().positive().nullable(),
+  lock_after_minutes: z
+    .number()
+    .int()
+    .min(0)
+    .nullable()
+    .describe("Out of sight for this long, the app asks for the passcode. 0: at once, null: never"),
   sky_neighbours: z.boolean().describe("Draw the galaxies around yours"),
   sky_remote: z.boolean().describe("Play what happens on other devices"),
   sky_aside: z.boolean().describe("The page steps aside when a goal is reached"),

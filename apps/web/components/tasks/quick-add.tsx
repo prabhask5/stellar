@@ -152,9 +152,11 @@ export function QuickAddBar({
       {[{ id: null as string | null, name: "No list", emoji: "" }, ...lists].map((l) => {
         const selected = l.id === listId;
         return (
-          <li key={l.id ?? "none"} role="option" aria-selected={selected}>
+          <li key={l.id ?? "none"} role="none">
             <button
               type="button"
+              role="option"
+              aria-selected={selected}
               onClick={() => {
                 setListId(l.id);
                 if (l.id) setDue({ date: null, time: null });

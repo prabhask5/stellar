@@ -1,5 +1,9 @@
 "use client";
 
+import { DemoTools } from "@/components/demo/demo-tools";
+import { Picture } from "@/components/ui/picture";
+import { beginAnew } from "@/lib/client/anew";
+
 /**
  * Last resort: the root layout itself failed. Rendered without the app's styles or
  * components, so everything it needs is inline (colours from ui-tokens: bg.void,
@@ -14,6 +18,7 @@ export default function GlobalError({ reset }: { error: Error; reset: () => void
           minHeight: "100dvh",
           display: "grid",
           placeItems: "center",
+          alignContent: "center",
           background: "#070615",
           color: "#F5F3FF",
           font: "17px/22px -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif",
@@ -22,8 +27,9 @@ export default function GlobalError({ reset }: { error: Error; reset: () => void
         }}
       >
         <div>
-          <h1 style={{ fontSize: 22, lineHeight: "28px", margin: 0 }}>
-            Stellar Planner hit a problem
+          <Picture of="broke" />
+          <h1 style={{ fontSize: 22, fontWeight: 600, lineHeight: "28px", margin: 0 }}>
+            Stellar hit a problem
           </h1>
           <p style={{ color: "#ABA6CC", margin: "8px 0 20px" }}>
             Your data is safe. Reload to carry on.
@@ -31,8 +37,8 @@ export default function GlobalError({ reset }: { error: Error; reset: () => void
           <button
             type="button"
             onClick={() => {
+              beginAnew();
               reset();
-              window.location.reload();
             }}
             style={{
               height: 44,
@@ -48,6 +54,7 @@ export default function GlobalError({ reset }: { error: Error; reset: () => void
             Reload
           </button>
         </div>
+        <DemoTools />
       </body>
     </html>
   );

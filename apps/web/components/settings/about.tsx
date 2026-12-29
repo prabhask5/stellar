@@ -1,43 +1,40 @@
 "use client";
 
+import type { Instance } from "@stellar/shared";
 import { useQuery } from "@tanstack/react-query";
-import { GroupedList, ListRow } from "@/components/ui/grouped-list";
 import { api } from "@/lib/client/api";
-import { enterDemo } from "@/lib/client/demo";
-import { Section } from "./parts";
+import { APP_VERSION } from "@/lib/version";
+import { Fact, Facts, Row, Rows, Say } from "./parts";
 
-export function AboutSection() {
-  const health = useQuery({
-    queryKey: ["health"],
-    queryFn: () => api<{ version: string }>("/api/health"),
-    staleTime: 60 * 60_000,
+const SOURCE = "https://github.com/prabhask5/stellar";
+
+/** What this is, and which version of it. */
+export function About() {
+  const { data } = useQuery({
+    queryKey: ["instance"],
+    queryFn: () => api<Instance>("/api/v1/instance"),
+    staleTime: 60_000,
   });
   return (
-    <Section id="about" title="About">
-      <GroupedList>
-        <ListRow
-          title="Stellar Planner"
-          subtitle="Self-hosted. Your data stays in your own database."
-          trailing={
-            <span className="tnum">{health.data ? `Version ${health.data.version}` : "…"}</span>
-          }
+    <>
+      <Say>A planner over a living galaxy, on your own server.</Say>
+      <div className="glass mb-3.5 rounded-list px-4 py-0.5">
+        <Facts>
+          <Fact name="Version">{APP_VERSION}</Fact>
+          {/* An app that is open stays the one it was, when the server has a new one. */}
+          {data && data.version !== APP_VERSION && (
+            <Fact name="On your server">{data.version}</Fact>
+          )}
+        </Facts>
+      </div>
+      <Rows>
+        <Row
+          name="The API"
+          about="What a program can ask of Stellar, described for programs"
+          href="/api/v1/openapi.json"
         />
-        <ListRow
-          title="API"
-          subtitle="A REST API for integrations and your own tools."
-          trailing={
-            <a href="/api/v1/openapi.json" className="text-accent hover:underline">
-              OpenAPI
-            </a>
-          }
-        />
-        <ListRow
-          title="Demo mode"
-          subtitle="Open the app on sample data, to show it to someone. Your own data stays out of it, and Exit brings you back."
-          onClick={() => enterDemo(true)}
-          trailing={<span className="text-accent">Open</span>}
-        />
-      </GroupedList>
-    </Section>
+        <Row name="The source" about={SOURCE.replace("https://", "")} href={SOURCE} />
+      </Rows>
+    </>
   );
 }

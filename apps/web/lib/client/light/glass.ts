@@ -211,7 +211,7 @@ export function startGlass(): () => void {
     offSky();
     dom.disconnect();
     state.disconnect();
-    // What is still frosted belongs to a page that is gone (the PIN screen has its own card).
+    // What is still frosted belongs to a page that is gone (the passcode screen has its own card).
     told = null;
     setSkyPanes(new Float32Array(0));
     size.disconnect();

@@ -12,7 +12,7 @@ import {
   DEVICE,
   ensureConfigured,
   expect,
-  PIN,
+  PASSCODE,
   resetInstance,
   sql,
   SUPABASE_URL,
@@ -107,7 +107,9 @@ test.describe("who stays signed in", () => {
   });
 
   const signedIn = async (request: APIRequestContext): Promise<Kept> => {
-    const res = await request.post("/api/v1/auth/pin", { data: { pin: PIN, device: DEVICE } });
+    const res = await request.post("/api/v1/auth/passcode", {
+      data: { passcode: PASSCODE, device: DEVICE },
+    });
     expect(res.ok(), await res.text()).toBe(true);
     return sessionOf(request);
   };

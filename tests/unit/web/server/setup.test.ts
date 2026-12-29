@@ -18,7 +18,10 @@ vi.mock("@web/lib/server/config", () => ({
   },
 }));
 vi.mock("@web/lib/server/lockout", () => ({ clearLockout: () => {} }));
-vi.mock("@web/lib/server/pin", () => ({ hashPin: async () => "", isValidPin: () => true }));
+vi.mock("@web/lib/server/passcode", () => ({
+  hashPasscode: async () => "",
+  isValidPasscode: () => true,
+}));
 vi.mock("@web/lib/server/supabase", () => ({ adminClient: () => ({}) }));
 
 const { verifySchema } = await import("@web/lib/server/setup");

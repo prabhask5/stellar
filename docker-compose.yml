@@ -1,5 +1,5 @@
-# Runs Stellar Planner on http://localhost:3000.
-# No environment variables are required: open the app and follow the setup wizard.
+# Runs Stellar on http://localhost:3000.
+# No environment variables are required: open the app and follow its setup.
 services:
   stellar-planner:
     build: .
@@ -10,7 +10,7 @@ services:
     volumes:
       # Encrypted config and generated secrets. Back this up.
       - stellar-data:/data
-    # Optional overrides; see .env.example. Values set here win over the wizard's.
+    # Optional overrides; see .env.example. Values set here win over setup's.
     environment:
       APP_SECRET: ${APP_SECRET:-}
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-}
@@ -22,7 +22,7 @@ services:
       APPLE_PUSH_KEY: ${APPLE_PUSH_KEY:-}
       APPLE_PUSH_KEY_ID: ${APPLE_PUSH_KEY_ID:-}
       APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
-      RESET_PIN: ${RESET_PIN:-}
+      RESET_PASSCODE: ${RESET_PASSCODE:-}
 
 volumes:
   stellar-data:

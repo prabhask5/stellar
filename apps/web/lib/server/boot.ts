@@ -1,4 +1,4 @@
-import { applyPinReset, getConfig } from "./config";
+import { applyPasscodeReset, getConfig } from "./config";
 import { migrate } from "./setup";
 import { startScheduler } from "./scheduler";
 
@@ -12,13 +12,16 @@ export async function boot(): Promise<void> {
   globalThis.__stellarBooted = true;
 
   try {
-    if (applyPinReset()) {
+    if (applyPasscodeReset()) {
       console.info(
-        "[boot] RESET_PIN is set: the PIN was cleared. Open the app to create a new one, then remove RESET_PIN.",
+        "[boot] RESET_PASSCODE is set: the passcode was cleared. Open the app to create a new one, then remove RESET_PASSCODE.",
       );
     }
   } catch (err) {
-    console.error("[boot] could not apply RESET_PIN:", err instanceof Error ? err.message : err);
+    console.error(
+      "[boot] could not apply RESET_PASSCODE:",
+      err instanceof Error ? err.message : err,
+    );
   }
 
   // Database migrations never need the owner: every start brings the schema up to date by

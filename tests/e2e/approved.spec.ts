@@ -66,7 +66,7 @@ interface Film {
 const go = (from: string, to: string, at = steps(1400, 170)): Film => ({
   from,
   press: {
-    app: `nav a[href="/${to}"]:not([aria-label="Stellar Planner"])`,
+    app: `nav a[href="/${to}"]:not([aria-label="Stellar"])`,
     approved: `[data-go=${to || "universe"}]`,
   },
   // The address changes a moment before the page does: it is the page that has to be there.
