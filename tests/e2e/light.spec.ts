@@ -278,6 +278,7 @@ test.describe("the light", () => {
     // The timer is used there without the page coming back.
     await page.getByRole("button", { name: "Pause" }).click();
     await page.getByRole("button", { name: "Resume" }).click();
+    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
     await page.keyboard.press("Space");
     await expect(page.getByTestId("timer-caption")).toHaveText("Paused");
     await page.keyboard.press("Space");
