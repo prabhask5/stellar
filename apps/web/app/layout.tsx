@@ -5,13 +5,13 @@ import { DemoTools } from "@/components/demo/demo-tools";
 import { ManifestLink } from "@/components/shell/manifest-link";
 import { Ready } from "@/components/shell/ready";
 import { ServiceWorker } from "@/components/shell/service-worker";
-import { SettledViewport } from "@/components/shell/settled-viewport";
 import { TouchFeelLoader } from "@/components/shell/touch-feel-loader";
 import { Starfield } from "@/components/sky/starfield";
 import { UniverseHost } from "@/components/universe/universe-host";
 import { DEMO_SCRIPT } from "@/lib/client/demo";
 import { LOCK_SCRIPT } from "@/lib/client/lock";
 import { OPENING_SCRIPT } from "@/lib/opening-script";
+import { SETTLE_SCRIPT } from "@/lib/settle-script";
 import { installable } from "@/lib/page-metadata";
 import "./globals.css";
 
@@ -58,10 +58,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     >
       <body>
         <div id="sp-over" dangerouslySetInnerHTML={{ __html: "" }} suppressHydrationWarning />
-        {/* Before anything is painted: whether the app is locked, and how it opens. */}
+        {/* Before anything is painted: how tall it is, whether it is locked, and how it opens. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: DEMO_SCRIPT + ";" + LOCK_SCRIPT + ";" + OPENING_SCRIPT,
+            __html: [DEMO_SCRIPT, SETTLE_SCRIPT, LOCK_SCRIPT, OPENING_SCRIPT].join(";"),
           }}
         />
         <Ready />
@@ -69,7 +69,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Starfield />
         <UniverseHost />
         <div className="sp-shell">{children}</div>
-        <SettledViewport />
         <ServiceWorker />
         <TouchFeelLoader />
         <DemoTools />

@@ -17,3 +17,21 @@ describe("style sheets", () => {
     expect(css.match(/--[\w-]+\s*:[^;}]*url\(/g) ?? []).toEqual([]);
   });
 });
+
+describe("fields", () => {
+  // iOS and Safari ask to save whatever hides its own letters as the password of this address, and
+  // the question lies over the whole app until it is answered.
+  it("none hides its own letters", () => {
+    const parts = path.join(ROOT, "apps/web");
+    const files = ["app", "components"].flatMap((dir) =>
+      readdirSync(path.join(parts, dir), { recursive: true, encoding: "utf8" })
+        .filter((name) => /\.(tsx|css)$/.test(name))
+        .map((name) => path.join(dir, name)),
+    );
+    expect(files.length).toBeGreaterThan(50);
+    const hiding = files.filter((file) =>
+      /type="password"|text-security/.test(readFileSync(path.join(parts, file), "utf8")),
+    );
+    expect(hiding).toEqual([]);
+  });
+});

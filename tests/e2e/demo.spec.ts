@@ -583,16 +583,20 @@ test.describe("the journeys", () => {
     await openDemo(page);
     await page.goto("/demo/tasks");
     await expect(sign(page)).toBeVisible();
-    // Nothing of the page is where it would not be without the bar.
+    // Nothing of the page is where it would not be without the bar. Where it is laid out, that is:
+    // a page springs into its place, and how far it is then says nothing.
     const places = () =>
       page.locator("main").evaluate((at) =>
-        [...at.querySelectorAll("h1, [role=radiogroup]")].map((each) => {
-          const { x, y, width, height } = each.getBoundingClientRect();
-          return [x, y, width, height].map(Math.round).join(" ");
+        [...at.querySelectorAll<HTMLElement>("h1, [role=radiogroup]")].map((each) => {
+          let [x, y] = [0, 0];
+          for (let el: Element | null = each; el instanceof HTMLElement; el = el.offsetParent) {
+            x += el.offsetLeft;
+            y += el.offsetTop;
+          }
+          return [x, y, each.offsetWidth, each.offsetHeight].join(" ");
         }),
       );
     await expect(page.getByTestId("today-tab")).toContainText("Call the dentist");
-    await page.waitForTimeout(1200);
     const free = await places();
     await start(page, "A day of tasks", 1);
     const bar = playing(page);

@@ -258,6 +258,12 @@ export function begin(): void {
 /** How many tables were asked for since the journey began. */
 let asked = 0;
 
+/** How many there are of a table that is still to come. */
+export function countOf(key: QueryKey): number {
+  const rows = queryClient.getQueryData(key) ?? sample.get(JSON.stringify(key));
+  return Array.isArray(rows) ? rows.length : 0;
+}
+
 /** One table, for whoever does not have it in memory. */
 export async function sampleOf(key: QueryKey): Promise<unknown> {
   if (world.trickle > 0) await wait(world.trickle * ++asked);

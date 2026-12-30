@@ -6,7 +6,7 @@ import { onSkyPlace, setUniverseState, skyPlace } from "@stellar/universe/state"
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type CollectionTable, getRows } from "@/lib/client/cache";
-import { fetchTable, TABLES } from "@/lib/client/data/core";
+import { countOf, fetchTable, TABLES } from "@/lib/client/data/core";
 import { useReady } from "@/lib/client/data/hooks";
 import { loadLight, withLight } from "@/lib/client/light";
 import { play } from "@/lib/client/motion";
@@ -113,17 +113,22 @@ export function Homecoming({ onDone }: { onDone: () => void }) {
     const counts = new Map<CollectionTable, { here: number; all: number }>();
     const tell = (table: CollectionTable, here: number, all: number) => {
       counts.set(table, { here, all });
-      if (over) return;
+      // How many there are is known when every table has answered once.
+      if (over || counts.size < TABLES.length) return;
       const sums = [...counts.values()];
       const here_ = sums.reduce((n, c) => n + c.here, 0);
       const all_ = sums.reduce((n, c) => n + c.all, 0);
       setCome({ here: here_, all: all_, what: NAMES[table] ?? "" });
-      // How many there are is known when every table has answered once.
-      const share = counts.size < TABLES.length ? 0 : here_ / Math.max(1, all_);
+      const share = here_ / Math.max(1, all_);
       while (legs[0] && share >= legs[0][0]) setUniverseState({ view: legs.shift()![1] });
     };
     void (async () => {
       void loadLight().catch(() => {});
+      // How many there are is quicker to say than what they are, so it is asked beside it.
+      for (const table of TABLES)
+        void countOf(table)
+          .catch(() => 0)
+          .then((all) => counts.has(table) || tell(table, 0, all));
       const [results] = await Promise.all([
         Promise.allSettled(
           TABLES.map((table) =>
