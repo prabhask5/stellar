@@ -79,6 +79,8 @@ const withAndWithout = (page: Page, isStill = false) =>
       await new Promise((done) => requestAnimationFrame(done));
       still = running.length > 0 ? 0 : still + 1;
     }
+    // Firefox draws one that is stopped as it was a moment earlier once it looks at the styles again.
+    for (const each of document.getAnimations()) each.currentTime = Number(each.currentTime);
     const ours = [...document.querySelectorAll<HTMLElement>("body *")].filter(
       (el) => !el.closest("[data-demo-tools], script, style, canvas, .sp-sky, .sp-universe"),
     );
