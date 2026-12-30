@@ -336,6 +336,9 @@ export const beginnings: Journey = {
       does: async (h) => {
         await h.tap("New goal");
         await sheetOpen(h);
+        await submit(h);
+        await h.until(says("Give the goal a name."));
+        await h.wait(1100);
         await h.type({ css: '[data-testid="goal-sheet"] input' }, "Swim across the lake");
         await h.leave();
         await h.tap(/^Progress/);
@@ -414,8 +417,16 @@ export const beginnings: Journey = {
       does: async (h) => {
         await h.tap("New routine");
         await sheetOpen(h);
+        await submit(h);
+        await h.until(says("Give the routine a name."));
+        await h.wait(1100);
         await h.type("Name", "Stretch");
         await h.leave();
+        await h.tap("Progress");
+        await submit(h);
+        await h.until(says("Enter a daily total above zero."));
+        await h.wait(1300);
+        await h.tap("Todo");
         await h.tap("Every N days");
         await h.wait(1300);
         await h.tap("Weekdays");

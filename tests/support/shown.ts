@@ -61,7 +61,7 @@ function isRead(node: ts.Node, text: string): boolean {
     if (ts.isCallExpression(up) && up.arguments.includes(at as ts.Expression)) {
       const called = up.expression.getText();
       if (
-        /(querySelector|matches|closest|import|getItem|setItem|removeItem|createElement|addEventListener|Error|matchMedia|RegExp|useTransition|classList|getPropertyValue|fetch|call)\b/.test(
+        /(querySelector|matches|closest|import|getItem|setItem|removeItem|createElement|addEventListener|(?<!set)Error|matchMedia|RegExp|useTransition|classList|getPropertyValue|fetch|call)\b/.test(
           called,
         )
       )

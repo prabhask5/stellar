@@ -44,6 +44,7 @@ export const UNSEEN: Record<string, string> = {
   "The settings": VALUE,
   "What changed": VALUE,
 
+  "The key could not be saved.": SERVER,
   "It could not be added. Try again.": SERVER,
   "It could not be added. Try again, or do it later.": SERVER,
   "It could not be removed.": SERVER,
