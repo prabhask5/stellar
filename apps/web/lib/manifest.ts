@@ -22,23 +22,23 @@ export function manifest(demo: boolean): MetadataRoute.Manifest {
     theme_color: "#070615",
     categories: ["productivity"],
     icons: [
-      icon("icon", 192, "any"),
-      icon("icon", 512, "any"),
-      icon("maskable", 192, "maskable"),
-      icon("maskable", 512, "maskable"),
+      icon("app", 192, "any"),
+      icon("app", 512, "any"),
+      icon("app-maskable", 192, "maskable"),
+      icon("app-maskable", 512, "maskable"),
     ],
     shortcuts: [
       {
         name: "New task",
         short_name: "New task",
         url: at("/tasks?new=1"),
-        icons: [icon("icon", 192)],
+        icons: [icon("app", 192)],
       },
       {
         name: "Start focus",
         short_name: "Focus",
         url: at("/focus?start=1"),
-        icons: [icon("icon", 192)],
+        icons: [icon("app", 192)],
       },
     ],
   };

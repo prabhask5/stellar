@@ -15,6 +15,12 @@ import {
   waitForServiceWorker,
 } from "./support/helpers";
 
+interface Shortcut {
+  icons: { src: string; sizes: string }[];
+}
+/** How large a PNG is, as a manifest says it. */
+const size = (png: Buffer) => `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`;
+
 const OWNER = "(select id from auth.users where email = 'owner@stellar.local')";
 
 /** Waits until the worker has cached every app route. */
@@ -58,8 +64,8 @@ test.describe("PWA", () => {
       "New task",
       "Start focus",
     ]);
-    for (const icon of manifest.icons)
-      expect((await request.get(icon.src)).ok(), icon.src).toBe(true);
+    for (const icon of [...manifest.icons, ...manifest.shortcuts.flatMap((s: Shortcut) => s.icons)])
+      expect(size(await (await request.get(icon.src)).body()), icon.src).toBe(icon.sizes);
 
     await page.goto("/");
     await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
@@ -70,10 +76,22 @@ test.describe("PWA", () => {
     await expect(
       page.locator('meta[name="apple-mobile-web-app-status-bar-style"]'),
     ).toHaveAttribute("content", "black-translucent");
-    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
-      "href",
-      /apple-touch-icon/,
-    );
+    const home = page.locator('link[rel="apple-touch-icon"]');
+    await expect(home).toHaveAttribute("sizes", "180x180");
+    const kept = await request.get((await home.getAttribute("href"))!);
+    expect(size(await kept.body())).toBe("180x180");
+    // One for a light browser and one for a dark one.
+    for (const [scheme, drawing] of [
+      ["light", "day"],
+      ["dark", "night"],
+    ]) {
+      const tab = page.locator(`link[rel="icon"][media="(prefers-color-scheme: ${scheme})"]`);
+      await expect(tab).toHaveAttribute("href", new RegExp(`tab-${drawing}\\.png`));
+      expect(size(await (await request.get((await tab.getAttribute("href"))!)).body())).toBe(
+        await tab.getAttribute("sizes"),
+      );
+    }
+    await expect(page.locator('link[rel="icon"]')).toHaveCount(2);
     // Without this one iOS shows no launch picture, only black and then white.
     await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveAttribute(
       "content",
