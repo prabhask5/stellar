@@ -6,6 +6,7 @@ import {
   enterPasscode,
   expect,
   hydrated,
+  PASSCODE,
   signIn,
   sql,
   test,
@@ -108,12 +109,12 @@ test("lists only the server has show their shape until they are there", async ({
   await expect(page.getByTestId("skeleton")).toHaveCount(0);
 });
 
-test("a passcode that is being looked at", async ({ page, context }) => {
+test("a passcode that is being looked at", async ({ page, context }, info) => {
   await context.clearCookies();
   await page.goto("/lock");
   await expect(page.locator("[data-testid=lock][data-ready]")).toBeVisible();
   const looked = await slow(page, "**/api/v1/auth/passcode");
-  await enterPasscode(page).catch(() => {});
+  await enterPasscode(page, PASSCODE, info.project.name);
   await expect(page.locator(".sp-passcode-dot[data-looks]")).toHaveCount(6);
   looked();
   await expect(page.getByTestId("lock")).toHaveCount(0, { timeout: 15_000 });
