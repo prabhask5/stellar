@@ -455,7 +455,9 @@ function Pane({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
   useEffect(preloadAnimate, []);
-  useBack(open && !inAddress, close);
+  // (On its way out it has still been told that it is open.)
+  const present = useIsPresent();
+  useBack(present && !inAddress, close);
   // From the moment it is asked to close, the page is what counts again.
   useEffect(() => {
     if (!open) return;
