@@ -10,6 +10,7 @@ import {
 } from "@stellar/shared";
 import { type CosmicEventType, emitCosmic, noticed } from "@stellar/universe/bus";
 import { type FocusCache, getRows, keys, queryClient, setRows } from "../cache";
+import { isDemo } from "../demo";
 import { enqueue } from "../outbox";
 import { readMeta, serverNow } from "../session";
 import { undoable } from "../messages";
@@ -24,6 +25,12 @@ import {
   touched,
   updateRow,
 } from "./core";
+
+/**
+ * How long the server's scheduler is waited for at the end of a phase, before this client advances it
+ * itself. (There is none in the demo.)
+ */
+export const schedulerTakes = (): number => (isDemo() ? 250 : 2500);
 
 const ms = (iso: string | null): number | null => (iso ? Date.parse(iso) : null);
 const iso = (t: number | null): string | null => (t === null ? null : new Date(t).toISOString());

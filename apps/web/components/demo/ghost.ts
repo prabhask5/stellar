@@ -1,4 +1,5 @@
 import { isRushed } from "./clock";
+import { isTool } from "./tool";
 
 /**
  * The one who uses the app while you watch: a fingertip on a phone, a pointer on a computer. It
@@ -16,7 +17,7 @@ export const ease = (t: number): number => t * t * t * (t * (6 * t - 15) + 10);
 export function makeGhost() {
   const touch = window.matchMedia("(pointer: coarse)").matches;
   const el = document.createElement("i");
-  el.setAttribute("data-demo-tools", "");
+  isTool(el);
   el.ariaHidden = "true";
   el.className = "sp-hand";
   el.dataset.kind = touch ? "finger" : "pointer";
@@ -64,7 +65,7 @@ export function makeGhost() {
       if (isRushed()) return;
       const ring = document.createElement("i");
       ring.className = "sp-hand-ring";
-      ring.setAttribute("data-demo-tools", "");
+      isTool(ring);
       ring.style.translate = `${x}px ${y}px`;
       ring.addEventListener("animationend", () => ring.remove());
       setTimeout(() => ring.remove(), 900);

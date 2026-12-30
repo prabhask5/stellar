@@ -1,39 +1,35 @@
 "use client";
 
-// Demo mode: the sign at the head of the page, which says that this is the demo and leads out of it, and
-// the journeys, which are all of Stellar as walks through it that go by themselves.
+// Demo mode: everything of the demo's own. It lies over the live app and takes no room of it, and folds
+// into one dot: the sign, or the bar of the journey that plays. (The journeys are all of Stellar, as walks
+// through it that go by themselves.)
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { Key } from "@/components/ui/key";
-import { exitDemo } from "@/lib/client/demo";
-import { play, SPRING } from "@/lib/client/motion";
+import { play } from "@/lib/client/motion";
 import { usePath } from "@/lib/client/path";
 import { Bar } from "./bar";
 import { BrowserView } from "./extension";
 import { pageCame } from "./hands";
-import { ENDED, journeys, lastLeft, player } from "./player";
+import { real } from "./clock";
+import { left } from "./dot";
+import { List } from "./list";
+import { ENDED, player } from "./player";
+import { foldSign, Sign } from "./sign";
 import { goesBy } from "./stand";
 import "./demo.css";
 
 const none = () => undefined;
+/** How long the app takes to go from under a card or the list, or to be back (demo.css). */
+const FADE_MS = 220;
 
 export function DemoSlip() {
   const router = useRouter();
-  const slip = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLElement>(null);
   const [open, setOpen] = useState(false);
   const playing = useSyncExternalStore(player.listen, player.now, none);
   const isPlaying = playing !== undefined;
 
-  // Before it is painted, or it would be seen in its place for a frame first.
-  useLayoutEffect(() => {
-    if (!isPlaying)
-      play(slip.current, [{ transform: "translateY(-120px)" }, {}], {
-        duration: 420,
-        easing: SPRING,
-      });
-  }, [isPlaying]);
   // What is to happen in the frame a page comes in, before it is painted.
   const path = usePath();
   useLayoutEffect(pageCame, [path]);
@@ -59,13 +55,25 @@ export function DemoSlip() {
     window.addEventListener("keydown", typed, true);
     return () => window.removeEventListener("keydown", typed, true);
   }, [isPlaying]);
-  // Under a card there is only the sky.
+  // Under a card and under the list there is only the sky. What the app is styled by is not touched for
+  // longer than it takes to go, or to be back.
   const card = playing?.card ?? null;
   const last = useRef(card);
   if (card) last.current = card;
+  const over = card ? "data-card" : open && !isPlaying ? "data-list" : null;
+  const wasOver = useRef(over);
   useLayoutEffect(() => {
-    document.documentElement.toggleAttribute("data-card", card !== null);
-  }, [card]);
+    if (wasOver.current === over) return;
+    const root = document.documentElement;
+    for (const name of ["data-card", "data-list"]) root.toggleAttribute(name, name === over);
+    // (From a card to the list, or the other way, nothing fades.)
+    const isFading = (wasOver.current === null) !== (over === null);
+    wasOver.current = over;
+    if (!isFading) return;
+    root.toggleAttribute("data-fading", true);
+    const timer = real.setTimeout(() => root.removeAttribute("data-fading"), FADE_MS + 40);
+    return () => real.clearTimeout(timer);
+  }, [over]);
 
   const close = async () => {
     await play(list.current, [{}, { opacity: 0, transform: "translateY(-14px)" }], {
@@ -75,6 +83,9 @@ export function DemoSlip() {
     setOpen(false);
   };
   function show(): void {
+    // Closed again, it is a dot.
+    foldSign();
+    left.at = undefined;
     flushSync(() => setOpen(true));
     list.current?.focus({ preventScroll: true });
     play(list.current, [{ opacity: 0, transform: "translateY(-26px)" }, {}], { duration: 260 });
@@ -83,51 +94,11 @@ export function DemoSlip() {
     setOpen(false);
     player.start(journey, part);
   };
-  const left = open ? lastLeft() : null;
-  const all = journeys();
   return (
     // (An open sheet hides everything else from who listens, but nothing that says it is live.)
-    <div data-demo-tools="" aria-live="off">
+    <div id="sp-demo" data-demo-tools="" data-over="" aria-live="off">
       {playing?.browser && <BrowserView how={playing.browser} />}
-      {open && !playing && (
-        <section
-          className="demo-list"
-          ref={list}
-          tabIndex={-1}
-          aria-label="Journeys"
-          onKeyDown={(event) => {
-            event.stopPropagation();
-            if (event.key === "Escape") void close();
-          }}
-        >
-          <h2 className="text-title1">Journeys</h2>
-          <p className="mb-3.5 mt-2 text-[15px] leading-[21px] text-fg-2">
-            All of Stellar, as you would come by it. They play by themselves. Touch the page, and it
-            stands still.
-          </p>
-          <Key main onClick={() => start(0)}>
-            Play all
-          </Key>
-          {left && all[left.journey] && (
-            <Key className="mt-2" onClick={() => start(left.journey, left.part)}>
-              Go on with {left.journey + 1}, {all[left.journey]?.name}
-            </Key>
-          )}
-          <ol className="glass mt-3.5 rounded-list px-4 py-0.5">
-            {all.map(({ name, about }, i) => (
-              <li key={name}>
-                <button type="button" className="demo-journey" onClick={() => start(i)}>
-                  <b>{i + 1}</b>
-                  <span>
-                    {name}
-                    <small>{about}</small>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
+      {open && !playing && <List ref={list} onStart={start} onClose={() => void close()} />}
       {playing && (
         <>
           <button
@@ -147,23 +118,7 @@ export function DemoSlip() {
           <Bar playing={playing} />
         </>
       )}
-      {/* (Another width is another sign: one that grew would move under a finger.) */}
-      {!playing && (
-        <div className="demo-slip" ref={slip} role="region" aria-label="The demo">
-          <p>Demo</p>
-          <button
-            type="button"
-            className="show"
-            aria-expanded={open}
-            onClick={() => (open ? void close() : show())}
-          >
-            {open ? "Close" : "Journeys"}
-          </button>
-          <button type="button" className="out" onClick={exitDemo}>
-            Exit
-          </button>
-        </div>
-      )}
+      {!open && !playing && <Sign onList={show} />}
     </div>
   );
 }

@@ -89,7 +89,7 @@ describe("the journeys as they are", () => {
 describe("the line", () => {
   const shape: Shape = {
     bar: { x: 8, y: 56, w: 386, h: 108 },
-    ring: { x: 342, y: 116, w: 48, h: 48 },
+    dot: { x: 388, y: 361, w: 12, h: 12 },
     corner: 14,
   };
   const ends = [0.25, 0.5, 1];
@@ -108,9 +108,9 @@ describe("the line", () => {
     expect((second?.[0]?.[0] as number) - to[0]).toBeCloseTo(3.2, 1);
   });
 
-  it("is a circle around the middle of the ring when it is collapsed", () => {
+  it("is a ring in the dot when it is collapsed", () => {
     for (const { all } of pieces(shape, 1, ends, 0))
-      for (const [x, y] of points(all)) expect(Math.hypot(x - 366, y - 140)).toBeCloseTo(19, 0);
+      for (const [x, y] of points(all)) expect(Math.hypot(x - 394, y - 367)).toBeCloseTo(3.4, 0);
   });
 
   it("never leaves its box on the way", () => {

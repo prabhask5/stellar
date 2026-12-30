@@ -8,7 +8,7 @@ import { letGo, readKept } from "@/lib/client/kept";
 import { forgetLock } from "@/lib/client/lock";
 import { useMessages } from "@/lib/client/messages";
 import { demoWindow } from "@/lib/client/passkey";
-import { forgetPlayed } from "@/lib/client/prefs";
+import { forgetPlayed, HOME_KEY, writePref } from "@/lib/client/prefs";
 import { useSync } from "@/lib/client/sync-store";
 import { useUi } from "@/lib/client/ui-store";
 import { real } from "./clock";
@@ -26,6 +26,8 @@ export function well(): void {
   demoWindow.asks = () => Promise.resolve(true);
   for (const { id } of [...readKept()]) letGo(id);
   forgetPlayed();
+  // A journey says it where it is about it, and not in between.
+  writePref(HOME_KEY, "1");
   forgetLock();
   delete document.documentElement.dataset.locked;
   delete document.documentElement.dataset.away;

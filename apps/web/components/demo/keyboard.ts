@@ -4,6 +4,7 @@
 import { isWide } from "@/lib/client/wide";
 import { isRushed } from "./clock";
 import { quick } from "./ghost";
+import { isTool } from "./tool";
 
 const ROWS = [10, 9, 9, 3];
 const TALL = 336;
@@ -25,7 +26,7 @@ export async function boardUp(): Promise<boolean> {
   if (innerHeight - (window.visualViewport?.height ?? innerHeight) > 100) return false;
   board = document.createElement("div");
   board.className = "demo-board";
-  board.setAttribute("data-demo-tools", "");
+  isTool(board);
   board.ariaHidden = "true";
   for (const many of ROWS) {
     const row = document.createElement("div");

@@ -12,13 +12,26 @@ export function forgetPlayed(): void {
   for (const l of listeners) l();
 }
 
-function read(key: string): string | null {
+/** That how to keep the app on the Home Screen has been said. */
+export const HOME_KEY = "sp-install-hint";
+
+export function readPref(key: string): string | null {
   if (isDemo()) return played.get(key) ?? null;
   try {
     return localStorage.getItem(key);
   } catch {
     return null;
   }
+}
+
+export function writePref(key: string, value: string): void {
+  try {
+    if (isDemo()) played.set(key, value);
+    else localStorage.setItem(key, value);
+  } catch {
+    // Storage unavailable: it lasts for this render only.
+  }
+  for (const l of listeners) l();
 }
 
 /** A small device-local preference (view toggles and the like), kept in localStorage. */
@@ -32,21 +45,10 @@ export function useLocalPref<T extends string>(key: string, fallback: T): [T, (v
         window.removeEventListener("storage", l);
       };
     },
-    () => (read(key) as T | null) ?? fallback,
+    () => (readPref(key) as T | null) ?? fallback,
     () => fallback,
   );
-  const set = useCallback(
-    (next: T) => {
-      try {
-        if (isDemo()) played.set(key, next);
-        else localStorage.setItem(key, next);
-      } catch {
-        // storage unavailable: the preference lasts for this render only
-      }
-      for (const l of listeners) l();
-    },
-    [key],
-  );
+  const set = useCallback((next: T) => writePref(key, next), [key]);
   return [value, set];
 }
 

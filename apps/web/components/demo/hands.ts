@@ -29,6 +29,7 @@ import { isRushed, real } from "./clock";
 import { type Ghost, glide, quick, scrollerOf } from "./ghost";
 import { goTo } from "./stand";
 import { boardDown, boardUp, keyDown } from "./keyboard";
+import { isTool } from "./tool";
 
 /** It was stopped, or taken elsewhere, in the middle of something. */
 export class Stopped extends Error {}
@@ -138,7 +139,7 @@ export type Hands = ReturnType<typeof makeHands>;
 /** The second finger of a pinch. */
 function finger(x: number, y: number) {
   const el = document.createElement("i");
-  el.setAttribute("data-demo-tools", "");
+  isTool(el);
   el.className = "sp-hand";
   el.dataset.kind = "finger";
   el.dataset.seen = "";

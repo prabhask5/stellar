@@ -53,8 +53,12 @@ function forget(): void {
     if (key.startsWith(KEPT)) sessionStorage.removeItem(key);
 }
 
+/** Asked for in the demo itself: its sign opens (components/demo/sign.tsx). */
+export const DEMO_ASKED = "sp-demo-asked";
+
 /** A page of its own on purpose: nothing of the planner is in it. */
 export function enterDemo(): void {
+  if (isDemo()) return void window.dispatchEvent(new Event(DEMO_ASKED));
   forget();
   window.location.assign(DEMO);
 }

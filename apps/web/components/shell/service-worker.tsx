@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { ask, here, isDemo } from "@/lib/client/demo";
+import { ask, here } from "@/lib/client/demo";
 import { MESSAGES, say } from "@/lib/client/messages";
 import { useSync } from "@/lib/client/sync-store";
 
@@ -54,7 +54,7 @@ export function ServiceWorker() {
     /** The build the server ran when it was asked first. */
     let build: string | undefined;
     const askBuild = async () => {
-      if (isDemo() || document.visibilityState !== "visible" || !navigator.onLine) return;
+      if (document.visibilityState !== "visible" || !navigator.onLine) return;
       try {
         const res = await ask("/api/health", {
           cache: "no-store",

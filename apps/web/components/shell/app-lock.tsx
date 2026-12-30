@@ -1,13 +1,11 @@
 "use client";
 
-import type { Instance } from "@stellar/shared";
 import { Suspense, useEffect, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
-import { api } from "@/lib/client/api";
 import { useFreshSettings } from "@/lib/client/data/hooks";
-import { isDemo } from "@/lib/client/demo";
 import { withLight } from "@/lib/client/light";
-import { isLocked, readLock, stampSeen, updateLock, writeLock } from "@/lib/client/lock";
+import { askPasscode } from "@/lib/client/ask-passcode";
+import { isLocked, stampSeen, updateLock } from "@/lib/client/lock";
 import { preloadable } from "@/lib/client/preloadable";
 import { useUi } from "@/lib/client/ui-store";
 
@@ -15,37 +13,6 @@ import { useUi } from "@/lib/client/ui-store";
 const { Component: Unlock, preload: preloadUnlock } = preloadable(() =>
   import("@/components/auth/unlock").then((m) => m.Unlock),
 );
-
-/**
- * With a network, the device asks whether the passcode it knows is still the one. A device that
- * was signed in before there was a lock of its own begins one here: it asks the server once.
- */
-async function askPasscode(): Promise<void> {
-  if (isDemo()) return;
-  const { passcode_length, passcode_version, passkeys } = await api<Instance>("/api/v1/instance");
-  const known = readLock();
-  if (!known) {
-    writeLock({
-      verifier: "",
-      length: passcode_length ?? 6,
-      after: null,
-      version: passcode_version,
-      stale: true,
-      fails: 0,
-      until: 0,
-      passkeys,
-    });
-    // It is on screen now: a lock that has never been seen would ask at once.
-    stampSeen();
-  } else if (passcode_version !== known.version)
-    updateLock({
-      stale: true,
-      length: passcode_length ?? known.length,
-      version: passcode_version,
-      passkeys,
-    });
-  else updateLock({ passkeys });
-}
 
 /**
  * The lock: at once, or after 1 minute, 5 minutes or an hour out of sight, the app is covered by
@@ -102,10 +69,7 @@ export function AppLock() {
     const overlay = document.querySelector<HTMLElement>("[data-app-lock]");
     const others = [...document.body.children].filter(
       (el): el is HTMLElement =>
-        el instanceof HTMLElement &&
-        el !== overlay &&
-        !el.inert &&
-        !el.hasAttribute("data-demo-tools"),
+        el instanceof HTMLElement && el !== overlay && !el.inert && !el.hasAttribute("data-over"),
     );
     for (const el of others) el.inert = true;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();

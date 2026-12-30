@@ -51,3 +51,23 @@ describe("fields", () => {
     expect(hiding).toEqual([]);
   });
 });
+
+describe("the demo", () => {
+  // It is the live app: only where the data comes from is different (ARCHITECTURE.md, "Demo mode").
+  it("has nothing in the style sheets of the app", () => {
+    for (const file of sheets) {
+      const css = readFileSync(path.join(ROOT, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      expect(css, file).not.toMatch(/demo/i);
+    }
+  });
+
+  it("is asked about by no component, but for where the data comes from", () => {
+    const parts = path.join(ROOT, "apps/web/components");
+    const asking = readdirSync(parts, { recursive: true, encoding: "utf8" })
+      .filter((name) => /\.tsx?$/.test(name) && !name.startsWith("demo/"))
+      .filter((name) =>
+        /isDemo|useDemo|data-demo/.test(readFileSync(path.join(parts, name), "utf8")),
+      );
+    expect(asking).toEqual(["shell/providers.tsx"]);
+  });
+});

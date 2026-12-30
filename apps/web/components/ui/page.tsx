@@ -86,7 +86,12 @@ export function Page({
     const inset = (titleEl.current?.parentElement?.offsetHeight ?? 44) - 38;
     observer.current = new IntersectionObserver(
       ([entry]) =>
-        setCompact(Boolean(entry) && !entry!.isIntersecting && entry!.boundingClientRect.top < 100),
+        // (Gone with what was on the page before, it has not been scrolled away.)
+        setCompact(
+          Boolean(entry?.target.isConnected) &&
+            !entry!.isIntersecting &&
+            entry!.boundingClientRect.top < 100,
+        ),
       { rootMargin: `-${Math.round(inset)}px 0px 0px 0px`, threshold: 0 },
     );
     observer.current.observe(h1);

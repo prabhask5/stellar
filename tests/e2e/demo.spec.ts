@@ -6,7 +6,6 @@ import { expect as baseExpect, type Page, type Request } from "@playwright/test"
 import { readFileSync } from "node:fs";
 import { fromRoot } from "../support/paths";
 import {
-  applyInsets,
   ensureConfigured,
   expect,
   hydrated,
@@ -37,9 +36,18 @@ function watchData(page: Page): string[] {
   return seen;
 }
 const sign = (page: Page) => page.getByRole("region", { name: "The demo" });
+/** Its sign, or the dot it folds into at the first touch of the page (demo-dot.spec.ts). */
+const isDemo = (page: Page) => expect(page.locator("#sp-demo")).toBeAttached();
+async function openSign(page: Page) {
+  await isDemo(page);
+  const dot = page.getByRole("button", { name: "Open the demo's sign" });
+  if (await dot.isVisible()) await dot.click();
+  await expect(sign(page)).toBeVisible();
+  return sign(page);
+}
 
 async function tour(page: Page): Promise<void> {
-  await expect(sign(page)).toBeVisible();
+  await isDemo(page);
   await expect(page.getByTestId("today-card")).toContainText("Plan the week");
   await page.goto("/demo/tasks");
   await expect(page.getByTestId("today-tab")).toContainText("Call the dentist");
@@ -66,8 +74,11 @@ async function tour(page: Page): Promise<void> {
   await expect(page.getByTestId("connection")).toContainText("All is well.");
   await page.goto("/demo/settings#tokens");
   await expect(page.getByTestId("api-tokens")).toContainText("Morning Shortcut");
-  // Nothing on the page asked the server for anything, so nothing failed to load.
-  await expect(page.locator(".sp-message")).toHaveCount(0);
+  // Nothing on the page asked the server for anything, so nothing failed to load. (In Safari on an
+  // iPhone it says how to keep it, as the app does.)
+  await expect(
+    page.locator(".sp-message").filter({ hasNotText: "Keep Stellar as an app." }),
+  ).toHaveCount(0);
   await expectInvariants(page, "demo settings");
 }
 
@@ -136,7 +147,7 @@ test.describe("demo mode", () => {
     await page.goto("/tasks");
     await expect(page).toHaveURL(/\/lock\?next=/);
     await page.goto("/demo");
-    await expect(sign(page)).toBeVisible();
+    await isDemo(page);
     // On, all of them lead into it.
     for (const [from, to] of [
       ["/", "/demo"],
@@ -146,7 +157,7 @@ test.describe("demo mode", () => {
     ] as const) {
       await page.goto(from).catch(() => undefined);
       await expect(page).toHaveURL(baseURL + to);
-      await expect(sign(page)).toBeVisible();
+      await isDemo(page);
     }
     // An address in it that is none says so, and stays in it.
     await page.goto("/demo/nowhere");
@@ -158,7 +169,7 @@ test.describe("demo mode", () => {
     await expect(other).toHaveURL(/\/lock\?next=/);
     await other.close();
     // Left, it is off in this one as well.
-    await sign(page).getByRole("button", { name: "Exit" }).click();
+    await (await openSign(page)).getByRole("button", { name: "Exit" }).click();
     await expect(page).toHaveURL(/\/lock$/);
     await expect(page).toHaveTitle("Stellar");
     await page.goto("/tasks");
@@ -178,42 +189,6 @@ test.describe("demo mode", () => {
     baseExpect((await request.get("/demo/api/v1/tasks")).status()).toBe(404);
     // The page a visitor receives has no data in it at all.
     expect(await (await request.get("/demo/tasks")).text()).not.toContain(SECRET);
-  });
-
-  test("on a Home Screen its sign covers nothing of a page", async ({ page }, info) => {
-    test.skip(!isPhone(info.project.name), "a phone held upright");
-    await applyInsets(page, "installed");
-    for (const path of ["", "/tasks", "/goals", "/routines", "/focus", "/settings", "/setup"]) {
-      await page.goto(`/demo${path}`);
-      await expect(sign(page)).toBeVisible();
-      await hydrated(page);
-      const under = () =>
-        page.evaluate(() => {
-          const slip = document.querySelector(".demo-slip")!.getBoundingClientRect();
-          const range = document.createRange();
-          const words = document.createTreeWalker(
-            document.querySelector("main")!,
-            NodeFilter.SHOW_TEXT,
-          );
-          const found: string[] = [];
-          while (words.nextNode()) {
-            const text = words.currentNode as Text;
-            if (!text.data.trim() || text.parentElement!.closest(".sr-only")) continue;
-            range.selectNodeContents(text);
-            const box = range.getBoundingClientRect();
-            if (
-              box.width > 0 &&
-              box.top < slip.bottom - 2 &&
-              box.right > slip.left &&
-              box.left < slip.right
-            )
-              found.push(text.data.trim());
-          }
-          return found;
-        });
-      // (A page comes from a little lower.)
-      await expect.poll(under, { message: path || "/" }).toEqual([]);
-    }
   });
 
   test("it installs as an app of its own, and opens with no signal", async ({
@@ -258,7 +233,7 @@ test.describe("demo mode", () => {
     await context.setOffline(true);
     await page.goto("/demo/tasks");
     await expect(page.getByTestId("today-tab")).toContainText("Call the dentist");
-    await expect(sign(page)).toBeVisible();
+    await isDemo(page);
     await context.setOffline(false);
   });
 
@@ -284,7 +259,7 @@ test.describe("demo mode", () => {
     await expect.poll(async () => Object.keys(await stored())).toContain("sp-lock");
     const before = await stored();
     await page.getByRole("button", { name: "Open", exact: true }).click();
-    await expect(sign(page)).toBeVisible();
+    await isDemo(page);
     const data = watchData(page);
     // The app's service worker hands the demo over to the demo's own. That is not an update:
     // the page is not opened again under the owner's hands, and offers no new version.
@@ -302,7 +277,7 @@ test.describe("demo mode", () => {
     expect(data, "requests for data made in demo mode").toEqual([]);
     for (const path of ["", "/tasks", "/goals", "/routines", "/focus", "/settings", "/lock"]) {
       await page.goto(`/demo${path}`);
-      await expect(sign(page)).toBeVisible();
+      await isDemo(page);
       await expect(page.getByText(SECRET)).toHaveCount(0);
     }
     // Signing out of the demo signs nobody out, and forgets nothing.
@@ -313,7 +288,7 @@ test.describe("demo mode", () => {
     expect(await stored()).toEqual(before);
 
     // Out of the demo: the owner's data is as it was, and nothing from the demo followed.
-    await sign(page).getByRole("button", { name: "Exit" }).click();
+    await (await openSign(page)).getByRole("button", { name: "Exit" }).click();
     await page.waitForURL((u) => u.pathname === "/");
     await page.goto("/tasks");
     await expect(page.getByTestId("today-tab")).toContainText(SECRET);
@@ -333,8 +308,8 @@ test.describe("demo mode", () => {
       .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("sp-lock") ?? "{}").after))
       .toBe(60);
     await page.getByRole("button", { name: "Open", exact: true }).click();
-    await expect(sign(page)).toBeVisible();
-    await sign(page).getByRole("button", { name: "Exit" }).click();
+    await isDemo(page);
+    await (await openSign(page)).getByRole("button", { name: "Exit" }).click();
     await expect(page.getByTestId("app-lock")).toBeVisible();
     await page.getByTestId("app-lock").getByTestId("keypad").waitFor();
     await page.keyboard.type(PASSCODE, { delay: 30 });
@@ -372,7 +347,7 @@ test.describe("the journeys", () => {
   const playing = (page: Page) => page.getByRole("region", { name: "The journey" });
   const pane = (page: Page) => page.locator(".demo-pane");
   const list = async (page: Page) => {
-    await sign(page).getByRole("button", { name: "Journeys" }).click();
+    await (await openSign(page)).getByRole("button", { name: "Journeys" }).click();
     return page.getByRole("region", { name: "Journeys" });
   };
   const start = async (page: Page, name: string, quick: number) => {
@@ -381,7 +356,7 @@ test.describe("the journeys", () => {
   };
   const openDemo = async (page: Page) => {
     await page.goto("/demo");
-    await expect(sign(page)).toBeVisible();
+    await isDemo(page);
     await hydrated(page);
   };
   const key = (page: Page, name: string) =>
@@ -576,13 +551,13 @@ test.describe("the journeys", () => {
     await arrived(page);
   });
 
-  test("the bar lies over the page, folds into a ring, and stays as it is", async ({
+  test("the bar lies over the page, folds into the dot, and stays as it is", async ({
     page,
   }, info) => {
     test.slow();
     await openDemo(page);
     await page.goto("/demo/tasks");
-    await expect(sign(page)).toBeVisible();
+    await isDemo(page);
     // Nothing of the page is where it would not be without the bar. Where it is laid out, that is:
     // a page springs into its place, and how far it is then says nothing.
     const places = () =>
@@ -617,12 +592,11 @@ test.describe("the journeys", () => {
     expect(open.width).toBeCloseTo(wide ? 420 : Math.min(386, room - 16), -0.5);
     expect(open.height).toBeCloseTo(108, -0.5);
     await key(page, "Collapse").click();
-    await expect.poll(async () => Math.round((await box()).width / 2)).toBe(24);
-    const ring = await box();
-    expect(ring.right).toBeCloseTo(room - 12, -0.5);
+    // Into the demo's dot (demo-dot.spec.ts says where that is).
+    await expect.poll(async () => Math.round((await box()).width)).toBeLessThanOrEqual(20);
     // Standing still there is a small sign in it.
     await expect(bar.locator(".stands")).toHaveCSS("opacity", "1");
-    // It is a ring in the next journey as well.
+    // And going on, there is none.
     await pane(page).click(middle);
     await expect(bar.locator(".stands")).toHaveCSS("opacity", "0");
     await key(page, "Open the bar").click();
@@ -661,7 +635,7 @@ test.describe("the journeys", () => {
             ),
           ),
       );
-    expect(width).toBeLessThan(51);
+    expect(width).toBeLessThan(23);
     await expect(bar).toContainText("In the order you want them.", { timeout: 60_000 });
   });
 
@@ -674,7 +648,7 @@ test.describe("the journeys", () => {
     await arrived(page);
     await expect(page.getByLabel("Task name").first()).toHaveValue(/^Lo/, { timeout: 30_000 });
     await key(page, "Stop the journey").click();
-    await expect(sign(page)).toBeVisible();
+    await isDemo(page);
     // In the middle of a word: nothing goes on.
     await expect(page.locator(".sp-hand")).toHaveCount(0);
     const words = await page.getByLabel("Task name").first().inputValue();
