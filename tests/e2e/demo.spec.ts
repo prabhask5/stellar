@@ -483,11 +483,18 @@ test.describe("the journeys", () => {
     await start(page, "A day of tasks", 1);
     const sheet = page.locator('.sp-sheet[role="dialog"]');
     await expect(sheet.first()).toBeVisible({ timeout: 60_000 });
-    const within = (await sheet.first().boundingBox())!;
-    for (const [x, y] of [
-      [24, 24],
-      [within.x + 30, within.y + 60],
-    ]) {
+    for (const place of ["beside", "on"]) {
+      // Where the journey's own bar is not: it lies elsewhere on each screen.
+      const [x, y] = await sheet.first().evaluate((el, on) => {
+        const box = el.getBoundingClientRect();
+        for (let y = innerHeight - 20; y > 0; y -= 12)
+          for (let x = 4; x < innerWidth; x += 12) {
+            const isOn = x > box.left && x < box.right && y > box.top && y < box.bottom;
+            const there = document.elementFromPoint(x, y);
+            if (isOn === on && there?.closest(".demo-pane")) return [x, y];
+          }
+        return [];
+      }, place === "on");
       await page.mouse.click(x!, y!);
       await expect(page.getByText("Touch to go on")).toHaveCSS("opacity", "1");
       await page.waitForTimeout(600);

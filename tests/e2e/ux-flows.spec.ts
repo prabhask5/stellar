@@ -559,9 +559,15 @@ test.describe("ux flows", () => {
       insert into sp_routines (user_id, name, type, total_amount, unit, start_date, frequency)
         values (uid, '${long}', 'progress', 20000, 'pages of a very long book', sp__today(uid) - 9, 'daily');
     end $$;`);
-    const widths = isPhone(info.project.name) ? [320, 375, 440] : [768, 900, 1024, 1199, 1200];
+    // (On its side a phone keeps the edges it has there, and is as wide as phones are high.)
+    const isOnItsSide = info.project.name.endsWith("landscape");
+    const widths = isOnItsSide
+      ? [844, 956]
+      : isPhone(info.project.name)
+        ? [320, 375, 440]
+        : [768, 900, 1024, 1199, 1200];
     for (const width of widths) {
-      await page.setViewportSize({ width, height: 800 });
+      await page.setViewportSize({ width, height: isOnItsSide ? 390 : 800 });
       for (const path of [
         "/",
         "/tasks",

@@ -85,6 +85,8 @@ export function findProblems(): string[] {
   )) {
     for (const el of root.querySelectorAll("*")) {
       if (!scrollsY(el) || !shown(el)) continue;
+      // (A field for several lines has its own, on a phone on its side as well.)
+      if (el instanceof HTMLTextAreaElement && innerHeight < 480) continue;
       for (let p = el.parentElement; p && root.contains(p); p = p.parentElement)
         if (scrollsY(p)) out.push(`two nested scrollbars: ${name(el)} inside ${name(p)}`);
     }
