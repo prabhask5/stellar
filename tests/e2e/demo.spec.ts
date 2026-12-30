@@ -598,6 +598,8 @@ test.describe("the journeys", () => {
     const bar = playing(page);
     await expect(bar).toContainText("What today asks of you.");
     await arrived(page);
+    // (The page springs into its place first, and would stand still on the way there.)
+    await expect.poll(places).toEqual(free);
     await pane(page).click(middle);
     expect(await places()).toEqual(free);
     // As it is drawn, without the hem, which only Firefox counts.
