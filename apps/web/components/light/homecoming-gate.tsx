@@ -1,6 +1,6 @@
 "use client";
 
-import { type ComponentType, useCallback, useEffect, useState } from "react";
+import { type ComponentType, useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { usePath } from "@/lib/client/path";
 import { calm } from "@/lib/client/motion";
 import { useSync } from "@/lib/client/sync-store";
@@ -13,7 +13,7 @@ export function HomecomingGate() {
   const fresh = useSync((s) => s.fresh);
   const pathname = usePath();
   const [Flight, setFlight] = useState<ComponentType<{ onDone: () => void }> | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!fresh || pathname !== "/" || calm()) return;
     // The page is away from the start: it is not seen before the flight it comes at the end of.
     document.documentElement.dataset.away = "";
