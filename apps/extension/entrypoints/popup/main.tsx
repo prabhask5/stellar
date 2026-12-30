@@ -426,7 +426,7 @@ function Timer({
         {blocking.lists.length > 0 ? (
           <div className="chips">
             {blocking.lists.map((l) => (
-              <span key={l.id} className="chip">
+              <span key={l.id} className="chip" title={l.name}>
                 {l.emoji ? `${l.emoji} ` : ""}
                 {l.name}
               </span>
@@ -573,7 +573,7 @@ function Popup() {
       <div className="sp-nebula" aria-hidden="true">
         <i />
       </div>
-      <header className="head">
+      <header className="bar">
         {view === "settings" ? (
           <button
             type="button"
@@ -585,7 +585,7 @@ function Popup() {
           </button>
         ) : (
           <>
-            <span className="head__name">Stellar Focus</span>
+            <span className="bar__name">Stellar Focus</span>
             <button
               type="button"
               className="gear"

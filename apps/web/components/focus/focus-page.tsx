@@ -13,6 +13,7 @@ import { Chip } from "@/components/ui/chip";
 import { BellIcon, ExitFullscreenIcon, FullscreenIcon, SlidersIcon } from "@/components/ui/icons";
 import { Page, PageHeader } from "@/components/ui/page";
 import { SegmentedControl } from "@/components/ui/segmented";
+import { useBack } from "@/lib/client/back";
 import { type FocusCache, keys, queryClient } from "@/lib/client/cache";
 import { timerAction } from "@/lib/client/data/focus";
 import { focusStats } from "@/lib/client/data/focus-stats";
@@ -64,7 +65,7 @@ export function FocusPage() {
       const t = e.target as HTMLElement | null;
       if (
         t &&
-        (["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"].includes(t.tagName) || t.isContentEditable)
+        (["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(t.tagName) || t.isContentEditable)
       )
         return;
       // A sheet has the keyboard; the fullscreen timer (also a dialog) is ours.
@@ -99,6 +100,8 @@ export function FocusPage() {
     setFullscreen(false);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
   }, []);
+
+  useBack(fullscreen, exitFullscreen);
 
   const enterFullscreen = useCallback(() => {
     setFullscreen(true);
@@ -201,7 +204,7 @@ export function FocusPage() {
             )}
             {(showBell || push.status?.support === "needs-install") && (
               // In the app from the Home Screen that is done.
-              <p className="mt-3 text-center text-footnote text-fg-2 [@media(display-mode:standalone)]:hidden">
+              <p className="sp-over-sky mt-3 text-center text-footnote text-fg-2 [@media(display-mode:standalone)]:hidden">
                 {IOS_HINT}
               </p>
             )}

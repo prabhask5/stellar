@@ -20,6 +20,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useBack } from "@/lib/client/back";
 import { calm, OUT, play, SOFT } from "@/lib/client/motion";
 import { motionFeatures, preloadAnimate, withAnimate } from "@/lib/client/motion-animate";
 import { pressed } from "@/lib/client/pressed";
@@ -49,6 +50,8 @@ export interface SheetProps {
   actions?: ReactNode;
   /** It is a question: its answers are what closes it, and there is no cross. */
   alert?: boolean;
+  /** The address says that it is open, so Back closes it by itself. */
+  inAddress?: boolean;
   "data-testid"?: string;
 }
 
@@ -441,6 +444,7 @@ function Pane({
   leading,
   actions,
   alert,
+  inAddress,
   "data-testid": testId,
 }: SheetProps) {
   const wide = useIsWide();
@@ -451,6 +455,9 @@ function Pane({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
   useEffect(preloadAnimate, []);
+  // (On its way out it has still been told that it is open.)
+  const present = useIsPresent();
+  useBack(present && !inAddress, close);
   // From the moment it is asked to close, the page is what counts again.
   useEffect(() => {
     if (!open) return;
@@ -512,7 +519,12 @@ function Pane({
                 <span className="h-[5px] w-9 rounded-full bg-white/20" />
               </div>
             )}
-            <div className="flex shrink-0 items-center gap-3.5 px-[22px] pb-3.5 pt-[22px]">
+            <div
+              className={cx(
+                "flex shrink-0 items-center gap-3.5 px-[22px] pt-[22px]",
+                alert ? "pb-2" : "pb-3.5",
+              )}
+            >
               {leading && (
                 <span className="shrink-0 text-[30px] leading-9" aria-hidden="true">
                   {leading}

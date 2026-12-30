@@ -18,13 +18,13 @@ body {
   opacity: 0.6;
 }
 
-.head {
+.bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   height: 32px;
 }
-.head__name {
+.bar__name {
   font-size: 15px;
   font-weight: 600;
 }
@@ -228,9 +228,11 @@ body {
   margin-top: 10px;
 }
 .chip {
-  display: inline-flex;
-  align-items: center;
-  height: 34px;
+  overflow: hidden;
+  max-width: 100%;
+  line-height: 34px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 0 13px;
   border-radius: 34px;
   font-size: 14px;

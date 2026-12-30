@@ -63,9 +63,19 @@ test.describe("the light", () => {
     await sql(
       `insert into sp_tasks (user_id, name, due_date) select ${OWNER}, 'Row ' || g, ${today} from generate_series(1, 30) g`,
     );
+    // How much of the page is seen when the flight begins.
+    await page.addInitScript(() => {
+      new MutationObserver((_, watch) => {
+        const app = document.querySelector(".sp-app");
+        if (!app || !document.querySelector('[data-testid="homecoming"]')) return;
+        watch.disconnect();
+        document.documentElement.dataset.seen = getComputedStyle(app).opacity;
+      }).observe(document, { childList: true, subtree: true });
+    });
     await page.goto("/");
     const flight = page.getByTestId("homecoming");
     await expect(flight).toContainText("Bringing your universe home");
+    await expect(html(page)).toHaveAttribute("data-seen", "0");
     await expect(flight).toContainText(/\d+ of \d+/, { timeout: 15_000 });
     await page.mouse.click(200, 200);
     await expect(flight).toHaveCount(0);
@@ -174,6 +184,15 @@ test.describe("the light", () => {
       await expect(page).toHaveURL(/\/goals$/);
       // The two come together, so with the shapes there, a comet would be there as well.
       await expect(page.locator("main .sp-dust").first()).toBeAttached();
+      // Its rows are among them, although they were on their way in when the shapes were taken.
+      await page.getByRole("link", { name: "Routines" }).filter({ visible: true }).click();
+      await expect(page).toHaveURL(/\/routines$/);
+      const day = page.getByTestId("day-panel").locator(".sp-dust > i");
+      await expect(day).toBeAttached();
+      const shapes = await day.evaluate(
+        (el) => decodeURIComponent(el.style.getPropertyValue("--m")).split("<rect").length - 1,
+      );
+      expect(shapes).toBeGreaterThan(5);
       await expect(page.locator(".sp-comet")).toHaveCount(0);
     });
   });

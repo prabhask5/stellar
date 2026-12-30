@@ -106,7 +106,7 @@ All optional. A value set here wins over what setup saved. See [`.env.example`](
 
 - **Updating:** rebuild and redeploy (`git pull && docker compose up -d --build`). Database migrations apply themselves on start.
 - **Forgot your passcode:** set `RESET_PASSCODE=1`, restart, choose a new passcode in the app, then remove the variable and restart again. Your data is untouched.
-- **Backups:** your data is in the Supabase database (the `sp_` tables); back it up as you back up Postgres. Also keep the `/data` volume, and `APP_SECRET` if you set it. If `/data` is lost, run setup again against the same Supabase: nothing of yours is gone. **Settings → Your data** exports and imports everything as one JSON file.
+- **Backups:** your data is in the Supabase database (the `sp_` tables); back it up as you back up Postgres. Also keep the `/data` volume, and `APP_SECRET` if you set it. If `/data` is lost, run setup again against the same Supabase: nothing of yours is gone. **Settings → Bring in and take out** exports and imports everything as one JSON file.
 
 ## REST API
 

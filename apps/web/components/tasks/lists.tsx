@@ -77,7 +77,7 @@ export function ListCard({
         <span
           className={cx(
             "sp-ink flex size-full min-h-[inherit] flex-col items-stretch p-4",
-            kind !== "goal" && "justify-center",
+            kind !== "goal" && "pt-5",
           )}
         >
           {/* Named by its content ("Open Groceries 3 left"), so what is heard contains what is seen. */}
@@ -88,7 +88,10 @@ export function ListCard({
             </span>
           </span>
           {corner}
-          <span className="mt-5 line-clamp-2 text-[15px] font-semibold leading-5 text-fg">
+          <span
+            dir="auto"
+            className="mt-5 line-clamp-2 text-[15px] font-semibold leading-5 text-fg"
+          >
             {name}
           </span>
           {children}

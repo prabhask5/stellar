@@ -65,6 +65,7 @@ function GoalRow({
         <button
           type="button"
           onClick={() => onEdit(goal)}
+          data-press="row"
           className="flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center py-2 text-left"
         >
           <span className="sr-only">Edit </span>
@@ -90,13 +91,14 @@ function GoalRow({
         <button
           type="button"
           onClick={() => onEdit(goal)}
+          data-press="row"
           // Its room is above it: below it is the amount, which is tapped too.
           className="no-hit relative z-[1] -mt-3 block max-w-full truncate pt-3 text-left text-fg"
         >
           <span className="sr-only">Edit </span>
           {goal.name}
         </button>
-        <p className="text-[13px] leading-[18px]">
+        <p className="overflow-x-clip text-ellipsis whitespace-nowrap text-[13px] leading-[18px]">
           <AmountLabel
             current={goal.current_amount}
             total={goal.total_amount}
@@ -157,6 +159,7 @@ export function GoalListSheet({ list, index, goals, onClose }: GoalListSheetProp
       <Sheet
         open={list !== null}
         onOpenChange={(o) => !o && onClose()}
+        inAddress
         title={name}
         data-testid="goal-list-detail"
         leading={emoji}

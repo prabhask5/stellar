@@ -4,7 +4,14 @@
 // into one dot: the sign, or the bar of the journey that plays. (The journeys are all of Stellar, as walks
 // through it that go by themselves.)
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type SyntheticEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { flushSync } from "react-dom";
 import { play } from "@/lib/client/motion";
 import { usePath } from "@/lib/client/path";
@@ -22,6 +29,13 @@ import "./demo.css";
 const none = () => undefined;
 /** How long the app takes to go from under a card or the list, or to be back (demo.css). */
 const FADE_MS = 220;
+
+/**
+ * An open sheet or window goes when something outside it is pressed or takes the keyboard. The demo
+ * is not outside, but over everything: whoever stands still there finds the page as it was. (They
+ * listen on the document, where React has listened from the start.)
+ */
+const notOutside = (event: SyntheticEvent) => event.nativeEvent.stopImmediatePropagation();
 
 export function DemoSlip() {
   const router = useRouter();
@@ -96,7 +110,14 @@ export function DemoSlip() {
   };
   return (
     // (An open sheet hides everything else from who listens, but nothing that says it is live.)
-    <div id="sp-demo" data-demo-tools="" data-over="" aria-live="off">
+    <div
+      id="sp-demo"
+      data-demo-tools=""
+      data-over=""
+      aria-live="off"
+      onPointerDown={notOutside}
+      onFocus={notOutside}
+    >
       {playing?.browser && <BrowserView how={playing.browser} />}
       {open && !playing && <List ref={list} onStart={start} onClose={() => void close()} />}
       {playing && (
@@ -106,6 +127,7 @@ export function DemoSlip() {
             className="demo-pane"
             aria-label={playing.held ? "Go on, on the page" : "Stand still, on the page"}
             tabIndex={-1}
+            onMouseDown={(event) => event.preventDefault()}
             onClick={() => player.stand(!playing.held)}
           >
             <span data-on={playing.held || undefined}>Touch to go on</span>

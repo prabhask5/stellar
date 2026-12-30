@@ -412,7 +412,9 @@ export const keysOfTheHouse: Journey = {
         h.refresh(["connection"]);
         await h.until(says("The tables are older"));
         await h.wait(1900);
-        h.world({ connection: "good" });
+        await h.tap("Update the tables");
+        await h.until(says("2 changes were made to the tables."), 20_000);
+        await h.wait(1700);
         await h.tap("Update the tables");
         await h.until(says("The tables were up to date already."), 20_000);
       },

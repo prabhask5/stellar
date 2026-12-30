@@ -18,6 +18,22 @@ describe("style sheets", () => {
   });
 });
 
+describe("the timer's ring", () => {
+  // The app and the extension share it. A page's own ".head" once moved the light off its ring.
+  const own = [
+    ...sheets,
+    "apps/extension/assets/base.css",
+    "apps/extension/entrypoints/popup/style.css",
+    "apps/extension/entrypoints/blocked/style.css",
+  ];
+  it.each(own)("%s has no names of its own for its parts", (file) => {
+    const css = readFileSync(path.join(ROOT, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const parts = /\.(halo|corona|disc|ticks|track|arc|head)(?![\w-])/;
+    const selectors = [...css.matchAll(/([^{};]+)\{/g)].flatMap((found) => found[1]!.split(","));
+    expect(selectors.filter((one) => parts.test(one) && !one.includes(".sp-ring"))).toEqual([]);
+  });
+});
+
 describe("on an iPhone", () => {
   // iOS loses what is in a layer now and then, for seconds. One that is taken away goes back into the
   // page, which is painted in tiles: a moment without it.

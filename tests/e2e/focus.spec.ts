@@ -280,7 +280,8 @@ test.describe("focus", () => {
     if (!isPhone(info.project.name)) {
       // Space starts and pauses (once the sheet has finished closing).
       await expect(page.getByRole("dialog")).toHaveCount(0);
-      await page.locator("main").click({ position: { x: 5, y: 5 } });
+      // From the menu, too, where the link that was pressed still has the keyboard.
+      await page.getByRole("link", { name: "Focus" }).filter({ visible: true }).click();
       await page.keyboard.press("Space");
       await expect(focus(page)).toHaveAttribute("data-status", "running");
       await expect(page.getByTestId("timer-caption")).toHaveText("Round 1 of 3");

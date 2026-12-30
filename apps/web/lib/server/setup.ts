@@ -87,7 +87,7 @@ export async function verifySchema(): Promise<VerifyResult> {
     message: ok
       ? `Database is ready (schema version ${version}).`
       : version === null
-        ? "The Stellar tables were not found yet. Run the SQL, then verify again."
+        ? "The Stellar tables were not found yet. Run the SQL, then check again."
         : `The database is at schema version ${version}; version ${LATEST_SCHEMA_VERSION} is needed. Run the SQL again.`,
   };
 }

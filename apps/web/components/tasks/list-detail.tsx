@@ -44,6 +44,7 @@ export function ListSheet({ list, onClose, ...rest }: ListSheetProps) {
         open={list !== null}
         data-testid="list-detail"
         onOpenChange={(o) => !o && onClose()}
+        inAddress
         title={shown.name}
         leading={shown.emoji}
         actions={

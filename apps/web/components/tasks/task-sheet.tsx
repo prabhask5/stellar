@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DateChip } from "@/components/ui/date-chip";
 import { FieldShell, inputClass, TextField } from "@/components/ui/field";
-import { TrashIcon } from "@/components/ui/icons";
+import { ChevronDownIcon, TrashIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
 import { cx } from "@/components/ui/cx";
 import { toggleTask } from "@/lib/client/complete";
@@ -148,7 +148,7 @@ export function TaskSheet({ task: current, onClose, lists, today, weekStart }: T
           />
         </FieldShell>
         <div className="flex flex-col gap-1.5">
-          <span className="text-footnote font-medium text-fg-2">Due</span>
+          <span className="text-[14px] font-medium leading-5 text-fg">Due</span>
           <div className="flex flex-wrap items-center gap-2">
             <DateChip
               beside
@@ -179,26 +179,32 @@ export function TaskSheet({ task: current, onClose, lists, today, weekStart }: T
               : "Moving a task into a list clears its due date and takes it out of Today, All and Calendar."
           }
         >
-          <select
-            id="task-list"
-            value={task.list_id ?? ""}
-            onChange={(e) => updateTask(task.id, { list_id: e.target.value || null })}
-            className={cx(inputClass, "appearance-none")}
-          >
-            <option value="">No list</option>
-            {lists.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.emoji} {l.name}
-              </option>
-            ))}
-          </select>
+          <span className="relative block">
+            <select
+              id="task-list"
+              value={task.list_id ?? ""}
+              onChange={(e) => updateTask(task.id, { list_id: e.target.value || null })}
+              className={cx(inputClass, "appearance-none truncate pr-10")}
+            >
+              <option value="">No list</option>
+              {lists.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.emoji} {l.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDownIcon
+              size={18}
+              className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-fg-2"
+            />
+          </span>
         </FieldShell>
-        <div className="mt-2 flex gap-3">
+        <div className="mt-2 flex gap-3 max-[359px]:gap-2">
           <Button
             variant="danger"
             size="lg"
             className="max-md:!px-3.5"
-            icon={<TrashIcon size={18} />}
+            icon={<TrashIcon size={18} className="max-[359px]:hidden" />}
             onClick={() => {
               deleteTask(task.id);
               onClose();

@@ -38,7 +38,7 @@ export function ListRow({
     <>
       {leading && <span className="flex shrink-0 items-center text-fg-2">{leading}</span>}
       <span className="min-w-0 flex-1 py-2.5">
-        <span className="line-clamp-2 text-fg">{title}</span>
+        <span className="text-fg">{title}</span>
         {subtitle && <span className="mt-0.5 block text-footnote text-fg-2">{subtitle}</span>}
       </span>
       {trailing && <span className="flex shrink-0 items-center gap-2 text-fg-2">{trailing}</span>}
@@ -92,7 +92,7 @@ export function SectionHeader({
       <h2
         data-arrive
         className={cx(
-          "text-[15px] font-semibold leading-5",
+          "sp-over-sky text-[15px] font-semibold leading-5",
           tone === "warning" ? "text-warning" : "text-fg-2",
         )}
       >

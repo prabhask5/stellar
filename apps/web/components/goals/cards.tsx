@@ -33,7 +33,7 @@ export function QuoteCard() {
       </span>
       {quote && (
         <figure className="sp-ink flex flex-col justify-between gap-5">
-          <blockquote className="text-balance text-[23px] font-medium leading-[31px] tracking-[-0.016em] text-fg">
+          <blockquote className="text-balance [overflow-wrap:anywhere] text-[23px] font-medium leading-[31px] tracking-[-0.016em] text-fg">
             “{quote.text}”
           </blockquote>
           {quote.author && (

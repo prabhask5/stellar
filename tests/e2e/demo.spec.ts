@@ -477,6 +477,33 @@ test.describe("the journeys", () => {
     });
   });
 
+  test("a touch beside an open sheet, or on it, is for the journey too", async ({ page }) => {
+    test.slow();
+    await openDemo(page);
+    await start(page, "A day of tasks", 1);
+    const sheet = page.locator('.sp-sheet[role="dialog"]');
+    await expect(sheet.first()).toBeVisible({ timeout: 60_000 });
+    for (const place of ["beside", "on"]) {
+      // Where the journey's own bar is not: it lies elsewhere on each screen.
+      const [x, y] = await sheet.first().evaluate((el, on) => {
+        const box = el.getBoundingClientRect();
+        for (let y = innerHeight - 20; y > 0; y -= 12)
+          for (let x = 4; x < innerWidth; x += 12) {
+            const isOn = x > box.left && x < box.right && y > box.top && y < box.bottom;
+            const there = document.elementFromPoint(x, y);
+            if (isOn === on && there?.closest(".demo-pane")) return [x, y];
+          }
+        return [];
+      }, place === "on");
+      await page.mouse.click(x!, y!);
+      await expect(page.getByText("Touch to go on")).toHaveCSS("opacity", "1");
+      await page.waitForTimeout(600);
+      await expect(sheet.first()).toBeVisible();
+      await page.keyboard.press(" ");
+      await expect(page.getByText("Touch to go on")).toHaveCSS("opacity", "0");
+    }
+  });
+
   test("the timer stands still with everything else", async ({ page }) => {
     test.slow();
     await openDemo(page);

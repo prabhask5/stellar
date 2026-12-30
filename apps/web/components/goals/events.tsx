@@ -360,7 +360,7 @@ export function UpcomingEvents() {
             />
           )}
           {rest.length > 0 && (
-            <div className="mt-3 grid gap-3 md:grid-cols-2">
+            <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
               {rest.map(({ event, c }, i) => (
                 <Lesser
                   key={event.id}

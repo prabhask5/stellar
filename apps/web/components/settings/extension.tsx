@@ -72,7 +72,7 @@ export function Extension() {
       {PACKAGES.map((p) => (
         <section key={p.id} className="glass mb-3.5 rounded-list p-4" aria-label={p.name}>
           <h2 className="text-[16px] font-semibold leading-[21px]">{p.name}</h2>
-          <div className="mt-3 grid grid-cols-2 gap-2.5">
+          <div className="mt-3 grid grid-cols-2 gap-2.5 max-[359px]:grid-cols-1">
             <a
               href={p.storeUrl}
               target="_blank"

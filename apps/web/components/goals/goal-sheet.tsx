@@ -88,7 +88,7 @@ export function GoalSheet({ open, onOpenChange, listId, goal: current = null }: 
           />
         </FieldShell>
         <div className="flex flex-col gap-1.5">
-          <span className="text-footnote font-medium text-fg-2">Type</span>
+          <span className="text-[14px] font-medium leading-5 text-fg">Type</span>
           <SegmentedControl
             label="Goal type"
             value={type}

@@ -184,8 +184,8 @@ export function drawWay(x: Pen, ms: number): void {
     x.fillStyle = "#fff";
     disc(x, hx, hy, 2.4);
   }
-  // The ends of the strip fade into the sky.
-  soften(x, W, H, 70, 0);
+  // All its edges fade into the sky: the light of the sun is wider than the strip is high.
+  soften(x, W, H, 70, 60);
 }
 
 /** The edges of a picture fade into what is behind it, so nothing that leaves it is cut off. */
