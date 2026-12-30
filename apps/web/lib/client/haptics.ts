@@ -42,6 +42,9 @@ function iosSwitch(): HTMLLabelElement | null {
 /** Call from inside the handler of a tap. Safe to call anywhere; it does nothing when unsupported. */
 export function haptic(kind: Kind = "light"): void {
   try {
+    // A journey of the demo presses without a finger. There iOS would play nothing, and take the
+    // cursor out of the sheet to the hidden switch.
+    if (navigator.userActivation?.isActive === false) return;
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
       navigator.vibrate(kind === "success" ? [10, 40, 14] : 8);
       return;

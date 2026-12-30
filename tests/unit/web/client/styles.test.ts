@@ -18,6 +18,22 @@ describe("style sheets", () => {
   });
 });
 
+describe("on an iPhone", () => {
+  // iOS loses what is in a layer now and then, for seconds. One that is taken away goes back into the
+  // page, which is painted in tiles: a moment without it.
+  it("each card has one layer, for good, and nothing else has any", () => {
+    const css = readFileSync(path.join(ROOT, "apps/web/app/nebula.css"), "utf8");
+    const block = (query: string) => css.split(`@supports ${query} {`)[1]!.split("\n}\n")[0]!;
+    const there = block("(-webkit-touch-callout: none)").replace(/\s+/g, " ");
+    expect(there).toContain(".sp-app .glass:not(.glass *) {");
+    expect(there.match(/will-change/g)).toHaveLength(1);
+    // What the others prepare while a page arrives is not for iOS.
+    expect(css.replace(block("not (-webkit-touch-callout: none)"), "")).not.toMatch(
+      /\[data-moving\][^{}]*\{[^}]*will-change/,
+    );
+  });
+});
+
 describe("fields", () => {
   // iOS and Safari ask to save whatever hides its own letters as the password of this address, and
   // the question lies over the whole app until it is answered.
