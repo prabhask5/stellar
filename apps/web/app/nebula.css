@@ -210,7 +210,7 @@
       .glass,
       [data-arrive],
       .sp-row,
-      .sp-title > span,
+      .sp-title [data-c],
       .sp-bar > i,
       .sp-planet,
       .sp-limb > i,
@@ -218,10 +218,10 @@
     ) {
     will-change: transform, opacity;
   }
-  [data-moving] .sp-title > span {
+  [data-moving] .sp-title [data-c] {
     will-change: transform, opacity, filter;
   }
-  [data-moving] .sp-title > span::after {
+  [data-moving] .sp-title [data-c]::after {
     will-change: opacity;
   }
 }
@@ -324,12 +324,12 @@ html[data-frost] :is(.sp-app .glass, .sp-app .sp-ctl, .sp-side) {
   }
 }
 /* Each letter arrives by itself. */
-.sp-title > span {
+.sp-title [data-c] {
   position: relative;
   display: inline-block;
   white-space: pre;
 }
-.sp-title > span::after {
+.sp-title [data-c]::after {
   content: attr(data-c);
   position: absolute;
   inset: 0;
@@ -361,10 +361,10 @@ html[data-frost] :is(.sp-app .glass, .sp-app .sp-ctl, .sp-side) {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  html[data-first] .sp-title > span {
+  html[data-first] .sp-title [data-c] {
     animation: sp-letter 0.62s calc(0.11s + var(--i, 0) * 22ms) var(--out) backwards;
   }
-  html[data-first] .sp-title > span::after {
+  html[data-first] .sp-title [data-c]::after {
     animation: sp-letter-gold 0.62s calc(0.11s + var(--i, 0) * 22ms) var(--out) backwards;
   }
   html[data-first] .sp-app :is(.glass, [data-arrive]) {
@@ -1342,9 +1342,9 @@ button.sp-on-sky {
 /* ── Messages ─────────────────────────────────────────────────────────────── */
 .sp-messages {
   position: fixed;
-  right: max(12px, var(--sar));
+  right: max(16px, var(--sar));
   bottom: calc(var(--toast-bottom) + var(--kb));
-  left: max(12px, var(--sal));
+  left: max(16px, var(--sal));
   z-index: 59;
   display: grid;
   justify-items: center;

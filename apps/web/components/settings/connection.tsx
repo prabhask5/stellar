@@ -153,7 +153,8 @@ export function Connection() {
   const now = Date.now();
   const recent = d?.recent ?? [];
   const last = recent.at(-1);
-  const answers = sync.online && (!last || last.status > 0);
+  const answers = sync.online && told?.reachable !== false && (!last || last.status > 0);
+  const heard = answers && sync.realtime === "connected";
   const times = recent
     .filter(went)
     .map((r) => r.ms)
@@ -190,7 +191,7 @@ export function Connection() {
   return (
     <div data-testid="connection">
       <Say>{state} This is what goes between this device and your Supabase.</Say>
-      <div className="glass max-md:-mx-1 rounded-list px-[18px] pb-4 pt-2">
+      <div className="glass rounded-list px-[18px] pb-4 pt-2">
         <dl className="grid grid-cols-2 gap-x-4">
           <Dial
             name="Database"
@@ -201,8 +202,8 @@ export function Connection() {
           </Dial>
           <Dial
             name="Live updates"
-            well={d ? sync.realtime === "connected" : undefined}
-            says={sync.realtime === "connected" ? "Listening" : "Not heard"}
+            well={d ? heard : undefined}
+            says={heard ? "Listening" : "Not heard"}
           >
             {d ? `${count(d.realtime.events)} heard, ${ago(d.realtime.lastEventAt, now)}` : "…"}
           </Dial>
@@ -237,7 +238,7 @@ export function Connection() {
               ? `The one so far took ${count(times[0]!)} ms.`
               : `From ${count(times[0]!)} to ${count(times.at(-1)!)} ms, the last ${times.length}.`}
         </p>
-        <dl className="mt-3.5 grid grid-cols-4 gap-2">
+        <dl className="mt-3.5 grid grid-cols-4 gap-2 max-[359px]:grid-cols-2">
           {[
             ["Requests", count(d?.requests ?? 0)],
             ["Failed", count(d?.failed ?? 0)],

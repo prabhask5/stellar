@@ -71,6 +71,9 @@ describe("the picture for a slow start", () => {
     for (let ms = 0; ms < 12_000; ms += 400) drawWay(x, ms);
     expect(done.join(" ")).not.toContain("NaN");
     expect(at.depth).toBe(0);
+    // Its light is wider than it is high, and is not cut off above and below.
+    expect(done).toContain("edge 0 0 0 60");
+    expect(done).toContain(`edge 0 ${WAY.height} 0 ${WAY.height - 60}`);
   });
 });
 

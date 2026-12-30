@@ -499,6 +499,118 @@ test.describe("ux flows", () => {
     await expectInvariants(page, "settings");
   });
 
+  test("Back takes away what lies over the page, and nothing that was typed", async ({ page }) => {
+    await sql(`do $$ declare uid uuid := ${OWNER}; list uuid; begin
+      insert into sp_tasks (user_id, name, due_date) values (uid, 'Call Mom', sp__today(uid));
+      insert into sp_goal_lists (user_id, name) values (uid, 'Books') returning id into list;
+      insert into sp_goals (user_id, list_id, name, type) values (uid, list, 'Ten of them', 'todo');
+    end $$;`);
+    const errors = watchErrors(page);
+    const nav = page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
+    await page.goto("/goals");
+    await hydrated(page);
+    await nav.getByRole("link", { name: "Tasks" }).click();
+    await page.getByRole("button", { name: /^Edit Call Mom/ }).click();
+    await page.getByTestId("task-sheet").getByLabel("Description").fill("About Sunday");
+    await page.goBack();
+    await expect(page.getByTestId("task-sheet")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/tasks$/);
+    await expect(page.getByText("About Sunday")).toBeVisible();
+    // With nothing over it, it is the way back it always was.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/goals$/);
+
+    // From the top: the question, the form that asked it, and the list the address names.
+    await page.getByTestId("goal-list-card").getByRole("button", { name: /^Open/ }).click();
+    const list = page.getByTestId("goal-list-detail");
+    await list.getByRole("button", { name: "Edit goal list" }).click();
+    const form = page.getByRole("dialog", { name: "Edit goal list" });
+    await form.getByRole("button", { name: /Delete/ }).click();
+    await expect(page.getByTestId("asking")).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId("asking")).toHaveCount(0);
+    await expect(form).toBeVisible();
+    await page.goBack();
+    await expect(form).toHaveCount(0);
+    await expect(list).toBeVisible();
+    await page.goBack();
+    await expect(list).toHaveCount(0);
+    await expect(page).toHaveURL(/\/goals$/);
+    await expect(page.getByTestId("goal-list-card")).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("however long the names are and however wide the window is, nothing sticks out", async ({
+    page,
+  }, info) => {
+    test.slow();
+    const long = "Sehr" + "langes".repeat(15);
+    await sql(`do $$ declare uid uuid := ${OWNER}; list uuid; begin
+      insert into sp_tasks (user_id, name, description, due_date, due_time)
+        select uid, n, repeat(n || ' ', 5), sp__today(uid) - 1, '09:30'
+          from unnest(array['${long}', '\u0627\u062a\u0635\u0644 \u0628\u0627\u0644\u0637\u0628\u064a\u0628', repeat('長い名前', 20)]) n;
+      insert into sp_task_lists (user_id, name) values (uid, '${long}');
+      insert into sp_goal_lists (user_id, name) values (uid, '${long}') returning id into list;
+      insert into sp_goals (user_id, list_id, name, type, current_amount, total_amount, unit)
+        values (uid, list, '${long}', 'progress', 1234567.25, 9999999.5, 'pages of a very long book');
+      insert into sp_events (user_id, name, date)
+        select uid, '${long}', sp__today(uid) + g from generate_series(1, 3) g;
+      insert into sp_quotes (user_id, text, author) select uid, '${long}', '${long}' from generate_series(1, 400);
+      insert into sp_routines (user_id, name, type, total_amount, unit, start_date, frequency)
+        values (uid, '${long}', 'progress', 20000, 'pages of a very long book', sp__today(uid) - 9, 'daily');
+    end $$;`);
+    const widths = isPhone(info.project.name) ? [320, 375, 440] : [768, 900, 1024, 1199, 1200];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const path of [
+        "/",
+        "/tasks",
+        "/tasks?tab=calendar",
+        "/tasks?tab=lists",
+        "/goals",
+        "/routines",
+        "/focus",
+        "/settings",
+        "/settings#quotes",
+        "/settings#devices",
+        "/settings#extension",
+        "/settings#connection",
+      ]) {
+        await page.goto("about:blank");
+        await page.goto(path);
+        await expect(page.locator("[data-waiting]")).toHaveCount(0);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await expectInvariants(page, `${path} at ${width}px`);
+        // A title is never broken in the middle of a word.
+        const broken = await page.locator("h1.sp-title > span").evaluateAll((words) =>
+          words
+            .filter((word) => {
+              const tops = [...word.children].map((c) => (c as HTMLElement).offsetTop);
+              return new Set(tops).size > 1;
+            })
+            .map((word) => word.textContent),
+        );
+        expect(broken, `${path} at ${width}px`).toEqual([]);
+        // There is room to write a task in.
+        const field = page.getByLabel("Task name").first();
+        if (path === "/tasks") expect((await field.boundingBox())!.width).toBeGreaterThan(110);
+      }
+      for (const [path, opens] of [
+        ["/tasks", page.getByText(long).filter({ visible: true }).first()],
+        ["/goals", page.getByRole("button", { name: `Open ${long}` })],
+        ["/focus", page.getByRole("button", { name: "Timer settings" })],
+        ["/settings#devices", page.getByRole("button", { name: "Sign out here" })],
+      ] as const) {
+        await page.goto("about:blank");
+        await page.goto(path);
+        await hydrated(page);
+        await opens.click();
+        await expect(page.locator("[data-sheet-body]")).toBeVisible();
+        await expectInvariants(page, `a sheet of ${path} at ${width}px`);
+      }
+    }
+  });
+
   test("every main screen is sound with animations on", async ({ page }, info) => {
     const errors = watchErrors(page);
     await sql(

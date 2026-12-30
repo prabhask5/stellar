@@ -185,7 +185,7 @@ test.describe("nothing is lost", () => {
     await expect
       .poll(async () => (await sql(`select name from sp_tasks where id = $1`, [id]))[0]!.name)
       .toBe("From the laptop");
-    await expect(page.getByText("There is nothing here. Your server has all of it.")).toBeVisible();
+    await expect(page.getByText("Nothing is waiting here.")).toBeVisible();
   });
 
   test("what the server refuses is kept with its reason, and does not hold up the rest", async ({

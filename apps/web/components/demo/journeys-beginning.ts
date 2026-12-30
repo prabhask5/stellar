@@ -544,8 +544,8 @@ export const opening: Journey = {
       hold: 3400,
     },
     {
-      part: "Finding anything",
-      says: "The / key finds pages, tasks and everything else.",
+      part: "By the keyboard",
+      says: "The / key goes to any page, and takes down a task.",
       only: "computer",
       does: async (h) => {
         await search(h);

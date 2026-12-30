@@ -21,7 +21,7 @@ export function Asking() {
       alert
       data-testid="asking"
     >
-      <p className="-mt-1.5 text-subhead text-fg-2">{shown?.about}</p>
+      <p className="text-subhead text-fg-2">{shown?.about}</p>
       <div className="mt-5 flex gap-2.5">
         <Key
           danger={!shown?.harmless}

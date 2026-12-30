@@ -139,13 +139,23 @@ export function Page({
   );
 }
 
-/** The large title. Each letter arrives by itself, so each is an element; it is read as one word. */
+/**
+ * The large title. Each letter arrives by itself, so each is an element; it is read as one word, and a
+ * line ends only between two of its words.
+ */
 export function PageTitle({ children, className }: { children: string; className?: string }) {
+  let i = 0;
+  const letters = (part: string) =>
+    [...part].map((c) => (
+      <span key={i} data-c={c} style={{ "--i": i++ } as CSSProperties}>
+        {c}
+      </span>
+    ));
   return (
     <h1 className={cx("sp-title", className)} aria-label={children}>
-      {[...children].map((c, i) => (
-        <span key={i} aria-hidden="true" data-c={c} style={{ "--i": i } as CSSProperties}>
-          {c}
+      {children.split(/( )/).map((part, at) => (
+        <span key={at} aria-hidden="true" className="whitespace-nowrap">
+          {letters(part)}
         </span>
       ))}
     </h1>

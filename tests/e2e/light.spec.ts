@@ -174,6 +174,15 @@ test.describe("the light", () => {
       await expect(page).toHaveURL(/\/goals$/);
       // The two come together, so with the shapes there, a comet would be there as well.
       await expect(page.locator("main .sp-dust").first()).toBeAttached();
+      // Its rows are among them, although they were on their way in when the shapes were taken.
+      await page.getByRole("link", { name: "Routines" }).filter({ visible: true }).click();
+      await expect(page).toHaveURL(/\/routines$/);
+      const day = page.getByTestId("day-panel").locator(".sp-dust > i");
+      await expect(day).toBeAttached();
+      const shapes = await day.evaluate(
+        (el) => decodeURIComponent(el.style.getPropertyValue("--m")).split("<rect").length - 1,
+      );
+      expect(shapes).toBeGreaterThan(5);
       await expect(page.locator(".sp-comet")).toHaveCount(0);
     });
   });

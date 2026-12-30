@@ -184,7 +184,7 @@ export function EmojiPicker({
         onOpenChange={setOpen}
         title="Choose an emoji"
         detent="large"
-        className="[&>div:last-child]:px-0"
+        className="[&_[data-sheet-body]]:px-2.5"
       >
         {body}
       </Sheet>

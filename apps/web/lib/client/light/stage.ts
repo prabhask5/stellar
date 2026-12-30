@@ -105,7 +105,7 @@ export function arrive(root: HTMLElement, dir: number, { title = true } = {}): v
   panesMove();
   const axis = phone() ? "X" : "Y";
   if (title) {
-    all(root, ".sp-title > span").forEach((letter, i) => {
+    all(root, ".sp-title [data-c]").forEach((letter, i) => {
       play(
         letter,
         [
@@ -175,7 +175,10 @@ const RING_MS = 1150;
 export function grow(root: ParentNode, delay = 0, rows = true): void {
   if (calm()) return;
   const seen = (selector: string) =>
-    all(root, selector).filter((el) => onScreen(el.getBoundingClientRect()));
+    all(root, selector).filter(
+      // What a page is only laid out with while it waits is measured as it is (see dust.ts).
+      (el) => !el.closest("[data-waiting]") && onScreen(el.getBoundingClientRect()),
+    );
   if (rows)
     seen(".sp-row")
       .slice(0, 12)

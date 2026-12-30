@@ -43,7 +43,7 @@
   }
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1200px) {
   :root {
     --nav-w: 220px;
   }
@@ -242,6 +242,15 @@ html.sp-insets-landscape {
     box-shadow: inset 0 0 0 100vmax var(--sp-fill-selected);
     transition: none !important;
   }
+  /* Words in a row, up to its other controls: the light reaches past them on both sides. */
+  [data-pressed="row"] {
+    border-radius: 10px;
+    box-shadow:
+      inset 0 0 0 100vmax var(--sp-fill-selected),
+      -9px 0 0 var(--sp-fill-selected),
+      9px 0 0 var(--sp-fill-selected);
+    transition: none !important;
+  }
   [data-pressed="none"] {
     transition: none !important;
   }
@@ -263,7 +272,7 @@ html.sp-insets-landscape {
     font-family: inherit;
   }
 
-  @media (min-width: 1024px) and (pointer: fine) {
+  @media (min-width: 1200px) and (pointer: fine) {
     input,
     textarea,
     select {
@@ -577,7 +586,7 @@ html[data-tier="low"] .sp-over__comet {
     @slot;
   }
 }
-@custom-variant lg (@media (min-width: 1024px));
+@custom-variant lg (@media (min-width: 1200px));
 @custom-variant touch (@media (pointer: coarse));
 @custom-variant mouse (@media (hover: hover) and (pointer: fine));
 @custom-variant short (@media (max-height: 700px));

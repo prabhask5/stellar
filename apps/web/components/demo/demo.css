@@ -265,6 +265,8 @@ html {
   position: fixed;
   inset: 0;
   z-index: 119;
+  /* (An open sheet takes the pointer from everything that is not in it.) */
+  pointer-events: auto;
   cursor: default;
   touch-action: none;
 }
@@ -505,7 +507,7 @@ html[data-list] body > :not(.sp-sky, .sp-universe, #sp-over, [data-over]) {
   top: 54px;
   right: 14px;
   width: 360px;
-  height: min(600px, calc(100dvh - 72px));
+  height: min(580px, calc(100dvh - 72px));
   border-radius: 10px;
   box-shadow:
     0 0 0 1px var(--sp-separator),

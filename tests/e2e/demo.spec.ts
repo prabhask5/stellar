@@ -477,6 +477,26 @@ test.describe("the journeys", () => {
     });
   });
 
+  test("a touch beside an open sheet, or on it, is for the journey too", async ({ page }) => {
+    test.slow();
+    await openDemo(page);
+    await start(page, "A day of tasks", 1);
+    const sheet = page.locator('.sp-sheet[role="dialog"]');
+    await expect(sheet.first()).toBeVisible({ timeout: 60_000 });
+    const within = (await sheet.first().boundingBox())!;
+    for (const [x, y] of [
+      [24, 24],
+      [within.x + 30, within.y + 60],
+    ]) {
+      await page.mouse.click(x!, y!);
+      await expect(page.getByText("Touch to go on")).toHaveCSS("opacity", "1");
+      await page.waitForTimeout(600);
+      await expect(sheet.first()).toBeVisible();
+      await page.keyboard.press(" ");
+      await expect(page.getByText("Touch to go on")).toHaveCSS("opacity", "0");
+    }
+  });
+
   test("the timer stands still with everything else", async ({ page }) => {
     test.slow();
     await openDemo(page);

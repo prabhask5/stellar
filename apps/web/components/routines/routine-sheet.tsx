@@ -153,14 +153,36 @@ export function RoutineSheet({
       onOpenChange={onOpenChange}
       title={routine ? "Edit routine" : "New routine"}
       detent="large"
+      data-testid="routine-sheet"
       width={520}
+      // Always in reach, however long the form is; and what is missing is said beside it.
+      footer={
+        <>
+          {error && (
+            <p className="mb-2.5 text-footnote text-danger" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="flex gap-3">
+            {routine && (
+              <Button variant="danger" size="lg" onClick={() => void remove(routine)}>
+                Delete
+              </Button>
+            )}
+            <Button
+              type="submit"
+              form="routine-form"
+              variant="primary"
+              size="lg"
+              className="flex-1"
+            >
+              {routine ? "Save" : "Add routine"}
+            </Button>
+          </div>
+        </>
+      }
     >
-      <form
-        onSubmit={submit}
-        className="flex flex-col gap-5"
-        data-testid="routine-sheet"
-        noValidate
-      >
+      <form onSubmit={submit} className="flex flex-col gap-5" id="routine-form" noValidate>
         {routine && (
           <p className="flex gap-2 rounded-button border border-hairline bg-fill-subtle p-3 text-footnote text-fg-2">
             <InfoIcon size={18} className="mt-px shrink-0" />
@@ -195,7 +217,7 @@ export function RoutineSheet({
         </FieldShell>
 
         <div className="flex flex-col gap-2">
-          <span className="text-footnote font-medium text-fg-2">Type</span>
+          <span className="text-[14px] font-medium leading-5 text-fg">Type</span>
           <SegmentedControl
             label="Routine type"
             value={type}
@@ -227,7 +249,7 @@ export function RoutineSheet({
         </div>
 
         <div className="flex flex-col gap-2">
-          <span className="text-footnote font-medium text-fg-2">Dates</span>
+          <span className="text-[14px] font-medium leading-5 text-fg">Dates</span>
           <div className="flex flex-wrap gap-2">
             <DateChip
               beside
@@ -251,7 +273,7 @@ export function RoutineSheet({
         </div>
 
         <div className="flex flex-col gap-2">
-          <span className="text-footnote font-medium text-fg-2">Repeats</span>
+          <span className="text-[14px] font-medium leading-5 text-fg">Repeats</span>
           <SegmentedControl
             label="Frequency"
             value={frequency}
@@ -313,7 +335,7 @@ export function RoutineSheet({
               {preview.map((d) => (
                 <li
                   key={d}
-                  className="rounded-md bg-fill-selected px-2 py-1 text-caption text-fg-2 tnum"
+                  className="rounded-thumb bg-fill-selected px-2 py-1 text-caption text-fg-2 tnum"
                 >
                   {weekdayName(dayOfWeek(d), true)} {formatShortDate(d, today)}
                 </li>
@@ -323,22 +345,6 @@ export function RoutineSheet({
               )}
             </ul>
           )}
-        </div>
-
-        {error && (
-          <p className="text-footnote text-danger" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="flex gap-3">
-          {routine && (
-            <Button variant="danger" size="lg" onClick={() => void remove(routine)}>
-              Delete
-            </Button>
-          )}
-          <Button type="submit" variant="primary" size="lg" className="flex-1">
-            {routine ? "Save" : "Add routine"}
-          </Button>
         </div>
       </form>
     </Sheet>

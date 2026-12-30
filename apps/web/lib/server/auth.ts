@@ -205,7 +205,7 @@ async function enter(
     console.error("[auth] owner sign-in failed", error?.message);
     throw new ApiError(
       "upstream_error",
-      "Could not reach Supabase to sign in. Check the connection in Settings.",
+      "Your Supabase did not let your server in. Its log says why.",
     );
   }
   const store = await cookies();

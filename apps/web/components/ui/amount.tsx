@@ -57,7 +57,7 @@ export function AmountLabel({
             if (e.key === "Enter") commit();
             if (e.key === "Escape") setEditing(false);
           }}
-          className="-my-1 w-14 rounded-md border border-accent-line bg-[rgba(10,8,28,0.6)] px-1 py-0.5 text-center text-fg outline-none"
+          className="-my-1 w-14 rounded-thumb border border-accent-line bg-[rgba(10,8,28,0.6)] px-1 py-0.5 text-center text-fg outline-none"
         />
       ) : onSet ? (
         <button
@@ -67,7 +67,7 @@ export function AmountLabel({
             setDraft(formatAmount(current));
             setEditing(true);
           }}
-          className="-mx-1 -my-2 rounded-md px-1 py-2 font-semibold text-fg decoration-accent decoration-dotted underline-offset-4 hover:underline"
+          className="-mx-1 -my-2 rounded-thumb px-1 py-2 font-semibold text-fg decoration-accent decoration-dotted underline-offset-4 hover:underline"
         >
           <Roll value={formatAmount(current)} />
         </button>

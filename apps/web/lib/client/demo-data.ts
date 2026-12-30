@@ -251,9 +251,11 @@ export function sampleData(): [QueryKey, unknown][] {
       active_block_list_ids: [blockLists[0]!.id],
     },
   };
+  // The second of today's was ended early.
+  const minutesToday = 2260 / 60;
   const statDays = Array.from({ length: 30 }, (_, i) => ({
     date: day(i - 29),
-    minutes: i >= 23 ? minutesByDay[29 - i]! : [25, 50, 0, 75][i % 4]!,
+    minutes: i === 29 ? minutesToday : i >= 23 ? minutesByDay[29 - i]! : [25, 50, 0, 75][i % 4]!,
   }));
 
   // ── upcoming events ──────────────────────────────────────────────────────
@@ -304,7 +306,7 @@ export function sampleData(): [QueryKey, unknown][] {
       keys.focusStats(30),
       {
         today,
-        today_minutes: minutesByDay[0],
+        today_minutes: minutesToday,
         total_minutes: 4310,
         streak_days: 2,
         days: statDays,

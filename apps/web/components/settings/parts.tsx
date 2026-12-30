@@ -9,7 +9,7 @@ import { keyClass } from "@/components/ui/key";
 export function Rows({ children, label }: { children: ReactNode; label?: string }) {
   return (
     <div
-      className="glass max-md:-mx-1 rounded-list px-4 py-0.5 [&>div>*+*]:border-t [&>div>*+*]:border-separator"
+      className="glass rounded-list px-4 py-0.5 [&>div>*+*]:border-t [&>div>*+*]:border-separator"
       role={label ? "list" : undefined}
       aria-label={label}
     >
@@ -51,13 +51,13 @@ export function Row({ name, about, end, onPress, href, htmlFor, leading, item }:
   const shape = "flex min-h-[62px] w-full items-center gap-3 py-[11px] text-left";
   if (onPress)
     return (
-      <button type="button" className={cx(shape, "active:opacity-60")} onClick={onPress}>
+      <button type="button" data-press="row" className={shape} onClick={onPress}>
         {inside}
       </button>
     );
   if (href)
     return (
-      <a className={cx(shape, "active:opacity-60")} href={href} target="_blank" rel="noreferrer">
+      <a data-press="row" className={shape} href={href} target="_blank" rel="noreferrer">
         {inside}
       </a>
     );
@@ -153,9 +153,9 @@ export function InlineSelect<T extends string>({
 }
 
 export const rowInput =
-  "h-11 rounded-chip bg-transparent px-2 text-right text-fg-2 outline-none [color-scheme:dark] hover:text-fg focus-visible:outline-2 focus-visible:outline-accent";
+  "-mr-2 h-11 rounded-chip bg-transparent px-2 text-right text-fg-2 outline-none [color-scheme:dark] hover:text-fg focus-visible:outline-2 focus-visible:outline-accent";
 
-/** "just now", "5 minutes ago", "3 hours ago", "yesterday", "on 3 December". */
+/** "just now", "5 minutes ago", "3 hours ago", "yesterday", "on December 3". */
 export function relativeTime(iso: string, now = Date.now()): string {
   const minutes = Math.floor(Math.max(0, now - Date.parse(iso)) / 60_000);
   if (minutes < 2) return "just now";
@@ -164,16 +164,16 @@ export function relativeTime(iso: string, now = Date.now()): string {
   if (hours < 24) return hours === 1 ? "an hour ago" : `${hours} hours ago`;
   const days = Math.floor(hours / 24);
   if (days < 7) return days === 1 ? "yesterday" : `${days} days ago`;
-  return `on ${new Date(iso).toLocaleDateString("en-GB", { month: "long", day: "numeric" })}`;
+  return `on ${new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric" })}`;
 }
 
-/** The day alone: "today", "yesterday", "3 December". */
+/** The day alone: "today", "yesterday", "December 3". */
 export function dayInWords(iso: string, now = Date.now()): string {
   const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
   const days = Math.round((midnight(now) - midnight(Date.parse(iso))) / 86_400_000);
   if (days < 1) return "today";
   if (days === 1) return "yesterday";
-  return new Date(iso).toLocaleDateString("en-GB", { month: "long", day: "numeric" });
+  return new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric" });
 }
 
 /** Names on the left, what is so on the right. */

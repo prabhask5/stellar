@@ -298,7 +298,7 @@ export function QuickAddBar({
       </div>
       {!wide && (
         <>
-          <Sheet open={descOpen} onOpenChange={setDescOpen} title="Description">
+          <Sheet open={descOpen} onOpenChange={setDescOpen} title="Note">
             {descriptionEditor}
           </Sheet>
           <Sheet

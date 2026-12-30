@@ -24,8 +24,8 @@ export const useIsWide = () => useMediaQuery(WIDE);
  * anything; pickers open in a sheet there, as they do on a phone held upright.
  */
 export const usePopoverFits = () => useMediaQuery("(min-width: 900px) and (min-height: 600px)");
-/** ≥1024px: sidebar and multi-column layouts. */
-export const useIsDesktop = () => useMediaQuery("(min-width: 1024px)");
+/** ≥1200px: sidebar and multi-column layouts. */
+export const useIsDesktop = () => useMediaQuery("(min-width: 1200px)");
 export const useIsTouch = () => useMediaQuery("(pointer: coarse)");
 export const useReducedMotionPref = () => useMediaQuery("(prefers-reduced-motion: reduce)");
 

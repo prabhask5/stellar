@@ -294,14 +294,16 @@ function ListEditor({
               {mine.map((s) => (
                 <li
                   key={s.id}
-                  className="flex h-9 items-center gap-0.5 rounded-full border border-hairline bg-fill-subtle pl-3 pr-0.5 text-[14px] text-fg"
+                  className="flex h-9 max-w-full items-center gap-0.5 rounded-full border border-hairline bg-fill-subtle pl-3 pr-0.5 text-[14px] text-fg"
                 >
-                  {s.pattern}
+                  <span className="min-w-0 truncate" title={s.pattern}>
+                    {s.pattern}
+                  </span>
                   <button
                     type="button"
                     aria-label={`Remove ${s.pattern}`}
                     onClick={() => removeSite(s.id)}
-                    className="flex size-8 items-center justify-center rounded-full text-fg-2 hover:bg-fill-selected hover:text-fg"
+                    className="flex size-8 shrink-0 items-center justify-center rounded-full text-fg-2 hover:bg-fill-selected hover:text-fg"
                   >
                     <XIcon size={14} strokeWidth={2.2} />
                   </button>

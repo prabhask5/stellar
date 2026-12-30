@@ -62,9 +62,9 @@ function StatTile({
   children: ReactNode;
 }) {
   return (
-    <div className="sp-stat min-w-0 px-3 pb-[11px] pt-3">
+    <div className="sp-stat min-w-0 px-3 pb-[11px] pt-3 max-[359px]:px-2.5">
       <p>
-        <span className="text-[13px] leading-[18px] text-fg-2">{label}</span>
+        <span className="whitespace-nowrap text-[13px] leading-[18px] text-fg-2">{label}</span>
       </p>
       <p
         className={cx(
@@ -76,7 +76,7 @@ function StatTile({
       </p>
       <span
         className={cx(
-          "absolute right-2 max-[359px]:hidden md:bottom-auto md:right-2.5 md:top-3 max-md:[&_svg]:size-[26px]",
+          "absolute right-2 max-[374px]:hidden md:bottom-auto md:right-2.5 md:top-3 max-md:[&_svg]:size-[26px] max-[389px]:[&_svg]:size-5",
           // A long value has the line to itself.
           compact ? "top-2" : "bottom-3",
         )}
@@ -235,7 +235,7 @@ export function Home() {
       />
 
       {/* On a wide screen it is beside the card. */}
-      <div className="relative mb-3 w-full max-w-[460px] lg:hidden" data-reach="">
+      <div className="relative mb-3 w-full md:max-w-[460px] lg:hidden" data-reach="">
         <ReachControl even />
       </div>
       <div className="pointer-events-none flex items-end justify-between gap-7 [&>*]:pointer-events-auto">
@@ -269,7 +269,11 @@ export function Home() {
                 {stats.total}
               </span>
             </StatTile>
-            <StatTile label="Routines" picture={<Arc value={share} color="var(--sp-mint)" />}>
+            <StatTile
+              label="Routines"
+              compact={toPercent(share) === 100}
+              picture={<Arc value={share} color="var(--sp-mint)" />}
+            >
               {routinesFraction === null ? (
                 <span className={small}>None</span>
               ) : (

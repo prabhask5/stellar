@@ -2,6 +2,7 @@
 
 import { Popover as RadixPopover } from "radix-ui";
 import type { ReactNode } from "react";
+import { useBack } from "@/lib/client/back";
 import { cx } from "./cx";
 
 export interface PopoverProps {
@@ -33,6 +34,7 @@ export function Popover({
   label,
   fixed = false,
 }: PopoverProps) {
+  useBack(open, () => onOpenChange(false));
   return (
     <RadixPopover.Root open={open} onOpenChange={onOpenChange}>
       <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>

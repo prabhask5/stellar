@@ -79,6 +79,7 @@ export const TaskRow = memo(function TaskRow({
         type="button"
         onClick={() => (open ? useUi.getState().setOpenRow(null) : onOpen?.(task))}
         disabled={!onOpen}
+        data-press="row"
         className="flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center py-2 text-left disabled:cursor-default"
       >
         {/* Named by its content ("Edit Call Mom …"): what is heard contains what is seen,

@@ -452,13 +452,16 @@ function migrating(): Response {
         }
         say({ ...row, status: "done" });
       }
+      // The tables of a connection that is behind miss the last two.
+      const all = MIGRATIONS.map((_, i) => i + 1);
       say({
         type: "result",
         ok: true,
         method: "direct",
         schemaVersion: MIGRATIONS.length,
-        applied: [],
+        applied: world.connection === "behind" ? all.slice(-2) : [],
       });
+      if (world.connection === "behind") world.connection = "good";
       controller.close();
     },
   });
@@ -482,7 +485,7 @@ const verify = () =>
           ok: false,
           schemaVersion: null,
           latestVersion: MIGRATIONS.length,
-          message: "The Stellar tables were not found yet. Run the SQL, then verify again.",
+          message: "The Stellar tables were not found yet. Run the SQL, then check again.",
         },
   );
 

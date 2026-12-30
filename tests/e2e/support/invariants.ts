@@ -102,6 +102,50 @@ export function findProblems(): string[] {
     );
     if (alpha < 0.95) out.push(`a sheet is see-through (alpha ${alpha})`);
   }
+
+  // 6. Nothing to read or press sticks out of the screen at its side, unless it is scrolled to.
+  for (const el of document.querySelectorAll("main :is(p, span, h1, h2, h3, button, a, input)")) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.right <= innerWidth + 1 || r.left >= innerWidth || !shown(el)) continue;
+    let isCut = false;
+    for (let p = el.parentElement; p !== null && p.tagName !== "MAIN"; p = p.parentElement)
+      if (style(p).overflowX !== "visible") isCut = true;
+    if (!isCut && !el.closest(".sr-only, [aria-hidden=true]"))
+      out.push(`sticks out of the screen: ${name(el)} "${el.textContent?.trim().slice(0, 30)}"`);
+  }
+  // 7. What a button says is in it, and what a sheet says is not cut off at its head.
+  const words = (el: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect();
+  };
+  for (const el of document.querySelectorAll("button, a")) {
+    if (!shown(el) || el.closest(".sr-only") || style(el).display === "inline") continue;
+    const b = el.getBoundingClientRect();
+    for (const text of el.querySelectorAll("span, b, small")) {
+      if (text.childElementCount > 0 || !text.textContent?.trim() || !shown(text)) continue;
+      if (text.matches(".sr-only") || style(text).overflowX !== "visible") continue;
+      const r = words(text);
+      if (r.width > 2 && b.width > 2 && (r.right > b.right + 1.5 || r.left < b.left - 1.5))
+        out.push(`words stick out of a button: ${name(el)} "${el.textContent?.trim()}"`);
+    }
+    const own = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent?.trim());
+    if (own.length > 0 && b.width > 2 && style(el).overflowX === "visible") {
+      const r = words(el);
+      if (r.right > b.right + 1.5 || r.left < b.left - 1.5)
+        out.push(`words stick out of a button: ${name(el)} "${el.textContent?.trim()}"`);
+    }
+  }
+  for (const body of document.querySelectorAll("[data-sheet-body]")) {
+    if (!shown(body) || body.scrollTop > 0) continue;
+    const top = body.getBoundingClientRect().top;
+    for (const el of body.querySelectorAll("p, span, h3, label")) {
+      if (el.childElementCount > 0 || !el.textContent?.trim() || !shown(el)) continue;
+      const r = words(el);
+      if (r.top < top - 1 && r.bottom > top)
+        out.push(`cut off at the head of its sheet: ${name(el)}`);
+    }
+  }
   return [...new Set(out)];
 }
 
@@ -120,7 +164,13 @@ export async function atRest(page: Page): Promise<void> {
 /** Asserts the invariants on the current screen. */
 export async function expectInvariants(page: Page, where = "this screen"): Promise<void> {
   await atRest(page);
-  expect(await page.evaluate(findProblems), `UX invariants on ${where}`).toEqual([]);
+  // (A page may still be on its way in: what is wrong with it is wrong when it stands.)
+  await expect
+    .poll(() => page.evaluate(findProblems), {
+      message: `UX invariants on ${where}`,
+      timeout: 4000,
+    })
+    .toEqual([]);
 }
 
 /**

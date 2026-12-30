@@ -86,14 +86,21 @@ export function EmojiGrid({
           components={{
             CategoryHeader: ({ category, ...props }) => (
               <div
-                className="bg-[rgb(22,18,50)] px-3 pb-1.5 pt-3 text-caption text-fg-2"
+                className="px-3 pb-1.5 pt-3 text-caption text-fg-2"
                 {...oneBased(props)}
+                // It goes with its emoji: one that stayed would need a ground of its own.
+                style={{ ...props.style, position: "relative" }}
               >
                 {category.label}
               </div>
             ),
             Row: ({ children, ...props }) => (
-              <div className="scroll-my-1.5 px-2" {...oneBased(props)}>
+              // (The library lays a row out as a line; the last one would fill it with what it has.)
+              <div
+                className="scroll-my-1.5 px-2"
+                {...oneBased(props)}
+                style={{ ...props.style, display: "grid", gridTemplateColumns: "repeat(8, 1fr)" }}
+              >
                 {children}
               </div>
             ),

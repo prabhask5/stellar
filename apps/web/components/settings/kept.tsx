@@ -19,7 +19,7 @@ import { Say } from "./parts";
 /** What the server did not take, and the words that were changed on two devices. */
 export function Kept() {
   const all = useSyncExternalStore(onKept, readKept, readKept);
-  if (all.length === 0) return <Say>There is nothing here. Your server has all of it.</Say>;
+  if (all.length === 0) return <Say>Nothing is waiting here.</Say>;
   return (
     <>
       <Say>Nothing you wrote is thrown away before you say so.</Say>

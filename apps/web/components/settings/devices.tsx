@@ -224,7 +224,7 @@ export function Devices() {
           })}
         </Rows>
       </div>
-      <div className="mt-[22px] grid grid-cols-2 gap-2.5">
+      <div className="mt-[22px] grid grid-cols-2 gap-2.5 max-[359px]:grid-cols-1">
         <Key disabled={busy} className="!px-1.5" onClick={() => void leave(false)}>
           Sign out here
         </Key>

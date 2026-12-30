@@ -16,6 +16,7 @@ import {
   SearchIcon,
   StopIcon,
 } from "@/components/ui/icons";
+import { useBack } from "@/lib/client/back";
 import { timerAction } from "@/lib/client/data/focus";
 import { useFocus } from "@/lib/client/data/hooks";
 import { createTaskForToday } from "@/lib/client/data/tasks";
@@ -36,6 +37,7 @@ interface Command {
 export function CommandBar() {
   const open = useUi((s) => s.commandOpen);
   const setOpen = useUi((s) => s.setCommandOpen);
+  useBack(open, () => setOpen(false));
   const router = useRouter();
   const focus = useFocus();
   const [query, setQuery] = useState("");
@@ -193,7 +195,7 @@ export function CommandBar() {
               aria-activedescendant={commands[index] ? `cmd-${commands[index].id}` : undefined}
               className="h-14 min-w-0 flex-1 bg-transparent text-[17px] text-fg outline-none placeholder:text-fg-2/70"
             />
-            <kbd className="hidden rounded-md border border-hairline px-1.5 py-0.5 text-caption text-fg-2 md:block">
+            <kbd className="hidden rounded-thumb border border-hairline px-1.5 py-0.5 text-caption text-fg-2 md:block">
               esc
             </kbd>
           </div>

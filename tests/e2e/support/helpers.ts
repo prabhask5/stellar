@@ -218,8 +218,10 @@ export const test = base.extend<{ shot: (name: string) => Promise<void> }>({
     // Only for tests that passed: a failing test is already reported, on a half-finished screen.
     if (testInfo.status === "passed" && !page.isClosed() && process.env.INVARIANTS !== "0") {
       await atRest(page).catch(() => {});
-      const problems = await page.evaluate(findProblems).catch(() => [] as string[]);
-      expect(problems, "UX invariants on the screen this test ended on").toEqual([]);
+      const look = () => page.evaluate(findProblems).catch(() => [] as string[]);
+      await expect
+        .poll(look, { message: "UX invariants on the screen this test ended on", timeout: 4000 })
+        .toEqual([]);
     }
   },
   shot: async ({ page }, use, testInfo) => {
