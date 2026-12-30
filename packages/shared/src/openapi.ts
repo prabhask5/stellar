@@ -38,6 +38,8 @@ interface Operation {
   response: string;
   status?: number;
   errors?: number[];
+  /** Not done, and the answer is the same as when it is, but for its status. */
+  refusal?: number;
 }
 
 const zOk = z.object({ ok: z.literal(true) });
@@ -617,7 +619,7 @@ export const OPERATIONS: Operation[] = [
       "The server applies the transition only if `expectedVersion` matches the current `state.version`. On `409` the body has `ok: false`, the reason, and the current state to adopt.",
     body: "FocusActionRequest",
     response: "FocusActionResponse",
-    errors: [409],
+    refusal: 409,
   },
   {
     method: "get",
@@ -1064,6 +1066,11 @@ export function buildOpenApi(version = "1.0.0"): Record<string, unknown> {
     ]);
     for (const status of [...errors].sort())
       responses[String(status)] = errorResponse(ERROR_TEXT[status] ?? "Error");
+    if (op.refusal)
+      responses[String(op.refusal)] = {
+        description: ERROR_TEXT[op.refusal],
+        content: { "application/json": { schema: ref(op.response) } },
+      };
     const path = (paths[op.path] ??= op.base ? { servers: [server(op.base)] } : {});
     path[op.method] = {
       operationId: `${op.method}${op.path.replace(/[{}]/g, "").replace(/[/-]+(\w)/g, (_, c: string) => c.toUpperCase())}`,
