@@ -168,7 +168,7 @@ export function EmojiPicker({
         side={placement.side}
         align={placement.align}
         fixed
-        className="w-[340px] !overflow-hidden p-0"
+        className="w-[340px] !overflow-clip p-0"
       >
         {open ? (
           <div style={{ "--emoji-h": `${placement.height}px` } as CSSProperties}>{body}</div>

@@ -317,7 +317,7 @@ export const train: Journey = {
           at: Date.now(),
           what: "A task",
           words: "Written on a train",
-          why: "One of the values can’t be kept like that.",
+          why: 'new row violates check constraint "sp_tasks_list_no_dates_chk"',
           item: {
             id: "demo-refused",
             at: Date.now(),

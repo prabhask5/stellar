@@ -197,8 +197,15 @@ export async function readJson(req: NextRequest, maxBytes = MAX_BODY_BYTES): Pro
   const text = await req.text();
   if (text.length > maxBytes) throw new ApiError("bad_request", "The request is too large.");
   if (!text) return {};
-  return JSON.parse(text);
+  return JSON.parse(text, mended);
 }
+
+/**
+ * Half an emoji (a name that was cut by its length) and the character 0 are no text for a database:
+ * it refuses the whole request, which would be sent again for ever. They are left out.
+ */
+const mended = (_key: string, value: unknown): unknown =>
+  typeof value === "string" ? value.replace(/\p{Surrogate}|\0/gu, "") : value;
 
 /** Secure cookies when the request arrived over HTTPS (directly or via a proxy). */
 export function isSecure(req: NextRequest): boolean {

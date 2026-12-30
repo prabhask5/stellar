@@ -1,7 +1,7 @@
 "use client";
 
 import type { Instance } from "@stellar/shared";
-import { isDateStr } from "@stellar/shared";
+import { isDateStr, todayIn } from "@stellar/shared";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Choosing, type Refusal } from "@/components/auth/choosing";
@@ -694,7 +694,7 @@ function AboutYourDays({
 }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIn(days.timezone, Date.now());
   const save = async () => {
     if (busy) return;
     const { timezone, weekStart, birthdate } = days;

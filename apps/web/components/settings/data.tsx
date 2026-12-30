@@ -6,6 +6,7 @@ import { DownloadIcon, UploadIcon } from "@/components/ui/icons";
 import { Key } from "@/components/ui/key";
 import { api, ApiRequestError } from "@/lib/client/api";
 import { askFirst } from "@/lib/client/ask-first";
+import { currentToday } from "@/lib/client/data/core";
 import { ask } from "@/lib/client/demo";
 import { failed, said } from "@/lib/client/messages";
 import { Row, Rows, Say } from "./parts";
@@ -26,7 +27,7 @@ export function Data() {
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement("a");
       a.href = url;
-      a.download = `stellar-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `stellar-${currentToday()}.json`;
       document.body.append(a);
       a.click();
       a.remove();

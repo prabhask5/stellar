@@ -14,6 +14,7 @@ import {
   type Twice,
 } from "@/lib/client/kept";
 import { sendAgain } from "@/lib/client/outbox";
+import { refusal } from "@/lib/client/refusal";
 import { Say } from "./parts";
 
 /** What the server did not take, and the words that were changed on two devices. */
@@ -43,7 +44,7 @@ function NotTaken({ item }: { item: Refused }) {
     <>
       <p className="text-[16px] font-semibold leading-[21px]">{item.what} was not taken</p>
       {item.words && <Words>{item.words}</Words>}
-      {item.why && <p className="mt-1.5 text-[13.5px] leading-[18px] text-fg-2">{item.why}</p>}
+      <p className="mt-1.5 text-[13.5px] leading-[18px] text-fg-2">{refusal(item.why)}</p>
       <div className="mt-3.5 flex gap-2.5">
         <Key
           small

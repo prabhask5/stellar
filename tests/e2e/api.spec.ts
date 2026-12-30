@@ -100,6 +100,19 @@ test.describe("REST API v1", () => {
     );
   });
 
+  test("half an emoji and a character 0 are left out, and are no trouble of the server", async ({
+    request,
+  }) => {
+    const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+    const post = (data: string) => request.post(`${V1}/goal-lists`, { headers, data });
+    const res = await post('{"name":"Cut \\ud83d here\\u0000 🎸"}');
+    expect(res.status()).toBe(201);
+    const { id, name } = (await res.json()).data ?? (await res.json());
+    expect(name).toBe("Cut  here 🎸");
+    await request.delete(`${V1}/goal-lists/${id}`, { headers });
+    expect((await post('{"name":"\\ud83d"}')).status()).toBe(400);
+  });
+
   test("CORS allows extension origins and the app itself, and nobody else", async ({
     request,
     baseURL,
