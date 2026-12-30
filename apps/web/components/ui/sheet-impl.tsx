@@ -406,6 +406,22 @@ function useAboveKeyboard(sheet: HTMLDivElement | null, wide: boolean) {
     };
   }, [sheet, wide]);
 }
+/**
+ * iOS scrolls the page to show it a field that is written in, although the sheet the field is in has
+ * long moved above the keyboard. Nobody else can scroll it while a sheet lies over it: so when the
+ * sheet goes, the page is where it was.
+ */
+function usePageStays(there: boolean): void {
+  useLayoutEffect(() => {
+    if (!there) return;
+    const { scrollY, location } = window;
+    const { pathname } = location;
+    return () => {
+      if (location.pathname === pathname && Math.abs(window.scrollY - scrollY) > 1)
+        window.scrollTo({ top: scrollY, behavior: "instant" });
+    };
+  }, [there]);
+}
 /** Between the sheet and the edges of the screen. */
 const GAP = 8;
 
@@ -458,6 +474,7 @@ function Pane({
   // (On its way out it has still been told that it is open.)
   const present = useIsPresent();
   useBack(present && !inAddress, close);
+  usePageStays(present && !wide);
   // From the moment it is asked to close, the page is what counts again.
   useEffect(() => {
     if (!open) return;

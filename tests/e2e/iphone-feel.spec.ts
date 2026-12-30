@@ -24,6 +24,24 @@ test.describe("iPhone feel", () => {
     await ensureConfigured(request);
   });
 
+  test("the page is where it was when a sheet goes, whatever the keyboard did to it", async ({
+    page,
+  }, info) => {
+    test.skip(!isPhone(info.project.name), "sheets on phones");
+    await page.goto("/demo/tasks");
+    await hydrated(page);
+    await page.getByRole("button", { name: /^Edit Plan the week/ }).click();
+    await expect(page.getByTestId("task-sheet")).toBeVisible();
+    const at = () => page.evaluate(() => window.scrollY);
+    const was = await at();
+    // As iOS does when a field in it is written in.
+    await page.evaluate((y) => window.scrollTo(0, y), was === 0 ? 140 : was - 100);
+    await expect.poll(at).not.toBe(was);
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await expect(page.getByTestId("task-sheet")).toHaveCount(0);
+    expect(await at()).toBe(was);
+  });
+
   test("the app from the Home Screen does not ask to be put there", async ({ page }) => {
     // No browser here can be one, so its rules are looked at.
     const away = (text: string) =>
