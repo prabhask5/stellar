@@ -162,10 +162,13 @@ export function drawOpening(pen: Pen, ms: number, W: number, H: number): void {
       x.globalAlpha = 1 - dive * 0.6;
       x.strokeStyle = "#9d8cff";
       x.lineWidth = 20 * PART;
-      for (let m = -4; m < 5; m++) {
+      // Whole, its two halves only touch: seen through, round ends would lie over each other.
+      const isWhole = drawn === 1;
+      x.lineCap = isWhole ? "butt" : "round";
+      for (let m = isWhole ? 0 : -4; m < (isWhole ? 1 : 5); m++) {
         const low = (front ? 0 : Math.PI) + m * TAU;
-        const a = Math.max(turn - drawn * TAU, low);
-        const b = Math.min(turn, low + Math.PI);
+        const a = Math.max(isWhole ? -Infinity : turn - drawn * TAU, low);
+        const b = Math.min(isWhole ? Infinity : turn, low + Math.PI);
         if (b <= a) continue;
         x.beginPath();
         x.ellipse(0, 0, ...ORBIT, 0, a, b);

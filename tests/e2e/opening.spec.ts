@@ -43,6 +43,10 @@ test("the opening plays over a page that is ready, a key or a touch ends it, and
   await anew(third);
   await third.goto("/");
   await expect(opening(third)).toBeVisible();
+  // Out of the middle of the whole window, over the side bar of a computer as well.
+  const { width, height } = third.viewportSize()!;
+  for (const whole of [opening(third), opening(third).locator("canvas")])
+    expect(await whole.boundingBox()).toEqual({ x: 0, y: 0, width, height });
   await expect(opening(third)).toHaveCount(0, { timeout: 8000 });
   await expect(home(third)).toBeVisible();
 });
