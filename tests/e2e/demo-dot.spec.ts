@@ -71,8 +71,11 @@ const withAndWithout = (page: Page, isStill = false) =>
     // In Safari a movement goes on between two lines of a script: all of them are stopped first, and
     // those that begin meanwhile. (What is still being fetched can begin some more.)
     for (let still = isStill ? 5 : 0; still < 5;) {
-      const running = document.getAnimations().filter((each) => each.playState === "running");
-      for (const each of running) each.pause();
+      // (Asked to stop, one goes on until the next frame, and in Firefox a little longer.)
+      const running = document
+        .getAnimations()
+        .filter((each) => each.playState === "running" || each.pending);
+      for (const each of running) if (each.playState === "running") each.pause();
       await new Promise((done) => requestAnimationFrame(done));
       still = running.length > 0 ? 0 : still + 1;
     }
