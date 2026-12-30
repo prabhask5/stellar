@@ -23,9 +23,16 @@ const random = (a: number, b = 1) => {
   return v - Math.floor(v);
 };
 
-/** The star of the icon, 212 across. */
+/**
+ * The icon it begins with is the night's drawing (assets/icon-night.svg), whose orbit is 440 across. Here
+ * that is 336, and everything of it is in the same proportion.
+ */
+const PART = 336 / 440;
+const ORBIT = [220 * PART, 82 * PART] as const;
+/** The star of the icon. */
+const STAR = 164 * PART;
 const star = (pen: Pen): void => {
-  const [r, near, far] = [106, 9, 36];
+  const [r, near, far] = [STAR, 13 * PART, 56 * PART];
   pen.beginPath();
   pen.moveTo(0, -r);
   pen.bezierCurveTo(near, -far, far, -near, r, 0);
@@ -152,28 +159,29 @@ export function drawOpening(pen: Pen, ms: number, W: number, H: number): void {
     x.scale(k * zoom, k * zoom);
     x.rotate(TILT);
     if (drawn > 0) {
-      x.globalAlpha = 0.65 * (1 - dive * 0.6);
-      x.strokeStyle = "#f6c76e";
-      x.lineWidth = 7;
+      x.globalAlpha = 1 - dive * 0.6;
+      x.strokeStyle = "#9d8cff";
+      x.lineWidth = 20 * PART;
       for (let m = -4; m < 5; m++) {
         const low = (front ? 0 : Math.PI) + m * TAU;
         const a = Math.max(turn - drawn * TAU, low);
         const b = Math.min(turn, low + Math.PI);
         if (b <= a) continue;
         x.beginPath();
-        x.ellipse(0, 0, 168, 62, 0, a, b);
+        x.ellipse(0, 0, ...ORBIT, 0, a, b);
         x.stroke();
       }
     }
     for (const [a, r, colour] of [
-      [turn, 13, "#9d8cff"],
-      [turn + 2.75, 8, "#f5f3ff"],
+      [turn, 34 * PART, "#c3b8ff"],
+      [turn + 2.88, 20 * PART, "#f5f3ff"],
     ] as const) {
-      if (Math.sin(a) > 0 !== front) continue;
+      // Beside the star it is on the line, on both halves of it.
+      if ((Math.sin(a) > 0 || Math.abs(Math.cos(a)) > 0.6) !== front) continue;
       x.globalAlpha = part(ms, 540, 720);
       x.fillStyle = colour;
       x.beginPath();
-      x.arc(Math.cos(a) * 168, Math.sin(a) * 62, r * (1 + 0.35 * Math.sin(a)), 0, TAU);
+      x.arc(Math.cos(a) * ORBIT[0], Math.sin(a) * ORBIT[1], r * (1 + 0.35 * Math.sin(a)), 0, TAU);
       x.fill();
     }
     x.restore();
@@ -189,11 +197,9 @@ export function drawOpening(pen: Pen, ms: number, W: number, H: number): void {
   x.rotate((1 - pop) * 0.9 + near * 0.35);
   x.scale(big, big);
   x.globalAlpha = ms < 240 ? spark : 1;
-  const body = x.createRadialGradient(0, 0, 4, 0, 0, 106);
-  body.addColorStop(0, "#fffaf0");
-  body.addColorStop(0.3, "#ffe2a0");
-  body.addColorStop(0.62, "#f6c76e");
-  body.addColorStop(1, "#e08a5a");
+  const body = x.createLinearGradient(-0.6 * STAR, -STAR, 0.6 * STAR, STAR);
+  body.addColorStop(0, "#ffe0a0");
+  body.addColorStop(1, "#f6bd58");
   x.fillStyle = body;
   star(x);
   x.fill();

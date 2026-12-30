@@ -5,6 +5,12 @@ import splash from "./splash.generated.json";
 /** The icons and launch pictures of an installed app, for the planner or for its demo. */
 export function installable(demo: boolean): Pick<Metadata, "appleWebApp" | "icons" | "other"> {
   const at = (path: string) => (demo ? demoPath(path) : path);
+  const tab = (drawing: "day" | "night", scheme: "light" | "dark") => ({
+    url: at(`/icons/tab-${drawing}.png`),
+    media: `(prefers-color-scheme: ${scheme})`,
+    sizes: "96x96",
+    type: "image/png",
+  });
   return {
     appleWebApp: {
       capable: true,
@@ -16,10 +22,10 @@ export function installable(demo: boolean): Pick<Metadata, "appleWebApp" | "icon
     other: { "apple-mobile-web-app-capable": "yes" },
     icons: {
       icon: [
-        { url: at("/icons/favicon-32.png"), sizes: "32x32", type: "image/png" },
-        { url: at("/icons/icon-192.png"), sizes: "192x192", type: "image/png" },
+        tab("day", "light"),
+        tab("night", "dark"),
       ],
-      apple: [{ url: at("/icons/apple-touch-icon.png"), sizes: "180x180" }],
+      apple: [{ url: at("/icons/home-180.png"), sizes: "180x180" }],
     },
   };
 }
