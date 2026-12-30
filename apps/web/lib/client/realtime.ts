@@ -318,5 +318,11 @@ export async function catchUp(): Promise<void> {
   const settings = queryClient.getQueryData<Settings>(keys.settings);
   if (news.settings && settings && news.settings.updated_at !== settings.updated_at)
     applySettings({ ...news.settings, user_id });
+  if (news.focus.settings && !hasPending("sp_focus_settings")) {
+    const next = { ...news.focus.settings, user_id } as unknown as FocusSettings;
+    queryClient.setQueryData<FocusCache>(keys.focus, (prev) =>
+      prev && prev.settings.updated_at !== next.updated_at ? { ...prev, settings: next } : prev,
+    );
+  }
   if (news.focus.state) applyFocusState({ ...news.focus.state, user_id });
 }

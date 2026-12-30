@@ -6,6 +6,7 @@ import {
   type Collections,
   type CollectionTable,
   type FocusCache,
+  findRow,
   getRows,
   keys,
   patchRow,
@@ -107,6 +108,7 @@ function check<T>(res: { data: T | null; error: { message: string } | null }): T
 }
 
 const PAGE = 1000;
+const LOG_DAYS = 400;
 
 interface Pageable {
   order(column: string, opts?: { ascending?: boolean }): Pageable;
@@ -189,7 +191,7 @@ export async function fetchCollection<T extends CollectionTable>(
     case "sp_routines":
       return fetchAll(db.from("sp_routines").select("*", how), ["id"], onRows);
     case "sp_routine_logs": {
-      const from = addDays(currentToday(), -400);
+      const from = logsSince(currentToday());
       return fetchAll(
         db.from("sp_routine_logs").select("*", how).gte("date", from),
         ["routine_id", "date"],
@@ -221,6 +223,53 @@ export async function fetchCollection<T extends CollectionTable>(
     default:
       throw new Error(`Unknown collection: ${String(table)}`);
   }
+}
+
+/** Days of routines from before the window that is kept here, for a month that is looked at. */
+export async function logsBetween(from: string, to: string): Promise<RoutineLog[]> {
+  if (isDemo()) return [];
+  const db = await getSupabase();
+  return fetchAll<RoutineLog>(
+    db.from("sp_routine_logs").select("*").gte("date", from).lte("date", to),
+    ["routine_id", "date"],
+  );
+}
+
+/** Tasks that were completed before the window that is kept here, for the days that are looked at. */
+export async function completedBetween(
+  from: string,
+  to: string,
+): Promise<Collections["sp_tasks"][]> {
+  if (isDemo()) return [];
+  const db = await getSupabase();
+  return fetchAll<Collections["sp_tasks"]>(
+    db
+      .from("sp_tasks")
+      .select("*")
+      .is("deleted_at", null)
+      .is("list_id", null)
+      .eq("completed", true)
+      .gte("due_date", from)
+      .lte("due_date", to),
+    ["id"],
+  );
+}
+
+/** From this day on every day of every routine is kept here. */
+export const logsSince = (today: string): string => addDays(today, -LOG_DAYS);
+/** The days before that on which these routines were done, for a streak that is longer. */
+export async function doneBefore(routines: string[], day: string) {
+  if (isDemo()) return [];
+  const db = await getSupabase();
+  return fetchAll<Pick<RoutineLog, "routine_id" | "date">>(
+    db
+      .from("sp_routine_logs")
+      .select("routine_id, date")
+      .in("routine_id", routines)
+      .eq("completed", true)
+      .lt("date", day),
+    ["routine_id", "date"],
+  );
 }
 
 const stamp = (row: unknown): number => {
@@ -603,6 +652,48 @@ export function wroteOver(
   sayKept("both");
 }
 
-configureOutbox({ onSuccess, onError, onConflict, onTwice });
+/** `sp_routine_logs:<routine>:<date>`: the table, and which of its rows. */
+const split = (key: string): [table: CollectionTable, id: string] => {
+  const at = key.indexOf(":");
+  return [key.slice(0, at) as CollectionTable, key.slice(at + 1)];
+};
+function snapshot(rowKeys: string[]): Record<string, unknown> {
+  const focus = queryClient.getQueryData<FocusCache>(keys.focus);
+  return Object.fromEntries(
+    rowKeys.map((key) => {
+      if (key === "sp_settings") return [key, queryClient.getQueryData(keys.settings) ?? null];
+      if (key === "sp_focus_state") return [key, focus?.state ?? null];
+      if (key === "sp_focus_settings") return [key, focus?.settings ?? null];
+      return [key, findRow(...split(key))];
+    }),
+  );
+}
+/** What was never loaded stays so: it is asked for, and put together with what waits, as ever. */
+function replay(rows: Record<string, unknown>): void {
+  for (const [key, row] of Object.entries(rows)) {
+    if (key === "sp_settings") {
+      if (row && queryClient.getQueryData(keys.settings))
+        queryClient.setQueryData(keys.settings, row);
+    } else if (key === "sp_focus_state" || key === "sp_focus_settings") {
+      const part = key === "sp_focus_state" ? "state" : "settings";
+      if (row)
+        queryClient.setQueryData<FocusCache>(
+          keys.focus,
+          (prev) => prev && { ...prev, [part]: row },
+        );
+    } else {
+      const [table, id] = split(key);
+      if (queryClient.getQueryData(keys.table(table)) === undefined) continue;
+      if (row) upsertRow(table, row as Collections[CollectionTable]);
+      else removeRow(table, id);
+    }
+  }
+}
+
+const onStays = (row: Record<string, unknown>): void => {
+  if (row.name) say(MESSAGES.stays(String(row.name)));
+};
+
+configureOutbox({ onSuccess, onError, onConflict, onTwice, onStays, snapshot, replay });
 
 export { getRows };

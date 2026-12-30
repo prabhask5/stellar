@@ -60,17 +60,19 @@ function when(event: CountdownEvent, today: DateStr): string {
   return event.time ? `${day} · ${formatTime(event.time)}` : day;
 }
 
-/** "1 year, 2 months, 3 days, 4 hours" for screen readers: the two or three largest units. */
+/** "in 1 year, 2 months, 3 days, 4 hours" for screen readers: the two or three largest units. */
 function spoken(c: Countdown): string {
-  return countdownUnits(c)
+  if (c.today) return "today";
+  return `in ${countdownUnits(c)
     .filter((u) => c[u] > 0)
     .slice(0, 3)
     .map((u) => `${c[u]} ${unitName(u, c[u])}`)
-    .join(", ");
+    .join(", ")}`;
 }
 
 /** The short form for a row: the two largest units, or a running clock on the last day. */
 function brief(c: Countdown): string {
+  if (c.today) return "Today";
   const units = countdownUnits(c);
   if (CLOCK.has(units[0]!)) return `${two(c.hours)}:${two(c.minutes)}:${two(c.seconds)}`;
   return units
@@ -141,7 +143,7 @@ function Featured({
       <button
         type="button"
         onClick={onEdit}
-        aria-label={`${event.name}, ${when(event, today)}, in ${spoken(c)}. Edit`}
+        aria-label={`${event.name}, ${when(event, today)}, ${spoken(c)}. Edit`}
         data-testid="event-featured"
         className="no-hit flex min-h-[138px] w-full flex-wrap items-center gap-3.5 rounded-[inherit] px-5 pb-[18px] pt-5 text-left md:flex-nowrap md:gap-[18px] md:px-6 md:py-[22px]"
       >
@@ -161,7 +163,16 @@ function Featured({
           </span>
         </span>
         <span className="sp-ink w-full md:w-auto">
-          <Tiles c={c} />
+          {c.today ? (
+            <span
+              data-testid="event-today"
+              className="flex h-[74px] items-center text-[34px] font-semibold leading-[38px] tracking-[-0.025em] text-accent md:h-[84px] md:px-6"
+            >
+              Today
+            </span>
+          ) : (
+            <Tiles c={c} />
+          )}
         </span>
       </button>
     </div>
@@ -191,7 +202,7 @@ function Lesser({
       <button
         type="button"
         onClick={onEdit}
-        aria-label={`${event.name}, ${when(event, today)}, ${c.past ? "passed" : `in ${spoken(c)}`}. Edit`}
+        aria-label={`${event.name}, ${when(event, today)}, ${c.past ? "passed" : spoken(c)}. Edit`}
         data-testid="event-item"
         className="no-hit flex w-full items-center gap-3.5 rounded-[inherit] px-[18px] py-3.5 text-left"
       >

@@ -1,7 +1,7 @@
 "use client";
 
 import type { RoutineLog } from "@stellar/db";
-import { addDays, addMonths, type DateStr, endOfMonth, parts, toDateStr } from "@stellar/shared";
+import { addMonths, type DateStr, endOfMonth, parts, toDateStr } from "@stellar/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { IconButton } from "@/components/ui/button";
@@ -10,38 +10,29 @@ import { Page, PageHeader } from "@/components/ui/page";
 import { Sheet } from "@/components/ui/sheet";
 import { useIsDesktop, useMounted } from "@/components/ui/use-media";
 import { upsertRow } from "@/lib/client/cache";
+import { logsBetween, logsSince } from "@/lib/client/data/core";
 import { useCollection, useReady, useToday, useWeekStart } from "@/lib/client/data/hooks";
 import { sampleRoutines } from "@/lib/client/data/sample";
-import { getSupabase } from "@/lib/client/supabase";
 import { DayPanel, dayTitle } from "./day-panel";
 import { ManageRoutines } from "./manage";
 import { MonthCalendar } from "./month-calendar";
 
 /** Logs older than the cached window are loaded on demand for the month being viewed and merged into the cache. */
-function useOlderLogs(from: DateStr, to: DateStr, today: DateStr): void {
+function useOlderLogs(from: DateStr, to: DateStr, today: DateStr): readonly RoutineLog[] {
   const ready = useReady((s) => s.ready);
-  const needed = to < addDays(today, -400);
+  const needed = from < logsSince(today);
   const q = useQuery({
     queryKey: ["logs_range", from, to],
     enabled: ready && needed,
     staleTime: 5 * 60_000,
-    queryFn: async () => {
-      const { data, error } = await (
-        await getSupabase()
-      )
-        .from("sp_routine_logs")
-        .select("*")
-        .gte("date", from)
-        .lte("date", to)
-        .limit(5000);
-      if (error) throw Object.assign(new Error(error.message), error);
-      return data as RoutineLog[];
-    },
+    queryFn: () => logsBetween(from, to),
   });
   useEffect(() => {
     for (const log of q.data ?? []) upsertRow("sp_routine_logs", log);
   }, [q.data]);
+  return q.data ?? NONE;
 }
+const NONE: readonly RoutineLog[] = [];
 
 export function RoutinesPage() {
   const mounted = useMounted();
@@ -56,14 +47,20 @@ export function RoutinesPage() {
       waiting ? sampleRoutines(today) : [...routines].sort((a, b) => a.sort_order - b.sort_order),
     [waiting, today, routines],
   );
-  const logs = useMemo(() => (waiting ? [] : loaded), [waiting, loaded]);
   const [cursor, setCursor] = useState<{ year: number; month: number } | null>(null);
   const [selected, setSelected] = useState<DateStr | null>(null);
   const [sheetDate, setSheetDate] = useState<DateStr | null>(null);
 
   const view = cursor ?? { year: parts(today).year, month: parts(today).month };
   const first = toDateStr(view.year, view.month, 1);
-  useOlderLogs(first, endOfMonth(first), today);
+  const older = useOlderLogs(first, endOfMonth(first), today);
+  // A refresh of what is kept takes the older ones out of it again: they stay on the page.
+  const logs = useMemo(() => {
+    if (waiting) return [];
+    if (older.length === 0) return loaded;
+    const here = new Set(loaded.map((log) => `${log.routine_id}:${log.date}`));
+    return [...loaded, ...older.filter((log) => !here.has(`${log.routine_id}:${log.date}`))];
+  }, [waiting, loaded, older]);
 
   const shift = (delta: number) => {
     const next = parts(addMonths(first, delta));

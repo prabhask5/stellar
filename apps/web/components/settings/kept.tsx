@@ -13,8 +13,9 @@ import {
   type Refused,
   type Twice,
 } from "@/lib/client/kept";
+import { failed } from "@/lib/client/messages";
 import { sendAgain } from "@/lib/client/outbox";
-import { refusal } from "@/lib/client/refusal";
+import { refusal } from "@/lib/refusal";
 import { Say } from "./parts";
 
 /** What the server did not take, and the words that were changed on two devices. */
@@ -84,10 +85,12 @@ function Both({ item }: { item: Twice }) {
         <Key
           small
           onClick={() => {
-            updateRow(item.table, item.row, {
+            const took = updateRow(item.table, item.row, {
               [item.column]: item.other,
             } as Partial<Collections[CollectionTable]>);
-            letGo(item.id);
+            // Without the row there is nothing to put them in: they stay here.
+            if (took) letGo(item.id);
+            else failed("It was deleted meanwhile. The words stay here.");
           }}
         >
           Take the kept one

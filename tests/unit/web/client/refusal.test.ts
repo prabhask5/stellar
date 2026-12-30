@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { refusal } from "@web/lib/client/refusal";
+import { refusal } from "@web/lib/refusal";
 
 const folder = join(import.meta.dirname, "../../../../packages/db/migrations");
 const sql = readdirSync(folder)

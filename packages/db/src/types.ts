@@ -1171,7 +1171,7 @@ export type Database = {
         }
       }
       sp_timer_action: {
-        Args: { p_action: string; p_expected_version: number }
+        Args: { p_action: string; p_expected_version: number; p_at?: string }
         Returns: Json
       }
       sp_sync: { Args: { p_since?: string }; Returns: Json }

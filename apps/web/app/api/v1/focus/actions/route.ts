@@ -16,6 +16,7 @@ export const POST = api(async (req) => {
   const result = await rpc<{ ok: boolean }>(auth, "sp_timer_action", {
     p_action: body.action,
     p_expected_version: body.expectedVersion,
+    ...(body.at ? { p_at: body.at } : {}),
   });
   return json(result, { status: result.ok ? 200 : 409 });
 });

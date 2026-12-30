@@ -11,7 +11,7 @@ import { focusStats } from "@/lib/client/data/focus-stats";
 import { useReady } from "@/lib/client/data/hooks";
 import { whenIdle } from "@/lib/client/idle";
 import { deviceKind } from "@/lib/client/device";
-import { startOutbox } from "@/lib/client/outbox";
+import { loadOutbox, replayWaiting, startOutbox } from "@/lib/client/outbox";
 import { createIdbPersister } from "@/lib/client/persist";
 import { useDemo } from "@/lib/client/path";
 import { startNet } from "@/lib/client/net";
@@ -195,7 +195,13 @@ function LiveProviders({ children }: { children: ReactNode }) {
       }}
       // The restored cache paints the first frame; it is then checked against the server
       // straight away rather than trusted for as long as it would be within one session.
-      onSuccess={() => void queryClient.invalidateQueries()}
+      // What still waits to be sent may be newer than that copy.
+      onSuccess={() =>
+        void loadOutbox().then(() => {
+          replayWaiting();
+          void queryClient.invalidateQueries();
+        })
+      }
     >
       {children}
     </PersistQueryClientProvider>

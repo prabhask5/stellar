@@ -51,10 +51,42 @@ export function fractionFor(
   );
 }
 
-export function streakFor(routine: Routine, logs: readonly RoutineLog[], today: DateStr): number {
+type Done = Pick<RoutineLog, "routine_id" | "date">;
+function daysDone(routine: Routine, logs: readonly RoutineLog[], older: readonly Done[]) {
   const done = new Set<string>();
   for (const l of logs) if (l.routine_id === routine.id && l.completed) done.add(l.date);
+  for (const l of older) if (l.routine_id === routine.id) done.add(l.date);
+  return done;
+}
+
+/** `older` are the days before the window that is kept on the device. */
+export function streakFor(
+  routine: Routine,
+  logs: readonly RoutineLog[],
+  today: DateStr,
+  older: readonly Done[] = [],
+): number {
+  const done = daysDone(routine, logs, older);
   return computeStreak(routine as RoutineSchedule, (d) => done.has(d), today);
+}
+
+/** The routines whose streak goes back to the first day that is kept here, and maybe beyond it. */
+export function longStreaks(
+  routines: readonly Routine[],
+  logs: readonly RoutineLog[],
+  today: DateStr,
+  since: DateStr,
+): string[] {
+  return routines
+    .filter((routine) => {
+      if (routine.start_date >= since) return false;
+      const done = daysDone(routine, logs, []);
+      const count = (all: boolean) =>
+        computeStreak(routine as RoutineSchedule, (d) => done.has(d) || (all && d < since), today);
+      return count(true) > count(false);
+    })
+    .map((routine) => routine.id)
+    .sort();
 }
 
 /** A routine is active while today is inside its start and end dates. */

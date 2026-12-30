@@ -38,7 +38,6 @@ import { withLingering } from "@/lib/client/complete";
 import { useReady } from "@/lib/client/data/hooks";
 import { updateTask } from "@/lib/client/data/tasks";
 import { useLocalPref, useShowCompleted } from "@/lib/client/prefs";
-import { getSupabase } from "@/lib/client/supabase";
 import { useUi } from "@/lib/client/ui-store";
 import { TaskGroup } from "./task-group";
 import { ShowCompletedToggle } from "./views";
@@ -60,21 +59,7 @@ function useOlderCompleted(from: DateStr, to: DateStr, enabled: boolean): Task[]
     queryKey: ["tasks_range", from, to],
     enabled: enabled && ready,
     staleTime: 60_000,
-    queryFn: async () => {
-      const { data, error } = await (
-        await getSupabase()
-      )
-        .from("sp_tasks")
-        .select("*")
-        .is("deleted_at", null)
-        .is("list_id", null)
-        .eq("completed", true)
-        .gte("due_date", from)
-        .lte("due_date", to)
-        .limit(2000);
-      if (error) throw Object.assign(new Error(error.message), error);
-      return data as Task[];
-    },
+    queryFn: () => completedBetween(from, to),
   });
   return enabled ? (q.data ?? []) : [];
 }

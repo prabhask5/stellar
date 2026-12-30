@@ -2,12 +2,15 @@
 
 import type { Routine, RoutineLog } from "@stellar/db";
 import { type DateStr, formatShortDate, scheduleSummary, type WeekStart } from "@stellar/shared";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { ChevronRightIcon, PlusIcon } from "@/components/ui/icons";
 import { EmptyState } from "@/components/ui/page";
-import { isActive, streakFor } from "./model";
+import { doneBefore, logsSince } from "@/lib/client/data/core";
+import { useReady } from "@/lib/client/data/hooks";
+import { isActive, longStreaks, streakFor } from "./model";
 import { RoutineSheet } from "./routine-sheet";
 
 export interface ManageRoutinesProps {
@@ -29,6 +32,22 @@ function detail(routine: Routine, today: DateStr): string {
   return parts.join(" · ");
 }
 
+/** The days before those that are kept here, for a streak that goes back that far. Mostly there is none. */
+function useOlderDays(routines: Routine[], logs: RoutineLog[], today: DateStr) {
+  const ready = useReady((s) => s.ready);
+  const since = logsSince(today);
+  const long = useMemo(
+    () => longStreaks(routines, logs, today, since),
+    [routines, logs, today, since],
+  );
+  return useQuery({
+    queryKey: ["days_before", long.join()],
+    queryFn: () => doneBefore(long, since),
+    enabled: ready && long.length > 0,
+    staleTime: 60 * 60_000,
+  }).data;
+}
+
 /** Manage routines: each with its schedule summary and current streak; add and edit from here. */
 export function ManageRoutines({ routines, logs, today, weekStart }: ManageRoutinesProps) {
   const [open, setOpen] = useState(false);
@@ -38,6 +57,7 @@ export function ManageRoutines({ routines, logs, today, weekStart }: ManageRouti
     () => [...routines].sort((a, b) => a.sort_order - b.sort_order),
     [routines],
   );
+  const older = useOlderDays(sorted, logs, today);
   const active = sorted.filter((r) => isActive(r, today)).length;
   const editing = sorted.find((r) => r.id === editingId) ?? null;
 
@@ -71,7 +91,7 @@ export function ManageRoutines({ routines, logs, today, weekStart }: ManageRouti
               ) : (
                 <ul className="[&>*+*]:border-t [&>*+*]:border-separator" aria-label="Routines">
                   {sorted.map((r) => {
-                    const streak = streakFor(r, logs, today);
+                    const streak = streakFor(r, logs, today, older);
                     return (
                       <li key={r.id}>
                         <button

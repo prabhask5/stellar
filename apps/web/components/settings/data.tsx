@@ -76,8 +76,8 @@ export function Data() {
   return (
     <>
       <Say>
-        Your planner lives in your own database. The file has everything: tasks, goals, routines and
-        their history, focus sessions, block lists and quotes.
+        Your planner lives in your own database. The file has everything: tasks, goals, events,
+        routines and their history, focus sessions, block lists, quotes and your settings.
       </Say>
       <Rows>
         <Row

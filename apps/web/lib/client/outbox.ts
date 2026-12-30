@@ -76,6 +76,12 @@ export interface QueuedOp {
   seq?: number;
   /** An earlier operation of ours on the same row has already landed. */
   chained?: boolean;
+  /**
+   * The rows it changed as this device had them right after it, by their keys (`opRowKeys`); null is one it
+   * took away. The cache is written a moment later than this, and by whichever tab comes last: the app that
+   * is opened again, and the other tabs, take what still waits from here (`replayWaiting`).
+   */
+  after?: Record<string, unknown>;
   /** Times the server (not the network) failed this operation. */
   tries?: number;
 }
@@ -87,6 +93,12 @@ export interface OutboxHandlers {
   onConflict?: (item: QueuedOp) => void;
   /** Words that were changed on another device as well. Both are kept by now. */
   onTwice?: (item: QueuedOp, found: Twice[]) => void;
+  /** It was to be deleted, and was changed on another device after that: it stays. */
+  onStays?: (row: Record<string, unknown>) => void;
+  /** The rows with these keys as this device has them now. */
+  snapshot?: (keys: string[]) => Record<string, unknown>;
+  /** Puts rows into the cache as an operation that still waits has left them. */
+  replay?: (rows: Record<string, unknown>) => void;
 }
 
 const LEGACY_KEY = "queue";
@@ -125,7 +137,7 @@ const idb = typeof indexedDB === "undefined" ? null : createStore("stellar-outbo
 const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL_NAME);
 
 type Broadcast =
-  | { t: "new" }
+  | { t: "new"; item: QueuedOp }
   | {
       t: "done";
       item: QueuedOp;
@@ -211,6 +223,16 @@ export function configureOutbox(next: OutboxHandlers): void {
   handlers = next;
 }
 
+/**
+ * Puts what still waits into the cache: when the app is opened again, whose cache may be older than its last
+ * change, and when another tab has made one. The last word on a row counts.
+ */
+export function replayWaiting(): void {
+  const rows: Record<string, unknown> = {};
+  for (const item of queue) Object.assign(rows, item.after);
+  if (Object.keys(rows).length > 0) safely(() => handlers.replay?.(rows));
+}
+
 /** Reads the shared store and adds anything this tab does not know yet (other tabs, earlier sessions). */
 async function mergeFromStore(): Promise<void> {
   if (!idb) return;
@@ -267,6 +289,7 @@ export function enqueue(op: Op): QueuedOp {
   const at = serverNow();
   seqCounter = (seqCounter + 1) % 1000;
   const item: QueuedOp = { id: newId(), at, op, seq: at * 1000 + seqCounter };
+  if (!isDemo()) safely(() => (item.after = handlers.snapshot?.(opRowKeys(op))));
   // Demo mode: the change has already been applied on screen, and that is all there is to
   // it. Nothing is queued, stored or sent. Offline it is counted, for the marks that shows.
   if (isDemo()) {
@@ -278,7 +301,7 @@ export function enqueue(op: Op): QueuedOp {
   queue.push(item);
   persistItem(item);
   publish();
-  channel?.postMessage({ t: "new" } satisfies Broadcast);
+  channel?.postMessage({ t: "new", item } satisfies Broadcast);
   void flush();
   return item;
 }
@@ -391,6 +414,16 @@ async function update(
       string,
       unknown
     > | null;
+    // It was deleted here, and somebody went on with it elsewhere after that: theirs is the later word.
+    if (
+      now &&
+      !now.deleted_at &&
+      op.patch.deleted_at &&
+      item.at < Date.parse(String(now.updated_at))
+    ) {
+      safely(() => handlers.onStays?.(now));
+      return CONFLICT;
+    }
     // It is gone, or thrown away on another device: that is the later word on all of it.
     if (!now || (now.deleted_at && !("deleted_at" in op.patch))) {
       const wrote = Object.keys(op.patch).some((column) => WORDS.has(column) && op.patch[column]);
@@ -408,6 +441,31 @@ async function update(
   }
   // Another device writes to it all the time. Ours is sent again with the next try.
   throw new OpError("The row keeps changing.", null, 503);
+}
+
+/** The timer goes by when it was pressed, which may be long ago: with no signal it ran on here. */
+async function timer(
+  db: Untyped,
+  item: QueuedOp,
+  op: Extract<Op, { kind: "timer" }>,
+): Promise<unknown> {
+  const args = { p_action: op.action, p_expected_version: op.expectedVersion };
+  const res = await db.rpc("sp_timer_action", { ...args, p_at: new Date(item.at).toISOString() });
+  // A database that has not run the migration yet goes by its own clock.
+  if (res.error?.code === "PGRST202") return unwrap(await db.rpc("sp_timer_action", args));
+  return unwrap(res);
+}
+
+/** Whether the server answers at all: then it is the one operation that it can't do. */
+async function answers(): Promise<boolean> {
+  try {
+    const db = (await getSupabase()) as unknown as Untyped;
+    const { userId } = await getSession();
+    unwrap(await db.from("sp_settings").select().eq("user_id", userId).maybeSingle());
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function execute(item: QueuedOp): Promise<unknown> {
@@ -445,12 +503,7 @@ async function execute(item: QueuedOp): Promise<unknown> {
       return missingRow(row) ? CONFLICT : row;
     }
     case "timer":
-      return unwrap(
-        await db.rpc("sp_timer_action", {
-          p_action: op.action,
-          p_expected_version: op.expectedVersion,
-        }),
-      );
+      return timer(db, item, op);
     case "rpc": {
       if (!op.opIdArg) return unwrap(await db.rpc(op.fn, op.args));
       const res = await db.rpc(op.fn, { ...op.args, [op.opIdArg]: item.id });
@@ -621,8 +674,10 @@ async function run(): Promise<void> {
       }
       if (failure === "server") {
         item.tries = (item.tries ?? 0) + 1;
-        if (item.tries < MAX_SERVER_TRIES) {
+        // Given up only when everything else goes well: a server in trouble is waited for.
+        if (item.tries < MAX_SERVER_TRIES || !(await answers())) {
           persistItem(item);
+          useSync.setState({ online: false });
           scheduleRetry();
           return;
         }
@@ -703,7 +758,12 @@ if (channel) {
   channel.onmessage = (event: MessageEvent<Broadcast>) => {
     const msg = event.data;
     if (msg.t === "new") {
-      // Only the tab that is sending needs to pick it up now; others learn of it when it is done.
+      if (!settledIds.has(msg.item.id) && !queue.some((q) => q.id === msg.item.id)) {
+        queue.push(msg.item);
+        sortQueue();
+        replayWaiting();
+        publish();
+      }
       void flush();
       return;
     }

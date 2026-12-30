@@ -616,7 +616,7 @@ export const OPERATIONS: Operation[] = [
     tag: "Focus",
     summary: "Change the timer",
     description:
-      "The server applies the transition only if `expectedVersion` matches the current `state.version`. On `409` the body has `ok: false`, the reason, and the current state to adopt.",
+      "The server applies the transition only if `expectedVersion` matches the current `state.version`. On `409` the body has `ok: false`, the reason, and the current state to adopt. An action that is sent later (it was pressed with no signal) says in `at` when it was: the timer then runs from that moment, and a phase that is over by now is recorded as it was.",
     body: "FocusActionRequest",
     response: "FocusActionResponse",
     refusal: 409,

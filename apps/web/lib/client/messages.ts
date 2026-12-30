@@ -75,6 +75,12 @@ export const MESSAGES = {
     more: "Both are kept.",
     action: { name: "Look", run: look },
   }),
+  stays: (name: string): Message => ({
+    about: "stays",
+    text: `“${name}” stays.`,
+    more: "It was changed on another device after you deleted it here.",
+    stays: UNDO_MS,
+  }),
   version: (reload: () => void): Message => ({
     about: "version",
     text: "A new version is ready.",
