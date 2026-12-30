@@ -9,8 +9,10 @@
  */
 import type { ApiToken, DeviceInfo, Passkey } from "@stellar/shared";
 import { APP_VERSION } from "../version";
+import type { FocusSession } from "@stellar/db";
 import type { QueryKey } from "@tanstack/react-query";
-import { getRows, keys, queryClient } from "./cache";
+import { type FocusCache, getRows, keys, queryClient } from "./cache";
+import type { FocusTotals } from "./data/focus-stats";
 import { sampleData } from "./demo-data";
 import { pretend, type RequestRecord } from "./diagnostics";
 import { writeLock } from "./lock";
@@ -239,6 +241,51 @@ export function seed(): void {
     void queryClient.invalidateQueries({ queryKey });
 }
 
+/** The server writes a finished phase down; here this does, or what was focused would be gone with the timer. */
+function writeDown(): void {
+  let known: string | null = null;
+  queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== "updated" || event.query.queryKey[0] !== keys.focus[0]) return;
+    const cache = event.query.state.data as FocusCache | undefined;
+    const at = cache?.state.last_completed_at ?? null;
+    if (!cache || at === known) return;
+    known = at;
+    const { state, settings } = cache;
+    const seconds = settings.focus_min * 60;
+    if (!at || state.last_completed_phase !== "focus" || Date.now() - Date.parse(at) > 20_000)
+      return;
+    queryClient.setQueryData<FocusSession[]>(keys.table("sp_focus_sessions"), (all) =>
+      all?.[0]
+        ? [
+            {
+              ...all[0],
+              id: crypto.randomUUID(),
+              round: state.round,
+              planned_seconds: seconds,
+              actual_seconds: seconds,
+              completed: true,
+              started_at: new Date(Date.parse(at) - seconds * 1000).toISOString(),
+              ended_at: at,
+            },
+            ...all,
+          ]
+        : all,
+    );
+    queryClient.setQueryData<FocusTotals>(keys.focusStats(30), (stats) =>
+      stats
+        ? {
+            ...stats,
+            today_minutes: stats.today_minutes + seconds / 60,
+            total_minutes: stats.total_minutes + seconds / 60,
+            days: stats.days.map((d) =>
+              d.date === stats.today ? { ...d, minutes: d.minutes + seconds / 60 } : d,
+            ),
+          }
+        : stats,
+    );
+  });
+}
+
 let begun = false;
 
 /**
@@ -251,6 +298,7 @@ export function begin(): void {
   begun = true;
   reset();
   seed();
+  writeDown();
   pretend(traffic());
   useSync.setState({ realtime: "connected", devices: 3 });
 }

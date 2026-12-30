@@ -109,13 +109,19 @@ export function RoutineSheet({
     [schedule, problem, start, today],
   );
 
+  const fields = useRef<Partial<Record<"name" | "total", HTMLInputElement | null>>>({});
+  /** Says what is missing, and goes to where it is to be written. */
+  const missing = (field: "name" | "total", why: string) => {
+    setError(why);
+    fields.current[field]?.focus();
+  };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
-    if (!trimmed) return setError("Give the routine a name.");
+    if (!trimmed) return missing("name", "Give the routine a name.");
     const amount = parseAmount(total);
     if (type === "progress" && (!Number.isFinite(amount) || amount <= 0))
-      return setError("Enter a daily total above zero.");
+      return missing("total", "Enter a daily total above zero.");
     if (problem) return setError(problem.message);
     const input: RoutineInput = {
       name: trimmed,
@@ -194,6 +200,7 @@ export function RoutineSheet({
           <div className="min-w-0 flex-1">
             <TextField
               label="Name"
+              ref={(el) => void (fields.current.name = el)}
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={200}
@@ -231,6 +238,7 @@ export function RoutineSheet({
             <div className="grid grid-cols-2 gap-3">
               <TextField
                 label="Daily total"
+                ref={(el) => void (fields.current.total = el)}
                 inputMode="decimal"
                 value={total}
                 onChange={(e) => setTotal(e.target.value.replace(/[^\d.,]/g, ""))}

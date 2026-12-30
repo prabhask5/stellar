@@ -1058,7 +1058,7 @@ html[data-cinema] .sp-focus-page .sp-title {
     transform 1.2s var(--out);
 }
 /* (Before the first flight it has not been there: it is gone at once, and only comes slowly.) */
-html[data-away] .sp-app {
+html[data-away] :is(.sp-side, .sp-tabbar, .sp-veil, .sp-app) {
   transition: none;
 }
 html[data-aside] .sp-app {

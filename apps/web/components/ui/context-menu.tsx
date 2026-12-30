@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { useBack } from "@/lib/client/back";
 import { cx } from "./cx";
 
 export interface MenuItem {
@@ -65,6 +66,7 @@ export function ContextMenu({
     };
   }, [onClose]);
 
+  useBack(true, onClose);
   const close = () => {
     onClose();
     returnTo.current?.focus?.();

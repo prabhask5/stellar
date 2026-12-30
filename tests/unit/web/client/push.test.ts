@@ -14,7 +14,7 @@ describe("describeTest", () => {
   it("says so when every device got it", () => {
     expect(describeTest({ ...base, sent: 2, subscriptions: 2 })).toEqual({
       ok: true,
-      message: "Test sent to 2 devices",
+      message: "Test sent to 2 devices.",
     });
   });
 

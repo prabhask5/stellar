@@ -116,6 +116,7 @@ function Pill({
         draggable && "cursor-grab active:cursor-grabbing",
         isDragging && "shadow-[0_8px_20px_rgba(0,0,0,0.5)]",
       )}
+      dir="auto"
       data-testid="calendar-pill"
     >
       {task.name}

@@ -56,6 +56,11 @@ export function Page({
     }, DUST_AFTER_MS);
     return () => clearTimeout(t);
   }, [waiting]);
+  // Another tab of a page that waits has shapes of its own.
+  useEffect(() => {
+    const main = ref.current;
+    if (waiting && main) withLight((light) => light.waiting() && light.sleep(main));
+  });
   // The real rows are in the page now; the dust opens over them before they are painted.
   const waited = useRef(false);
   useLayoutEffect(() => {

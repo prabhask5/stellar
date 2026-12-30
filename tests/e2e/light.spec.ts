@@ -197,6 +197,18 @@ test.describe("the light", () => {
     });
   });
 
+  test("a tab that is opened while the page waits has its shapes as well", async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) >= 1200, "the lists are beside it there");
+    await hold(page);
+    await page.goto("/tasks");
+    await expect(page.locator(".sp-dust").first()).toBeAttached();
+    await page.getByRole("radio", { name: "Lists", exact: true }).click();
+    const tiles = page.getByTestId("list-card");
+    await expect(tiles.first()).toBeVisible();
+    await expect(tiles.first().locator(".sp-dust")).toBeAttached();
+    expect(await tiles.locator(".sp-dust").count()).toBe(await tiles.count());
+  });
+
   test("a new page takes input at once, and the old one is only a picture", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByTestId("today-card")).toBeVisible();

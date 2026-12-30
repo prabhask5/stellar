@@ -151,7 +151,7 @@ export function describeTest(r: TestPushResult): { message: string; ok: boolean 
   if (r.subscriptions === 0)
     return { ok: false, message: "No device is registered. Turn notifications off and on again." };
   if (r.sent > 0 && r.failed === 0 && r.removed === 0)
-    return { ok: true, message: `Test sent to ${devices(r.sent)}` };
+    return { ok: true, message: `Test sent to ${devices(r.sent)}.` };
   const parts = [`Sent to ${devices(r.sent)}`];
   if (r.removed)
     parts.push(

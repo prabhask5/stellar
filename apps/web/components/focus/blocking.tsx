@@ -192,7 +192,9 @@ function ListEditor({
             {list.emoji ?? "🚫"}
           </span>
           <span className="min-w-0 flex-1">
-            <span className={cx("block truncate", on ? "text-fg" : "text-fg-2")}>{list.name}</span>
+            <span dir="auto" className={cx("block truncate", on ? "text-fg" : "text-fg-2")}>
+              {list.name}
+            </span>
             <span className="block text-footnote text-fg-2 tnum">
               {mine.length === 1 ? "1 site" : `${mine.length} sites`} · {on ? "On" : "Off"}
             </span>

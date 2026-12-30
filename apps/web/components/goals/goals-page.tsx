@@ -7,6 +7,7 @@ import { Link } from "@/components/ui/link";
 import { GearIcon } from "@/components/ui/icons";
 import { Page, PageHeader } from "@/components/ui/page";
 import { useMounted } from "@/components/ui/use-media";
+import { closedList, openedList } from "@/lib/client/back";
 import { useCollection } from "@/lib/client/data/hooks";
 import { QuoteCard, TimeProgressCard } from "./cards";
 import { UpcomingEvents } from "./events";
@@ -26,12 +27,15 @@ export function GoalsPage() {
   const open = index >= 0 ? sorted[index]! : null;
 
   const openList = useCallback(
-    (list: GoalList) => router.push(`${pathname}?list=${list.id}`, { scroll: false }),
+    (list: GoalList) => {
+      openedList(`?list=${list.id}`);
+      router.push(`${pathname}?list=${list.id}`, { scroll: false });
+    },
     [router, pathname],
   );
   const close = useCallback(() => {
     // The system's own back gesture may already have left this screen.
-    if (new URLSearchParams(window.location.search).has("list"))
+    if (new URLSearchParams(window.location.search).has("list") && !closedList())
       router.replace(pathname, { scroll: false });
   }, [router, pathname]);
 

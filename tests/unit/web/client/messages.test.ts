@@ -1,6 +1,7 @@
 // What the app says, in which order, and in whose words.
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  failed,
   type Message,
   MESSAGES,
   queued,
@@ -55,6 +56,19 @@ describe("messages", () => {
     const now = queued([shown, MESSAGES.version(nothing)], MESSAGES.signedOut(2, nothing));
     expect(now.map((each) => each.about)).toContain("signed-out");
     expect(now).toHaveLength(2);
+  });
+
+  it("forget a failure for what came after it", () => {
+    failed("That file is not a Stellar export.");
+    said("210 came in.");
+    expect(texts()).toEqual(["210 came in."]);
+  });
+
+  it("say for a while that something changed out of sight, and never over what can be undone", () => {
+    const more = MESSAGES.more(() => {});
+    expect(more.stays).toBeGreaterThan(0);
+    const undo = { about: "undo:1", text: "Deleted.", stays: 6000 };
+    expect(queued([undo], more).map((each) => each.about)).toEqual(["undo:1", "more"]);
   });
 
   it("offer the last three that can be undone, each in its turn", () => {

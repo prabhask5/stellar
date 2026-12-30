@@ -499,7 +499,9 @@ test.describe("ux flows", () => {
     await expectInvariants(page, "settings");
   });
 
-  test("Back takes away what lies over the page, and nothing that was typed", async ({ page }) => {
+  test("Back takes away what lies over the page, and nothing that was typed", async ({
+    page,
+  }, info) => {
     await sql(`do $$ declare uid uuid := ${OWNER}; list uuid; begin
       insert into sp_tasks (user_id, name, due_date) values (uid, 'Call Mom', sp__today(uid));
       insert into sp_goal_lists (user_id, name) values (uid, 'Books') returning id into list;
@@ -516,6 +518,13 @@ test.describe("ux flows", () => {
     await expect(page.getByTestId("task-sheet")).toHaveCount(0);
     await expect(page).toHaveURL(/\/tasks$/);
     await expect(page.getByText("About Sunday")).toBeVisible();
+    if (!isTouch(info.project.name)) {
+      await page.getByRole("button", { name: /^Edit Call Mom/ }).click({ button: "right" });
+      await expect(page.getByTestId("context-menu")).toBeVisible();
+      await page.goBack();
+      await expect(page.getByTestId("context-menu")).toHaveCount(0);
+      await expect(page).toHaveURL(/\/tasks$/);
+    }
     // With nothing over it, it is the way back it always was.
     await page.goBack();
     await expect(page).toHaveURL(/\/goals$/);
@@ -537,6 +546,27 @@ test.describe("ux flows", () => {
     await expect(list).toHaveCount(0);
     await expect(page).toHaveURL(/\/goals$/);
     await expect(page.getByTestId("goal-list-card")).toBeVisible();
+
+    // A list that was closed by its cross is no step on the way back.
+    await page.getByTestId("goal-list-card").getByRole("button", { name: /^Open/ }).click();
+    await expect(page).toHaveURL(/list=/);
+    await list.getByRole("button", { name: "Close" }).click();
+    await expect(list).toHaveCount(0);
+    await expect(page).toHaveURL(/\/goals$/);
+    await nav.getByRole("link", { name: "Routines" }).click();
+    await expect(page).toHaveURL(/\/routines$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/goals$/);
+    await expect(list).toHaveCount(0);
+    await page.getByTestId("goal-list-card").getByRole("button", { name: /^Open/ }).click();
+    await list.getByRole("button", { name: "Close" }).click();
+    await expect(page).toHaveURL(/\/goals$/);
+    // Nor does each of them make the way back longer.
+    const steps = await page.evaluate(() => history.length);
+    await page.getByTestId("goal-list-card").getByRole("button", { name: /^Open/ }).click();
+    await list.getByRole("button", { name: "Close" }).click();
+    await expect(page).toHaveURL(/\/goals$/);
+    expect(await page.evaluate(() => history.length)).toBe(steps);
     expect(errors).toEqual([]);
   });
 

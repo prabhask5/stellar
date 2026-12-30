@@ -150,7 +150,10 @@ function Featured({
         </span>
         <span className="sp-ink min-w-0 flex-1 basis-[60%] md:basis-0">
           <span className="eyebrow block text-accent">Next up</span>
-          <span className="block truncate text-[24px] font-semibold leading-[30px] tracking-[-0.014em] text-fg">
+          <span
+            dir="auto"
+            className="block truncate text-[24px] font-semibold leading-[30px] tracking-[-0.014em] text-fg"
+          >
             {event.name}
           </span>
           <span className="block text-[14px] leading-[18px] text-[#cbc6e6]">
@@ -199,7 +202,9 @@ function Lesser({
           <span data-bone="tile">{event.emoji}</span>
         </span>
         <span className="sp-ink min-w-0 flex-1">
-          <span className="block truncate text-fg">{event.name}</span>
+          <span dir="auto" className="block truncate text-fg">
+            {event.name}
+          </span>
           <span className="block text-[13px] leading-[18px] text-fg-2">{when(event, today)}</span>
         </span>
         <span

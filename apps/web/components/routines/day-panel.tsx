@@ -56,7 +56,9 @@ function InstanceRow({
         />
         <span className="flex min-w-0 flex-1 gap-1.5 py-2 text-fg">
           <Emoji>{routine.emoji}</Emoji>
-          <span className="truncate">{label}</span>
+          <span dir="auto" className="truncate">
+            {label}
+          </span>
         </span>
       </div>
     );
@@ -71,7 +73,7 @@ function InstanceRow({
     >
       <div className="min-w-0 flex-1 py-2">
         <p className="flex min-w-0 items-baseline gap-1">
-          <span className="truncate text-fg">
+          <span dir="auto" className="truncate text-fg">
             <Emoji>{routine.emoji}</Emoji>
             {label}
           </span>

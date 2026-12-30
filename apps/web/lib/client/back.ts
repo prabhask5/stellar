@@ -7,10 +7,13 @@ import { useEffect, useRef } from "react";
  */
 type Layer = () => void;
 const open: Layer[] = [];
+/** One that the app takes itself: the router is to hear of it, whatever lies over the page. */
+let own = false;
 /** The step that undoes one; it is nobody's either. */
 let undoing: ReturnType<typeof setTimeout> | null = null;
 
 function onPop(event: PopStateEvent): void {
+  if (own) return void (own = false);
   if (undoing) {
     clearTimeout(undoing);
     undoing = null;
@@ -48,4 +51,26 @@ export function useBack(active: boolean, close: () => void): void {
     open.push(layer);
     return () => void open.splice(open.indexOf(layer), 1);
   }, [active]);
+}
+
+const LIST_KEY = "sp-list-opened";
+/** A list is opened by its address: closing it goes back to where that was done, and leaves no step behind. */
+export function openedList(search: string): void {
+  try {
+    sessionStorage.setItem(LIST_KEY, search);
+  } catch {
+    // It is then closed by another address, which is right as well.
+  }
+}
+/** Goes back from a list that was opened in this tab. One that was led to has nothing to go back to. */
+export function closedList(): boolean {
+  try {
+    if (sessionStorage.getItem(LIST_KEY) !== window.location.search) return false;
+    sessionStorage.removeItem(LIST_KEY);
+  } catch {
+    return false;
+  }
+  own = true;
+  window.history.back();
+  return true;
 }

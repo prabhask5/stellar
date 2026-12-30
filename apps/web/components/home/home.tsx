@@ -69,7 +69,7 @@ function StatTile({
       <p
         className={cx(
           "mt-0.5 truncate font-semibold leading-8 tracking-[-0.02em] text-fg tnum",
-          compact ? "text-[19px] min-[375px]:text-[22px]" : "text-[26px]",
+          compact ? "text-[19px] min-[375px]:text-[22px]" : "text-[24px] min-[390px]:text-[26px]",
         )}
       >
         {children}
@@ -79,6 +79,8 @@ function StatTile({
           "absolute right-2 max-[374px]:hidden md:bottom-auto md:right-2.5 md:top-3 max-md:[&_svg]:size-[26px] max-[389px]:[&_svg]:size-5",
           // A long value has the line to itself.
           compact ? "top-2" : "bottom-3",
+          // …and a long name has its own.
+          compact && label.length > 6 && "max-[399px]:hidden",
         )}
       >
         {picture}
@@ -101,7 +103,9 @@ function NextUp({ event, today }: { event: CountdownEvent; today: DateStr }) {
       <Limb size={230} right={-74} top={58} />
       <span className="sp-ink block">
         <span className="block text-[13px] leading-[18px] text-fg-2">Next up</span>
-        <span className="block truncate text-[15px] font-semibold leading-5">{event.name}</span>
+        <span dir="auto" className="block truncate text-[15px] font-semibold leading-5">
+          {event.name}
+        </span>
         <span className="mt-3 block text-[34px] font-semibold leading-[38px] tracking-[-0.025em] tnum">
           {days > 0 ? days : "Today"}
           {days > 0 && (
