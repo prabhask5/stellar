@@ -142,6 +142,11 @@ describe("time progress", () => {
     expect(formatDuration(0)).toBe("0m");
     expect(formatAmount(2.5)).toBe("2.5");
     expect(formatAmount(12.0000001)).toBe("12");
+    expect(formatAmount(1234567.891)).toBe("1,234,567.89");
+    expect(formatAmount(0.004)).toBe("0.004");
+    expect(formatAmount(0)).toBe("0");
+    expect(formatAmount(2.5e12)).toBe("2.5T");
+    expect(formatAmount(1e30)).toBe("1e30");
   });
 });
 

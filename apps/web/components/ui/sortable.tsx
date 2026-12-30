@@ -4,6 +4,7 @@ import {
   closestCenter,
   DndContext,
   type DragEndEvent,
+  type Modifier,
   KeyboardSensor,
   MouseSensor,
   TouchSensor,
@@ -20,6 +21,20 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+
+/**
+ * What is carried stays within what it is one of. Pulled out of a list that scrolls it would make that
+ * longer, and the list would run after it without an end.
+ */
+const within: Modifier = ({ transform, draggingNodeRect: row, containerNodeRect: all }) =>
+  row && all
+    ? {
+        ...transform,
+        x: Math.min(Math.max(transform.x, all.left - row.left), all.right - row.right),
+        y: Math.min(Math.max(transform.y, all.top - row.top), all.bottom - row.bottom),
+      }
+    : transform;
+const MODIFIERS = [within];
 
 export interface SortableProps {
   ids: string[];
@@ -40,7 +55,11 @@ export function Sortable({ ids, onMove, layout = "list", children }: SortablePro
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
+  // While a row is carried, Escape is for putting it back.
+  const carries = (on: boolean) => document.documentElement.toggleAttribute("data-carries", on);
+  const down = () => void setTimeout(() => carries(false));
   const onDragEnd = (event: DragEndEvent) => {
+    down();
     const { active, over } = event;
     if (!over || active.id === over.id) return;
     const from = ids.indexOf(String(active.id));
@@ -51,7 +70,14 @@ export function Sortable({ ids, onMove, layout = "list", children }: SortablePro
   };
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      modifiers={MODIFIERS}
+      onDragStart={() => carries(true)}
+      onDragCancel={down}
+      onDragEnd={onDragEnd}
+    >
       <SortableContext
         items={ids}
         strategy={layout === "grid" ? rectSortingStrategy : verticalListSortingStrategy}
@@ -81,7 +107,8 @@ export function SortableItem({
     id,
   });
   const style: CSSProperties = {
-    transform: CSS.Transform.toString(transform),
+    // Rows of other heights make room for it, and it keeps its own.
+    transform: CSS.Translate.toString(transform),
     transition,
     zIndex: isDragging ? 20 : undefined,
     position: "relative",

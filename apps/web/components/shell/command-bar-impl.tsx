@@ -6,6 +6,7 @@ import { Dialog } from "radix-ui";
 import { type ComponentType, useEffect, useMemo, useRef, useState } from "react";
 import { toSettingsList } from "@/lib/client/settings-list";
 import { here } from "@/lib/client/demo";
+import { GivesBack } from "@/components/ui/came-from";
 import { cx } from "@/components/ui/cx";
 import {
   GearIcon,
@@ -175,6 +176,7 @@ export function CommandBar() {
           onKeyDown={onKeyDown}
           className="glass-strong fixed left-1/2 top-[max(12dvh,calc(var(--sat)+max(16px,var(--edge))))] z-[91] w-[min(560px,calc(100vw-32px))] -translate-x-1/2 overflow-clip rounded-card shadow-[0_24px_70px_rgba(0,0,0,0.55)] outline-none animate-fade"
         >
+          <GivesBack />
           <Dialog.Title className="sr-only">Command bar</Dialog.Title>
           <div className="flex items-center gap-3 border-b border-separator px-4">
             <SearchIcon size={18} className="shrink-0 text-fg-2" />
@@ -182,6 +184,7 @@ export function CommandBar() {
               autoComplete="off"
               enterKeyHint="done"
               autoFocus
+              maxLength={500}
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);

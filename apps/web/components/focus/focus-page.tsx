@@ -1,5 +1,7 @@
 "use client";
 
+import { GivesBack } from "@/components/ui/came-from";
+import { here } from "@/lib/client/demo";
 import { useUi } from "@/lib/client/ui-store";
 import { isBlockingActive } from "@stellar/shared";
 import { viewAt } from "@stellar/universe/modes";
@@ -91,7 +93,7 @@ export function FocusPage() {
     )
       return;
     shortcutDone.current = true;
-    window.history.replaceState(null, "", "/focus");
+    window.history.replaceState(null, "", here("/focus"));
     if (loaded.state.status === "idle" || loaded.state.status === "awaiting") timerAction("start");
     else if (loaded.state.status === "paused") timerAction("resume");
   }, [loaded]);
@@ -105,8 +107,9 @@ export function FocusPage() {
 
   const enterFullscreen = useCallback(() => {
     setFullscreen(true);
-    // The Fullscreen API is a bonus (not on iPhone); the overlay alone already hides everything else.
-    requestAnimationFrame(() => void overlay.current?.requestFullscreen?.().catch(() => {}));
+    // The Fullscreen API is a bonus (not on iPhone); the overlay alone already hides everything else. The
+    // whole page goes into it: the galaxy is not in the overlay, but behind it.
+    void document.documentElement.requestFullscreen?.().catch(() => {});
   }, []);
 
   // The page, the navigation and the glass go; the galaxy moves behind the ring.
@@ -245,6 +248,7 @@ export function FocusPage() {
             }}
             data-testid="focus-fullscreen"
           >
+            <GivesBack />
             <IconButton
               label="Exit fullscreen"
               onClick={exitFullscreen}

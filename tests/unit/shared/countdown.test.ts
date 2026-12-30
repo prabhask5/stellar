@@ -21,8 +21,23 @@ describe("countdown", () => {
     const now = at("2026-03-09", "23:00:00");
     const event = { date: "2026-03-10", time: null };
     expect(units(countdown(now, event, LA))).toEqual([0, 0, 0, 0, 1, 0, 0]);
-    // The same moment, for an owner in Tokyo, is 15:00 on the 10th: the day has begun.
-    expect(countdown(now, event, "Asia/Tokyo").past).toBe(true);
+    // The same moment, for an owner in Tokyo, is 15:00 on the 10th: the day is here.
+    expect(countdown(now, event, "Asia/Tokyo")).toMatchObject({ past: false, today: true });
+  });
+
+  it("has a whole day for one without a time, and none for one with a time", () => {
+    const event = { date: "2026-03-10", time: null };
+    expect(countdown(at("2026-03-10", "00:00:00"), event, LA)).toMatchObject({ today: true });
+    expect(countdown(at("2026-03-10", "23:59:59"), event, LA)).toMatchObject({ past: false });
+    expect(countdown(at("2026-03-11", "00:00:00"), event, LA)).toMatchObject({
+      past: true,
+      today: false,
+    });
+    const timed = { ...event, time: "09:00" };
+    expect(countdown(at("2026-03-10", "09:00:00"), timed, LA)).toMatchObject({
+      past: true,
+      today: false,
+    });
   });
 
   it("breaks the time left into calendar years and months, then weeks, days and the clock", () => {

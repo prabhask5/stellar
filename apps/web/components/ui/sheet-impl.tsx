@@ -7,7 +7,6 @@ import {
   useIsPresent,
   useMotionValue,
   usePresence,
-  useReducedMotion,
 } from "motion/react";
 import * as m from "motion/react-m";
 import { Dialog } from "radix-ui";
@@ -25,6 +24,7 @@ import { calm, OUT, play, SOFT } from "@/lib/client/motion";
 import { motionFeatures, preloadAnimate, withAnimate } from "@/lib/client/motion-animate";
 import { pressed } from "@/lib/client/pressed";
 import { useUi } from "@/lib/client/ui-store";
+import { escapeIsTaken, useCameFrom } from "./came-from";
 import { cx } from "./cx";
 import { IconButton } from "./button";
 import { XIcon } from "./icons";
@@ -122,6 +122,7 @@ function useSheetGesture({
     const medium = () => (twoDetents ? Math.round(height() * 0.42) : 0);
     const rest = (to: number, v = 0) => {
       el.style.setProperty("--sheet-rest", `${Math.max(0, Math.round(to))}px`);
+      if (calm()) return y.set(to);
       withAnimate((animate) => {
         void animate(y, to, { type: "spring", stiffness: 300, damping: 32, velocity: v });
       });
@@ -464,11 +465,11 @@ function Pane({
   "data-testid": testId,
 }: SheetProps) {
   const wide = useIsWide();
-  const reduce = useReducedMotion();
   const y = useMotionValue(0);
   const [sheetEl, setSheetEl] = useState<HTMLDivElement | null>(null);
   const scrim = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const goBack = useCameFrom();
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
   useEffect(preloadAnimate, []);
   // (On its way out it has still been told that it is open.)
@@ -485,7 +486,8 @@ function Pane({
   useAboveKeyboard(sheetEl, wide);
   const opening = useEntrance(sheetEl, scrim, wide);
   useSheetGesture({
-    enabled: open && !wide && !reduce,
+    // It follows the finger with less motion, too: only what it does by itself is left out.
+    enabled: open && !wide,
     sheet: sheetEl,
     scrollerRef,
     y,
@@ -506,7 +508,18 @@ function Pane({
         // around the first button would say that something is chosen.
         onOpenAutoFocus={(e) => {
           e.preventDefault();
-          sheetEl?.focus({ preventScroll: true });
+          // Over another sheet, that one has taken the focus back from a field by now.
+          const field = sheetEl?.querySelector<HTMLElement>("[data-first]");
+          (field ?? sheetEl)?.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          goBack();
+        }}
+        onEscapeKeyDown={(e) => escapeIsTaken() && e.preventDefault()}
+        // A right-click menu lies over it, and is not outside it.
+        onInteractOutside={(e) => {
+          if ((e.target as Element | null)?.closest?.("[data-over-sheet]")) e.preventDefault();
         }}
       >
         <m.div

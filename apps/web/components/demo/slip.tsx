@@ -20,6 +20,7 @@ import { BrowserView } from "./extension";
 import { pageCame } from "./hands";
 import { real } from "./clock";
 import { left } from "./dot";
+import { useBack } from "@/lib/client/back";
 import { List } from "./list";
 import { ENDED, player } from "./player";
 import { foldSign, Sign } from "./sign";
@@ -104,6 +105,7 @@ export function DemoSlip() {
     list.current?.focus({ preventScroll: true });
     play(list.current, [{ opacity: 0, transform: "translateY(-26px)" }, {}], { duration: 260 });
   }
+  useBack(open && !isPlaying, () => void close());
   const start = (journey: number, part?: number) => {
     setOpen(false);
     player.start(journey, part);

@@ -181,7 +181,11 @@ export function PageHeader({
   return (
     <header
       data-page-head
-      className={cx("mb-[18px] flex items-start justify-between gap-5 md:mb-[22px]", className)}
+      tabIndex={-1}
+      className={cx(
+        "mb-[18px] flex items-start justify-between gap-5 outline-none md:mb-[22px]",
+        className,
+      )}
     >
       <div className="min-w-0">
         {eyebrow && <p className="eyebrow text-fg-2">{eyebrow}</p>}

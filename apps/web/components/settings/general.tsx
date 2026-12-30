@@ -88,7 +88,7 @@ export function General() {
               else e.target.value = String(settings.lifespan_years);
             }}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            className={`${rowInput} w-20 tnum`}
+            className={`${rowInput} w-20 tnum [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`}
           />
         }
       />

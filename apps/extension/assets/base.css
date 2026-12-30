@@ -200,3 +200,8 @@ h2 {
     transition: none !important;
   }
 }
+
+/* An hour or more has two more digits, and room for them only in a smaller size. */
+.clock[data-long] {
+  font-size: calc(var(--size) / 5.2) !important;
+}

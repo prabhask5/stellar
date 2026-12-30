@@ -469,6 +469,7 @@ export const MIGRATIONS = [
   "live",
   "every_action",
   "passcode_and_lock",
+  "nothing_unseen",
 ];
 
 /** The making of the tables, told line by line as it happens. */

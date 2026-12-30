@@ -3,6 +3,7 @@
 import { parseAmount } from "@/lib/client/amount";
 import { formatAmount } from "@stellar/shared";
 import { useRef, useState } from "react";
+import { ownEscape } from "./came-from";
 import { Roll } from "./roll";
 
 export interface AmountLabelProps {
@@ -47,6 +48,7 @@ export function AmountLabel({
           enterKeyHint="done"
           ref={input}
           autoFocus
+          {...ownEscape}
           inputMode="decimal"
           aria-label={`${label} amount`}
           value={draft}

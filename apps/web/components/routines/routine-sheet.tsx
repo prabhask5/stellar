@@ -262,6 +262,7 @@ export function RoutineSheet({
             <DateChip
               beside
               label="Starts"
+              required
               value={{ date: start, time: null }}
               onChange={(v) => v.date && setStart(v.date)}
               today={today}

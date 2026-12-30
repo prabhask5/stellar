@@ -22,8 +22,9 @@ export function useWaits(): [
   return [(name) => names.includes(name), under];
 }
 
-/** For what leads to another page of the browser's: it goes on showing it until that page is there. */
-export function useGoing(): [going: boolean, go: (where: () => void) => void] {
+/** For what leads to another page of the browser's: it goes on showing it until that page is there. (`false`: there is
+    none to come.) */
+export function useGoing(): [going: boolean, go: (where: () => unknown) => void] {
   const [going, setGoing] = useState(false);
   // Come back to with the browser's Back, the page is as it was left.
   useEffect(() => {
@@ -34,8 +35,7 @@ export function useGoing(): [going: boolean, go: (where: () => void) => void] {
   return [
     going,
     (where) => {
-      setGoing(true);
-      where();
+      setGoing(where() !== false);
     },
   ];
 }

@@ -103,6 +103,7 @@ const {
   merge,
   opRowKey,
   pendingOps,
+  replayWaiting,
   resetOutbox,
 } = await import("@web/lib/client/outbox");
 const { readKept } = await import("@web/lib/client/kept");
@@ -225,6 +226,38 @@ describe("outbox", () => {
     expect(rejected).toEqual(["insert"]);
     expect(settled).toEqual(["insert"]);
     expect(pendingOps()).toHaveLength(0);
+  });
+
+  it("says when the timer was pressed", async () => {
+    enqueue({ kind: "timer", action: "start", expectedVersion: 4 });
+    const { at } = pendingOps()[0]!;
+    await drain();
+    expect(calls[0]).toMatchObject({
+      method: "rpc:sp_timer_action",
+      args: [{ p_action: "start", p_expected_version: 4, p_at: new Date(at).toISOString() }],
+    });
+  });
+
+  it("keeps the rows beside what waits, and puts them back when the app is opened again", async () => {
+    const replayed: Record<string, unknown>[] = [];
+    configureOutbox({
+      onSuccess: () => {},
+      onError: () => {},
+      snapshot: (rowKeys) => Object.fromEntries(rowKeys.map((k) => [k, { id: k, amount: 1 }])),
+      replay: (rows) => void replayed.push(rows),
+    });
+    failNext = { message: "Failed to fetch" };
+    enqueue({
+      kind: "rpc",
+      fn: "sp_goal_increment",
+      args: { p_goal_id: "g", p_delta: 1 },
+      rowKeys: ["sp_goals:g"],
+    });
+    replayWaiting();
+    expect(replayed).toEqual([{ "sp_goals:g": { id: "sp_goals:g", amount: 1 } }]);
+    await drain();
+    replayWaiting();
+    expect(replayed).toHaveLength(1);
   });
 
   it("routes each kind of operation to the right call", async () => {

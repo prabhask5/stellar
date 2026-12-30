@@ -144,6 +144,7 @@ export function Clock({
       ref={ref}
       className={`clock tnum ${className ?? ""}`}
       data-testid="timer-clock"
+      data-long={value.length > 5 || undefined}
       aria-hidden="true"
     >
       {[...value].map((c, i) => (

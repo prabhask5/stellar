@@ -172,7 +172,9 @@ export function QuickAddBar({
               <span className="w-6 text-center text-[18px]" aria-hidden="true">
                 {l.emoji}
               </span>
-              <span className="min-w-0 flex-1 truncate">{l.name}</span>
+              <span dir={l.id ? "auto" : undefined} className="min-w-0 flex-1 truncate text-left">
+                {l.name}
+              </span>
               {selected && <CheckIcon size={16} className="text-accent" />}
             </button>
           </li>
@@ -205,7 +207,9 @@ export function QuickAddBar({
       aria-label={list ? `List: ${list.name}` : "List"}
       onClick={wide ? undefined : () => setListOpen(true)}
     >
-      <span className="max-w-[120px] truncate">{list ? list.name : "List"}</span>
+      <span dir="auto" className="max-w-[120px] truncate">
+        {list ? list.name : "List"}
+      </span>
     </Chip>
   );
 

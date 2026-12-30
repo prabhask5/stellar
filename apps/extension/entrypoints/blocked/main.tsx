@@ -189,8 +189,12 @@ function Blocked() {
           {!connection
             ? "Not connected"
             : status === "offline"
-              ? "Offline. The timer runs on."
-              : "Synced with your planner"}
+              ? state?.status === "running"
+                ? "Offline. The timer runs on."
+                : "Offline"
+              : status === "connected"
+                ? "Synced with your planner"
+                : "Signed out. Open Stellar Focus to sign in again."}
         </p>
       </main>
     </>

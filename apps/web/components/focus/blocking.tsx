@@ -158,7 +158,7 @@ function ListEditor({
       notes.push(
         r.invalid.length === 1
           ? (r.invalid[0]?.message ?? "")
-          : `${r.invalid.length} entries are not valid websites: ${r.invalid.map((i) => i.input).join(", ")}`,
+          : `${r.invalid.length} entries are not valid websites: ${r.invalid.map((i) => i.input).join(", ")}.`,
       );
     if (r.duplicates.length)
       notes.push(
@@ -180,7 +180,7 @@ function ListEditor({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-left sm:gap-3"
         >
           <span
             className={cx(
@@ -195,19 +195,19 @@ function ListEditor({
             <span dir="auto" className={cx("block truncate", on ? "text-fg" : "text-fg-2")}>
               {list.name}
             </span>
-            <span className="block text-footnote text-fg-2 tnum">
+            <span className="block truncate text-footnote text-fg-2 tnum">
               {mine.length === 1 ? "1 site" : `${mine.length} sites`} · {on ? "On" : "Off"}
             </span>
           </span>
           <ChevronDownIcon
             size={16}
             className={cx(
-              "shrink-0 text-fg-2 transition-transform duration-200",
+              "shrink-0 text-fg-2 transition-transform duration-200 max-[429px]:hidden",
               open && "rotate-180",
             )}
           />
         </button>
-        <span className="flex h-11 shrink-0 items-center px-1.5">
+        <span className="flex h-11 shrink-0 items-center px-1 sm:px-1.5">
           <Switch
             checked={on}
             onChange={() => toggleBlockList(list.id)}
@@ -218,6 +218,7 @@ function ListEditor({
           label={`Edit ${list.name}`}
           variant="plain"
           size={40}
+          className="max-[359px]:!w-8"
           onClick={() => setEditing(true)}
         >
           <EditIcon size={18} />
@@ -226,7 +227,7 @@ function ListEditor({
           type="button"
           {...handle}
           aria-label={`Reorder ${list.name}`}
-          className="sp-quiet flex size-9 cursor-grab touch-none items-center justify-center rounded-chip text-fg-2/70 hover:bg-fill-selected active:cursor-grabbing touch:size-11"
+          className="sp-quiet flex size-9 cursor-grab touch-none items-center justify-center rounded-chip text-fg-2/70 hover:bg-fill-selected active:cursor-grabbing touch:size-11 max-[359px]:!w-8"
         >
           <DragIcon size={18} />
         </button>
@@ -273,7 +274,10 @@ function ListEditor({
               spellCheck={false}
               aria-invalid={message?.tone === "error" || undefined}
               aria-describedby={message ? `sites-msg-${list.id}` : undefined}
-              className={cx(inputClass, "h-auto min-h-11 flex-1 resize-none py-2.5 leading-snug")}
+              className={cx(
+                inputClass,
+                "h-auto min-h-11 min-w-0 flex-1 resize-none py-2.5 leading-snug placeholder:whitespace-nowrap",
+              )}
             />
             <Button type="submit" variant="tinted" disabled={!text.trim()}>
               Add
@@ -384,8 +388,10 @@ export function BlockListsSheet({
               <div className="soft sp-lines overflow-hidden rounded-list">
                 {lists.map((l) => (
                   <SortableItem key={l.id} id={l.id}>
-                    {({ handle }) => (
-                      <ListEditor list={l} sites={sites} handle={handle} on={active.has(l.id)} />
+                    {({ handle, dragging }) => (
+                      <div className={dragging ? "bg-[#241e52]" : undefined}>
+                        <ListEditor list={l} sites={sites} handle={handle} on={active.has(l.id)} />
+                      </div>
                     )}
                   </SortableItem>
                 ))}

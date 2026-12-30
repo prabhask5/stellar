@@ -308,6 +308,11 @@ export const train: Journey = {
       hold: 1600,
     },
     {
+      says: "One you deleted was changed there after that. It stays.",
+      does: () => say(MESSAGES.stays("Water the plants")),
+      hold: 3200,
+    },
+    {
       part: "Not taken",
       says: "Your server says no to one of them.",
       does: async (h) => {

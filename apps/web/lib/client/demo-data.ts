@@ -210,7 +210,7 @@ export function sampleData(): [QueryKey, unknown][] {
   );
   const minutesByDay = [50, 75, 0, 100, 25, 50, 25];
   const sessions: FocusSession[] = minutesByDay.flatMap((minutes, back) =>
-    Array.from({ length: minutes / 25 }, (_, k) => ({
+    Array.from({ length: minutes / 25 }, (_, k): FocusSession => ({
       ...base,
       id: id(),
       session_id: null,
@@ -222,7 +222,7 @@ export function sampleData(): [QueryKey, unknown][] {
       completed: back !== 0 || k !== 1,
       started_at: at(-back, 9 + k),
       ended_at: at(-back, 9 + k),
-    })),
+    })).reverse(),
   );
   const focus: FocusCache = {
     state: {

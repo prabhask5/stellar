@@ -16,6 +16,7 @@ import {
   calendarView,
   type DateStr,
   formatLongDate,
+  formatShortDate,
   monthGrid,
   monthName,
   parts,
@@ -35,6 +36,7 @@ import { EmptyState } from "@/components/ui/page";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { useIsDesktop } from "@/components/ui/use-media";
 import { withLingering } from "@/lib/client/complete";
+import { completedBetween } from "@/lib/client/data/core";
 import { useReady } from "@/lib/client/data/hooks";
 import { updateTask } from "@/lib/client/data/tasks";
 import { useLocalPref, useShowCompleted } from "@/lib/client/prefs";
@@ -102,6 +104,7 @@ function Pill({
         isDragging && "shadow-[0_8px_20px_rgba(0,0,0,0.5)]",
       )}
       dir="auto"
+      data-carried={isDragging || undefined}
       data-testid="calendar-pill"
     >
       {task.name}
@@ -189,7 +192,13 @@ function DayCell({
           {tasks.length > max && (
             <button
               type="button"
-              onClick={() => onSelect(date)}
+              onClick={() => {
+                onSelect(date);
+                // All of them are below, under the day.
+                document
+                  .getElementById("agenda")
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
               className="px-1.5 text-left text-[11px] text-fg-2 hover:text-fg"
             >
               +{tasks.length - max} more
@@ -281,7 +290,7 @@ export function CalendarTab({
 
   const title =
     view === "week"
-      ? `Week of ${monthName(parts(from).month, true)} ${parts(from).day}`
+      ? `Week of ${formatShortDate(from, today)}`
       : `${monthName(cursor.month)} ${cursor.year}`;
 
   return (
@@ -328,7 +337,11 @@ export function CalendarTab({
 
       <DndContext sensors={sensors} onDragEnd={onDragEnd}>
         <div className="glass rounded-list">
-          <div role="grid" aria-label={title} className="overflow-hidden rounded-[inherit]">
+          <div
+            role="grid"
+            aria-label={title}
+            className="rounded-[inherit] [&:not(:has([data-carried]))]:overflow-clip"
+          >
             <div role="row" className="grid grid-cols-7 border-b border-separator">
               {weekdayOrder(weekStart).map((d) => (
                 <span
@@ -373,9 +386,10 @@ export function CalendarTab({
         </p>
       )}
 
-      <section aria-label="Agenda" className="mt-6">
+      <section id="agenda" aria-label="Agenda" className="mt-6 scroll-mt-6">
         <SectionHeader>
           {formatLongDate(selected)}
+          {parts(selected).year !== parts(today).year && `, ${parts(selected).year}`}
           <span className="sp-known tnum"> · {agenda.length}</span>
         </SectionHeader>
         {agenda.length === 0 ? (

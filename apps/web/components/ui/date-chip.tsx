@@ -34,6 +34,8 @@ export interface DateChipProps {
   withTime?: boolean;
   disabled?: boolean;
   disabledReason?: string;
+  /** There is always one: "No date" is not offered. */
+  required?: boolean;
   size?: "sm" | "md";
   /** In a dialog the calendar goes beside the chip: over or under it there is no room for the time. */
   beside?: boolean;
@@ -49,6 +51,7 @@ export function DateChip({
   withTime = true,
   disabled,
   disabledReason,
+  required,
   size = "md",
   beside = false,
 }: DateChipProps) {
@@ -79,6 +82,7 @@ export function DateChip({
       today={today}
       weekStart={weekStart}
       withTime={withTime}
+      allowClear={!required}
       onPicked={withTime ? undefined : () => setOpen(false)}
     />
   );
@@ -110,6 +114,7 @@ export function DateChip({
         today={today}
         weekStart={weekStart}
         withTime={withTime}
+        required={required}
       />
     </>
   );
@@ -124,6 +129,7 @@ export interface DateSheetProps {
   today: DateStr;
   weekStart: WeekStart;
   withTime?: boolean;
+  required?: boolean;
 }
 
 /** The date picker in a sheet with a Save button. Also used for "Reschedule". */
@@ -136,6 +142,7 @@ export function DateSheet({
   today,
   weekStart,
   withTime = true,
+  required,
 }: DateSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title={title} width={380}>
@@ -145,6 +152,7 @@ export function DateSheet({
         today={today}
         weekStart={weekStart}
         withTime={withTime}
+        allowClear={!required}
       />
       <Button
         variant="primary"

@@ -1,6 +1,6 @@
 "use client";
 
-import type { CountdownEvent } from "@stellar/db";
+import type { CountdownEvent, Task } from "@stellar/db";
 import {
   type DateStr,
   diffDays,
@@ -22,9 +22,18 @@ import {
   sendStageInput,
   setUniverseState,
 } from "@stellar/universe/state";
-import { type ReactNode, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Link } from "@/components/ui/link";
 import { Slide } from "@/components/light/slide";
+import { Reschedule } from "@/components/tasks/reschedule";
 import { TaskRow } from "@/components/tasks/task-row";
 import { Arc, Limb, Orbit } from "@/components/ui/celestial";
 import { cx } from "@/components/ui/cx";
@@ -159,6 +168,8 @@ export function Home() {
   const { rows: sessions } = useCollection("sp_focus_sessions");
   const focus = useFocus();
   const lingering = useUi((s) => s.lingering);
+  const [moving, setMoving] = useState<string | null>(null);
+  const onReschedule = useCallback((t: Task) => setMoving(t.id), []);
 
   const now = minute || serverNow();
   const hour = zonedParts(now, tz).hour;
@@ -308,7 +319,13 @@ export function Home() {
               >
                 {upcoming.map((t) => (
                   <div key={t.id} role="listitem" data-flip={`task:${t.id}`}>
-                    <TaskRow task={t} today={today} context="home" compact />
+                    <TaskRow
+                      task={t}
+                      today={today}
+                      context="home"
+                      compact
+                      onReschedule={onReschedule}
+                    />
                   </div>
                 ))}
               </div>
@@ -320,6 +337,11 @@ export function Home() {
           <ReachControl />
         </div>
       </div>
+      <Reschedule
+        task={rows.find((t) => t.id === moving) ?? null}
+        today={today}
+        onClose={() => setMoving(null)}
+      />
     </Page>
   );
 }

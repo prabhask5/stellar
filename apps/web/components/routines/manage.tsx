@@ -1,7 +1,13 @@
 "use client";
 
 import type { Routine, RoutineLog } from "@stellar/db";
-import { type DateStr, formatShortDate, scheduleSummary, type WeekStart } from "@stellar/shared";
+import {
+  type DateStr,
+  formatAmount,
+  formatShortDate,
+  scheduleSummary,
+  type WeekStart,
+} from "@stellar/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -23,7 +29,9 @@ export interface ManageRoutinesProps {
 function detail(routine: Routine, today: DateStr): string {
   const parts = [scheduleSummary(routine)];
   if (routine.type === "progress" && routine.total_amount)
-    parts.push(`${routine.total_amount}${routine.unit ? ` ${routine.unit}` : ""} a day`);
+    parts.push(
+      `${formatAmount(routine.total_amount)}${routine.unit ? ` ${routine.unit}` : ""} a day`,
+    );
   if (routine.start_date > today)
     parts.push(`starts ${formatShortDate(routine.start_date, today)}`);
   else if (routine.end_date && routine.end_date < today)

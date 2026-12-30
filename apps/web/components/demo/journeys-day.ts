@@ -384,7 +384,8 @@ export const goals: Journey = {
         const next = h.rows("sp_events")[0]!;
         const here = (days: number) => ({
           date: addDays(currentToday(), -days),
-          time: "00:01:00",
+          // A whole day: it says "Today" for as long as that is.
+          time: null,
         });
         h.edit("sp_events", (rows) =>
           rows.map((e) => (e.id === next.id ? { ...e, ...here(0) } : e)),

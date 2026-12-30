@@ -66,8 +66,11 @@ const ICON = {
 };
 
 // ── connect ─────────────────────────────────────────────────────────────────
+/** What was typed, for whoever looks at the settings in between. */
+let typed = "";
 function Connect({ reconnect }: { reconnect: Connection | null }) {
-  const [url, setUrl] = useState(reconnect?.appUrl ?? "");
+  const [url, setUrl] = useState(reconnect?.appUrl ?? typed);
+  useEffect(() => void (typed = url), [url]);
   const [found, setFound] = useState<{ appUrl: string; instance: InstanceInfo } | null>(null);
   const [passcode, setPasscode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -344,6 +347,8 @@ const STATUS_TEXT: Record<LinkStatus, string> = {
   disconnected: "Not connected",
 };
 
+/** So many of the lists are named: there is room for two lines of them. */
+const CHIPS = 5;
 type Action = "start" | "pause" | "resume" | "skip" | "end";
 
 function Timer({
@@ -371,7 +376,7 @@ function Timer({
     if (!result.ok)
       setError(
         result.error === "offline"
-          ? "You're offline. The timer will catch up when you reconnect."
+          ? "You're offline, so your planner didn't hear that. Try again when you're back."
           : result.error === "version_conflict"
             ? null
             : "That didn't go through. Try again.",
@@ -390,7 +395,9 @@ function Timer({
           ? `Start ${phaseLabel(state.phase).toLowerCase()}`
           : "Start focus";
   const idle = state.status === "idle";
-  const active = isBlockingActive(state);
+  // With no connection it can be over before anybody has said so.
+  const over = state.status === "running" && (localEndsAt(snapshot) ?? Infinity) <= now;
+  const active = isBlockingActive(state) && !over;
   const onBreak = state.phase !== "focus";
   const caption =
     state.status === "paused"
@@ -438,7 +445,7 @@ function Timer({
       )}
       <section className="card glass" aria-label="Blocking">
         <h2>
-          {onBreak && !idle
+          {(onBreak && !idle) || over
             ? "Open for now"
             : active
               ? blocking.lists.length
@@ -448,12 +455,15 @@ function Timer({
         </h2>
         {blocking.lists.length > 0 ? (
           <div className="chips">
-            {blocking.lists.map((l) => (
+            {blocking.lists.slice(0, CHIPS).map((l) => (
               <span key={l.id} className="chip" title={l.name}>
                 {l.emoji ? `${l.emoji} ` : ""}
                 {l.name}
               </span>
             ))}
+            {blocking.lists.length > CHIPS && (
+              <span className="chip">+{blocking.lists.length - CHIPS}</span>
+            )}
           </div>
         ) : (
           <p className="small">Choose what to block on the Focus page of your planner.</p>

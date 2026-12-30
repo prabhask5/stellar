@@ -1,7 +1,14 @@
 "use client";
 
 import type { Routine, RoutineLog } from "@stellar/db";
-import { type DateStr, formatShortDate, toPercent, weekdayName, dayOfWeek } from "@stellar/shared";
+import {
+  type DateStr,
+  formatAmount,
+  formatShortDate,
+  toPercent,
+  weekdayName,
+  dayOfWeek,
+} from "@stellar/shared";
 import { originOf } from "@stellar/universe/bus";
 import { type CSSProperties, useMemo } from "react";
 import { AmountLabel } from "@/components/ui/amount";
@@ -81,7 +88,7 @@ function InstanceRow({
             current={amount}
             total={routine.total_amount}
             unit={routine.unit}
-            unitClassName="hidden md:inline"
+            unitClassName="hidden max-w-[12ch] truncate align-bottom md:inline-block"
             label={label}
             onSet={
               disabled
@@ -94,7 +101,7 @@ function InstanceRow({
           <ProgressBar
             value={total > 0 ? amount / total : 0}
             label={`${label} progress`}
-            valueText={`${amount} of ${total}${routine.unit ? ` ${routine.unit}` : ""}`}
+            valueText={`${formatAmount(amount)} of ${formatAmount(total)}${routine.unit ? ` ${routine.unit}` : ""}`}
           />
         </div>
       </div>

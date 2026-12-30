@@ -1038,7 +1038,7 @@ html[data-away] :is(.sp-side, .sp-tabbar, .sp-veil, .sp-app) {
   pointer-events: none;
 }
 /* The fullscreen timer: nothing but the ring and the sky. */
-html[data-fullscreen] :is(.sp-side, .sp-tabbar, .sp-veil, .sp-app) {
+html[data-fullscreen] :is(.sp-side, .sp-tabbar, .sp-veil, .sp-app, .sp-messages) {
   opacity: 0;
   pointer-events: none;
 }

@@ -56,11 +56,15 @@ function forget(): void {
 /** Asked for in the demo itself: its sign opens (components/demo/sign.tsx). */
 export const DEMO_ASKED = "sp-demo-asked";
 
-/** A page of its own on purpose: nothing of the planner is in it. */
-export function enterDemo(): void {
-  if (isDemo()) return void window.dispatchEvent(new Event(DEMO_ASKED));
+/** A page of its own on purpose: nothing of the planner is in it. Answers whether one comes. */
+export function enterDemo(): boolean {
+  if (isDemo()) {
+    window.dispatchEvent(new Event(DEMO_ASKED));
+    return false;
+  }
   forget();
   window.location.assign(DEMO);
+  return true;
 }
 
 /** Out of it: to the planner of whoever is signed in here, and to its passcode for anybody else. */

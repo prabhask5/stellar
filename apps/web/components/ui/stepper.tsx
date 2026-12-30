@@ -3,6 +3,7 @@
 import { parseAmount } from "@/lib/client/amount";
 import { haptic } from "@/lib/client/haptics";
 import { formatAmount } from "@stellar/shared";
+import { ownEscape } from "./came-from";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cx } from "./cx";
 
@@ -14,6 +15,7 @@ export interface StepperProps {
   label: string;
   step?: number;
   min?: number;
+  max?: number;
   unit?: string | null;
   /** Show the editable number between − and +. */
   showValue?: boolean;
@@ -28,6 +30,7 @@ export function Stepper({
   label,
   step = 1,
   min = 0,
+  max = Infinity,
   unit,
   showValue = false,
   className,
@@ -44,9 +47,9 @@ export function Stepper({
     interval: null,
     fired: false,
   });
-  const latest = useRef({ onStep, step, value, min });
+  const latest = useRef({ onStep, step, value, min, max });
   useEffect(() => {
-    latest.current = { onStep, step, value, min };
+    latest.current = { onStep, step, value, min, max };
   });
 
   const stop = useCallback(() => {
@@ -66,7 +69,7 @@ export function Stepper({
         const now = latest.current;
         // At the floor the button disables itself, and a disabled button never reports the
         // finger lifting: stop here, or the repeat would run on unseen.
-        if (dir < 0 && now.value <= now.min) return stop();
+        if (dir < 0 ? now.value <= now.min : now.value >= now.max) return stop();
         haptic();
         now.onStep(dir * now.step, el);
       }, 90);
@@ -84,9 +87,10 @@ export function Stepper({
   };
 
   const commit = () => {
-    const n = parseAmount(draft);
+    // Beyond an end it is that end: what was typed is not ignored in silence.
+    const n = Math.min(max, Math.max(min, parseAmount(draft)));
     setEditing(false);
-    if (draft.trim() !== "" && Number.isFinite(n) && n >= min && n !== value && inputRef.current)
+    if (draft.trim() !== "" && Number.isFinite(n) && n !== value && inputRef.current)
       onSet?.(n, inputRef.current);
   };
 
@@ -94,7 +98,7 @@ export function Stepper({
     <button
       type="button"
       aria-label={`${dir > 0 ? "Increase" : "Decrease"} ${label}`}
-      disabled={dir < 0 && value <= min}
+      disabled={dir < 0 ? value <= min : value >= max}
       onClick={(e) => click(dir, e.currentTarget)}
       onPointerDown={(e) => start(dir, e.currentTarget)}
       onPointerUp={stop}
@@ -129,6 +133,7 @@ export function Stepper({
               enterKeyHint="done"
               ref={inputRef}
               autoFocus
+              {...ownEscape}
               inputMode="decimal"
               aria-label={`${label} amount`}
               value={draft}
