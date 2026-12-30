@@ -1,11 +1,12 @@
 "use client";
 
 // The bar of a journey: what is happening, the keys of a music player, and the line, which is how far it
-// is. It lies over the page and takes no room of it. Collapsed there is only the line left, as the
-// outline of a circle. The same in all of the owner's apps; only its colours are Stellar's (demo.css).
-import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+// is. It lies over the page and takes no room of it. Collapsed it is the demo's dot, and the line goes
+// round in that. The same in all of the owner's apps; only its colours are Stellar's (demo.css).
+import { type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import { calm } from "@/lib/client/motion";
 import { real } from "./clock";
+import { Dot, left, placeOf } from "./dot";
 import type { Journey } from "./journeys";
 import {
   boxAt,
@@ -19,6 +20,7 @@ import {
   type Shape,
 } from "./line";
 import { journeys, player, type Playing } from "./player";
+import { COLLAPSE } from "./sign";
 
 /** It stays as it was from one journey to the next. */
 const FOLDED = "sp-demo-folded";
@@ -36,7 +38,8 @@ export function Bar({ playing }: { playing: Playing }) {
   const [early, setEarly] = useState(true);
   /** What the drawing asks for, which is not React's. */
   const line = useRef({
-    fold: folded ? 1 : 0,
+    // It grows out of the dot.
+    fold: 1,
     to: folded ? 1 : 0,
     shown: -1,
     drag: undefined as number | undefined,
@@ -48,6 +51,13 @@ export function Bar({ playing }: { playing: Playing }) {
   const part = player.part();
   const isHeld = playing.held;
 
+  // Whoever uses the keyboard goes on with the bar where it is now. By a finger the cursor stays in the
+  // field in which the journey types.
+  const byKey = useRef(false);
+  const fold = (is: boolean, key: boolean) => {
+    byKey.current = key;
+    setFolded(is);
+  };
   useLayoutEffect(() => {
     line.current.to = folded ? 1 : 0;
     if (folded) sessionStorage.setItem(FOLDED, "");
@@ -56,20 +66,16 @@ export function Bar({ playing }: { playing: Playing }) {
 
   useLayoutEffect(() => {
     const bar = root.current as HTMLDivElement;
+    const own = line.current;
     const box = bar.querySelector("rect") as SVGRectElement;
     const face = bar.querySelector(".face") as HTMLElement;
     const paths = () => bar.querySelectorAll<SVGPathElement>(".line path");
     const measureUp = () => {
-      const at = (selector: string) => {
-        const {
-          offsetLeft: x,
-          offsetTop: y,
-          offsetWidth: w,
-          offsetHeight: h,
-        } = bar.querySelector(selector) as HTMLElement;
-        return { x, y, w, h };
+      shape.current = {
+        bar: placeOf(bar, ".face"),
+        dot: placeOf(bar, ".demo-dot i"),
+        corner: 22,
       };
-      shape.current = { bar: at(".face"), ring: at(".curl"), corner: 22 };
       last = 0;
     };
     let last = 0;
@@ -123,35 +129,33 @@ export function Bar({ playing }: { playing: Playing }) {
       pieces(form, e, ends, at.shown).forEach(({ all, done }, i) => {
         const [under, over] = [drawn[i * 2], drawn[i * 2 + 1]];
         if (!under || !over) return;
-        const thick = String((i === held ? 11 : 6) * (1 - e) + 4 * e);
+        const thick = String((i === held ? 11 : 6) * (1 - e) + 1.8 * e);
         set(under, "d", all);
         set(over, "d", done);
         set(under, "stroke-width", thick);
         set(over, "stroke-width", thick);
       });
       const sign = bar.querySelector(".stands") as SVGPathElement;
-      set(sign, "transform", `translate(${x + w / 2} ${y + h / 2})`);
+      set(sign, "transform", `translate(${x + w / 2} ${y + h / 2}) scale(${form.dot.w / 44})`);
       sign.style.opacity = player.now()?.held && e > 0.9 ? "1" : "0";
+      if (byKey.current && at.fold === at.to) {
+        byKey.current = false;
+        bar.querySelector<HTMLElement>(at.to ? ".demo-dot" : ".fold")?.focus({
+          preventScroll: true,
+        });
+      }
       setEarly(player.isEarly("journey"));
     };
     measureUp();
     draw();
     addEventListener("resize", measureUp);
     return () => {
+      // The journey is over: the bar goes into the dot from where it is now.
+      left.at = boxAt(shape.current as Shape, ease(own.fold));
       removeEventListener("resize", measureUp);
       real.cancel(frame);
     };
   }, []);
-  // (Whoever uses the keyboard goes on with the bar where it is now.)
-  const isFirst = useRef(true);
-  useEffect(() => {
-    if (isFirst.current) isFirst.current = false;
-    else
-      root.current
-        ?.querySelector<HTMLElement>(folded ? ".curl" : ".fold")
-        ?.focus({ preventScroll: true });
-  }, [folded]);
-
   const drag = (event: PointerEvent<HTMLElement>) => {
     const far = farAt(shape.current as Shape, event.clientX);
     line.current.drag = far;
@@ -164,7 +168,7 @@ export function Bar({ playing }: { playing: Playing }) {
     if (goes && drag !== undefined) player.goTo(partAt(player.ends(), drag));
   };
   return (
-    <div className="demo-bar" ref={root} role="region" aria-label="The journey">
+    <div className="demo-float demo-bar" ref={root} role="region" aria-label="The journey">
       <svg aria-hidden="true">
         <rect />
         <g className="line">
@@ -182,12 +186,7 @@ export function Bar({ playing }: { playing: Playing }) {
               {under === undefined ? moments[player.at()]?.says : parts[under]?.name}
             </span>
           </p>
-          <Key
-            name="Collapse"
-            className="fold"
-            sign="M20 4l-6 6M14 5v5h5M4 20l6-6M10 19v-5H5"
-            does={() => setFolded(true)}
-          />
+          <Key name="Collapse" className="fold" sign={COLLAPSE} does={(key) => fold(true, key)} />
           <Key
             name="Stop the journey"
             sign="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9"
@@ -248,13 +247,7 @@ export function Bar({ playing }: { playing: Playing }) {
           }}
         />
       </div>
-      <button
-        type="button"
-        className="curl"
-        aria-label="Open the bar"
-        inert={!folded}
-        onClick={() => setFolded(false)}
-      />
+      <Dot name="Open the bar" isThere={folded} onPress={(key) => fold(false, key)} />
     </div>
   );
 }
@@ -262,7 +255,7 @@ export function Bar({ playing }: { playing: Playing }) {
 function Key(key: {
   name: string;
   sign: string;
-  does: () => void;
+  does: (byKey: boolean) => void;
   className?: string;
   isOff?: boolean;
 }) {
@@ -273,7 +266,8 @@ function Key(key: {
       aria-label={key.name}
       title={key.name}
       disabled={key.isOff}
-      onClick={key.does}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => key.does(event.detail === 0)}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d={key.sign} />

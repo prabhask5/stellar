@@ -369,6 +369,18 @@ The glass is lit by the galaxy behind it, and pages, sheets and loading are lit 
 
 Everything under `/demo` is the real interface on invented data: `/demo/tasks` is `/tasks`. It is there for visitors, and it is where every screen, state and animation of the app is looked at. No demo user or rows exist, so it can't leak or damage the owner's data.
 
+**It is the live app.** Only where the data comes from and where it is kept is different, and that nothing reaches the server or the owner's own. These are requirements:
+
+1. Every page under `/demo` is the live page to the pixel: layout, spacing, sizes, words, rows of Settings, tips, messages, movements. Nothing may move, shrink, make room, be reworded, be hidden or be added because it is the demo. So no component asks whether it is (only `providers.tsx`, for the data), and the app's style sheets don't know of it.
+2. Everything of the demo's own floats over the page, takes no room in it, and folds into one dot, always in the same place: 42% down the screen, 2 px from the right edge, in the page's side margin, with nothing under it. A finger has all of that margin for it, 72 px tall. The margin is 44 px on a computer, where the dot is 20 px; on a phone it is 20 px, and 16 beside the cards of Settings, so there the dot is 12 px. On its side, a phone has it between the island and the page.
+   - **The sign** (`sign.tsx`) grows out of the dot when the demo is opened, and folds back at the first tap or letter on the page, which still does what it was meant to do, by its own key, or with Escape. From then on it is a dot in that tab until the dot is tapped. Where the page asks for the passcode it says it at the head of the screen, and stays until it is entered. _Open_ in the demo's own Settings opens it.
+   - **The list of journeys** (`list.tsx`) covers the page like another page of the app, and closes to the dot.
+   - **The bar of a journey** (`bar.tsx`) folds into the same dot, with its line as a ring in it, and stays open or folded from page to page.
+   - Nothing of it goes behind the clock or into the strip that iOS blurs. With less motion it changes at once.
+3. The demo opens in the mode the viewer has. Stellar is dark only, so there is no light frame: not at the tap, not under a card, not while a page loads.
+
+`demo-dot.spec.ts` measures every page with the demo's controls and styles and without them, and looks at every frame of a start. A change that needs an exception needs the owner first.
+
 **The address decides.** `lib/paths.ts` turns the app's paths into the demo's and back. The pages in `app/demo/` re-export the app's own, `usePath()` tells components which page they are on in the app's own names, `Link` (`components/ui/link.tsx`) and `here()` stay on the side they are on, and `isDemo()` reads the address.
 
 **Whether it is on** is known by the tab alone (`sessionStorage`, `lib/client/demo.ts`): opening any page under `/demo` switches it on, and it lasts until the tab is closed or _Exit_. Meanwhile a script before the first paint leads the app's own addresses in that tab to their twins under `/demo` (an icon on the Home Screen, a bookmark); other tabs are the planner's. If the lock is on, it asks when the demo is left. The pages are static shells without data, and every API still requires the owner's session.
@@ -381,7 +393,7 @@ Everything under `/demo` is the real interface on invented data: `/demo/tasks` i
 
 - **The player** (`player.ts`) puts the app back to a fresh start between two journeys (`stand.ts`) without loading the page again. A jump to a part is made by doing everything before it at once, unseen, under a card with the part's name. `passed` in a moment is a shorter way to the same end for that.
 - **Time** (`clock.ts`): while a journey plays, the page's timers, frames and time of day go by a clock of the journey's. Held, everything stands still, the timer and the sky included; rushed, no wait is one.
-- **The bar** (`bar.tsx`, `line.ts`, `parts.ts`, from the owner's Feed) lies over the page, which makes no room for it, and folds into a ring whose outline is the same line. Each part of the line is as long as the part takes: `lengths.json`, measured by `pnpm demo:lengths` after a journey has changed.
+- **The bar** (`bar.tsx`, `line.ts`, `parts.ts`, from the owner's Feed) has the line of a journey along its foot, which bends into the ring in the dot when it is folded. Each part of the line is as long as the part takes: `lengths.json`, measured by `pnpm demo:lengths` after a journey has changed.
 - **The extension** is shown in the browser it lives in: `apps/extension/scripts/publish-zips.mjs` copies the built popup and blocked page next to the zips with a stand-in for `browser` (`stand-in.js`), and `extension.tsx` holds their state and shares the demo's timer with them.
 - **Everything there is to see is in a journey.** `tests/e2e/demo-shown.spec.ts` plays all of them on a phone and a computer, and fails for a text, an animation or an event of the sky in the source that never came up. What a journey can't show is listed with its reason in `tests/support/unshown.ts`.
 

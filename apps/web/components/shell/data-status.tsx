@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { isStandalone } from "@/lib/client/device";
 import { onLook } from "@/lib/client/data/core";
-import { here, isDemo } from "@/lib/client/demo";
+import { here } from "@/lib/client/demo";
 import { withLight } from "@/lib/client/light";
 import { MESSAGES, say, unsay } from "@/lib/client/messages";
 import { sendNow } from "@/lib/client/outbox";
+import { HOME_KEY, readPref, writePref } from "@/lib/client/prefs";
 import { goToLock } from "@/lib/client/session";
 import { useSync } from "@/lib/client/sync-store";
 
@@ -18,7 +19,6 @@ const RETRY_MS = 5000;
 const AWAY_MS = 4000;
 /** The page is read first; then it says how to keep the app. */
 const HOME_MS = 6000;
-const HOME_KEY = "sp-install-hint";
 
 function inSafariOnIphone(): boolean {
   const ua = navigator.userAgent;
@@ -103,9 +103,10 @@ export function DataStatus() {
 
   // Once, in Safari on an iPhone.
   useEffect(() => {
-    if (isDemo() || !inSafariOnIphone() || localStorage.getItem(HOME_KEY) === "1") return;
+    if (!inSafariOnIphone()) return;
     const timer = setTimeout(() => {
-      localStorage.setItem(HOME_KEY, "1");
+      if (readPref(HOME_KEY) === "1") return;
+      writePref(HOME_KEY, "1");
       say(MESSAGES.home());
     }, HOME_MS);
     return () => clearTimeout(timer);

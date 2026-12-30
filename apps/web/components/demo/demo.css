@@ -1,80 +1,28 @@
 /* Demo mode: its sign, the list of the journeys, and the bar and the hand of the one that plays. All of
-   it lies over the page, which keeps no room for it. */
-/* Clear of the status bar, and of the blur that iOS lays below it on a Home Screen. */
+   it lies over the page. Nothing here may move, hide or change anything of the app's; the one thing it
+   does is to fade it, while a card or the list lies over it. */
 html {
+  /* Clear of the status bar, and of the blur that iOS lays below it on a Home Screen. */
   --demo-top: calc(max(8px, var(--sat)) + 2px + max(0px, var(--edge) - 10px));
+  /* The dot stands in the page's side margin. That is 20px on a phone, and 16 beside the widest cards. */
+  --dot: 12px;
+  --dot-room: 20px;
+  --dot-side: 2px;
+  /* How far from the edge of the screen the margin ends that takes a finger for it. */
+  --dot-strip: 0px;
 }
-.demo-slip,
-.demo-bar,
-.demo-pane span {
-  --sl: var(--sp-bar);
-  --slb: rgba(246, 199, 110, 0.45);
-}
-.demo-slip {
-  position: fixed;
-  top: var(--demo-top);
-  left: 50%;
-  z-index: 118;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 46px;
-  padding: 0 6px 0 16px;
-  border: 1px solid var(--slb);
-  border-radius: 23px;
-  background: var(--sl);
-  color: var(--sp-text-primary);
-  font-size: 15px;
-  font-weight: 600;
-  white-space: nowrap;
-  translate: -50% 0;
-}
-.demo-slip p {
-  margin-right: 8px;
-}
-.demo-slip button {
-  height: 44px;
-  padding: 0 12px;
-  text-decoration: underline 1.5px;
-  text-underline-offset: 4px;
-}
-.demo-slip .show {
-  width: 88px;
-  text-align: center;
-}
-.demo-slip .out {
-  position: relative;
-  height: 32px;
-  border-radius: 16px;
-  background: var(--sp-text-primary);
-  color: var(--sl);
-  text-decoration: none;
-}
-.demo-slip .out::after {
-  position: absolute;
-  inset: -6px 0;
-  content: "";
-}
-/* On a Home Screen a page begins right where the sign is: it begins below it, while there is one. */
-@media (max-width: 899px) and (min-height: 481px) and (display-mode: standalone),
-  (max-width: 767px) and (display-mode: standalone) {
-  html:has(.demo-slip) {
-    --page-top: calc(var(--sat) + var(--edge) + 44px);
+@media (min-width: 900px), (min-width: 768px) and (max-height: 480px) {
+  html {
+    --demo-top: 12px;
+    /* A phone on its side has the island there: the dot is between that and the page. */
+    --dot: clamp(12px, calc(20px - var(--sar)), 20px);
+    --dot-room: 24px;
+    --dot-side: max(2px, calc(var(--sar) - 13px));
+    --dot-strip: max(0px, calc(var(--sar) - 24px));
   }
 }
-@media (max-width: 899px) and (min-height: 481px), (max-width: 767px) {
-  html.sp-insets-installed:has(.demo-slip) {
-    --page-top: calc(var(--sat) + var(--edge) + 44px);
-  }
-  /* Setup begins at the very top in Safari as well. */
-  html:has(.demo-slip) main:has(> [data-testid="setup"]) {
-    padding-top: calc(var(--demo-top) + 46px);
-  }
-}
-
-/* The bar of a journey. Its box and the line are drawn (bar.tsx), and its keys stand on them. */
-.demo-bar {
-  --far: var(--sp-accent);
+/* What everything of it is drawn in: as large as the screen, and nothing in the way of a finger. */
+.demo-float {
   position: fixed;
   inset: 0;
   z-index: 125;
@@ -82,17 +30,85 @@ html {
   color: var(--sp-text-primary);
   pointer-events: none;
 }
-.demo-bar > svg {
+.demo-float,
+.demo-pane span {
+  --sl: var(--sp-bar);
+  --slb: rgba(246, 199, 110, 0.45);
+}
+.demo-float > svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   fill: none;
 }
-.demo-bar rect {
+.demo-float rect {
   fill: var(--sl);
   stroke: var(--slb);
   stroke-width: 1;
+}
+.demo-float circle {
+  fill: var(--sp-accent);
+}
+.demo-float [inert] {
+  pointer-events: none;
+}
+/* At the same height always: the largest screen there is, and not the one that Safari's bar leaves. */
+.demo-dot {
+  position: absolute;
+  top: calc(42lvh - 36px);
+  right: var(--dot-strip);
+  width: var(--dot-room);
+  height: 72px;
+  pointer-events: auto;
+}
+.demo-dot i {
+  position: absolute;
+  top: calc(50% - var(--dot) / 2);
+  right: calc(var(--dot-side) - var(--dot-strip));
+  width: var(--dot);
+  height: var(--dot);
+}
+.demo-slip {
+  position: absolute;
+  top: calc(42lvh - 22px);
+  right: max(8px, var(--sar));
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 2px 0 16px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+/* The passcode is asked for: at the head, where the keys are not. */
+.demo-slip[data-asked] {
+  top: var(--demo-top);
+  padding-right: 6px;
+}
+.demo-slip p {
+  margin-right: 6px;
+}
+.demo-slip button {
+  height: 44px;
+  padding: 0 10px;
+  text-decoration: underline 1.5px;
+  text-underline-offset: 4px;
+}
+.demo-float button svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.3;
+}
+
+/* The bar of a journey. Its box and the line are drawn (bar.tsx), and its keys stand on them. */
+.demo-bar {
+  --far: var(--sp-accent);
 }
 .demo-bar .line path {
   stroke: color-mix(in srgb, var(--sp-text-primary) 27%, transparent);
@@ -115,18 +131,6 @@ html {
   padding: 0 6px;
   transform-origin: 50% 0;
   pointer-events: auto;
-}
-.demo-bar .curl {
-  position: absolute;
-  top: calc(var(--demo-top) + 54px);
-  right: 12px;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  pointer-events: auto;
-}
-.demo-bar [inert] {
-  pointer-events: none;
 }
 .demo-bar .keys-row,
 .demo-bar .said-row {
@@ -176,15 +180,6 @@ html {
     background: color-mix(in srgb, var(--sp-text-primary) 13%, transparent);
   }
 }
-.demo-bar button svg {
-  width: 21px;
-  height: 21px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2.3;
-}
 /* What takes a finger for the line. */
 .demo-bar .along {
   position: absolute;
@@ -194,31 +189,46 @@ html {
   touch-action: none;
 }
 @media (min-width: 900px), (min-width: 768px) and (max-height: 480px) {
-  .demo-slip,
-  .demo-bar .face {
-    top: 12px;
-  }
   .demo-bar .face {
     max-width: 420px;
   }
-  .demo-bar .curl {
-    top: 5px;
-  }
 }
 
-/* The journeys. */
+/* The journeys: a page like any other of the app, over the one that is open. */
+/* (Not fixed: Safari colours the strips above and below the page by what it finds at the edges of
+   whatever is, which would be a card, or a gold key on its way past. list.tsx puts it where one looks.) */
 .demo-list {
-  position: fixed;
-  inset: 0;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100dvh;
   z-index: 117;
-  padding: calc(var(--demo-top) + 60px) 20px calc(var(--sab) + 24px);
   overflow-y: auto;
   overscroll-behavior: contain;
   outline: none;
 }
-.demo-list > h2,
-.demo-list > p {
-  text-shadow: 0 1px 8px var(--sp-bg-void);
+.demo-list > div {
+  max-width: calc(640px + 2 * var(--page-pad));
+  margin-inline: auto;
+  padding: var(--page-top) max(var(--page-pad), var(--sar)) calc(var(--sab) + 24px)
+    max(var(--page-pad), var(--sal));
+}
+/* Scrolled, it does not go behind the clock. */
+.demo-list::before {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: calc(var(--sat) + var(--edge));
+  background: linear-gradient(var(--sp-bg-void) 60%, transparent);
+  content: "";
+  pointer-events: none;
+}
+.demo-list .close {
+  position: sticky;
+  top: var(--demo-top);
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  height: 0;
 }
 .demo-journey {
   display: flex;
@@ -250,20 +260,6 @@ html {
   font-weight: 500;
   line-height: 19px;
 }
-@media (min-width: 900px), (min-width: 768px) and (max-height: 480px) {
-  .demo-list {
-    inset: 66px auto auto calc(50% - 230px);
-    width: 460px;
-    max-height: calc(100dvh - 90px);
-    padding: 16px 20px 18px;
-    border-radius: 22px;
-    background: #141035;
-    box-shadow:
-      0 16px 50px rgba(0, 0, 0, 0.27),
-      0 0 0 1px var(--sp-separator);
-  }
-}
-
 /* Lies over the app while a journey plays: touched, everything stands still. */
 .demo-pane {
   position: fixed;
@@ -332,19 +328,26 @@ html {
   text-shadow: 0 1px 8px var(--sp-bg-void);
   white-space: pre-line;
 }
-html body > :not(.sp-sky, .sp-universe, #sp-over, [data-demo-tools]) {
-  transition: opacity 220ms;
+/* Under a card and under the list there is only the sky; the app is as it was as soon as it is back. */
+html[data-fading] body > :not(.sp-sky, .sp-universe, #sp-over, [data-over]) {
+  transition:
+    opacity 220ms,
+    visibility 220ms;
 }
-html[data-card] body > :not(.sp-sky, .sp-universe, #sp-over, [data-demo-tools]),
+html[data-card] body > :not(.sp-sky, .sp-universe, #sp-over, [data-over]),
+html[data-list] body > :not(.sp-sky, .sp-universe, #sp-over, [data-over]),
 html[data-card] .sp-hand,
 html[data-card] .demo-board,
 html[data-card] .demo-browser {
   opacity: 0;
 }
-/* Under the list of the journeys as well, where that is as wide as the page. */
-@media (max-width: 899px) and (min-height: 481px), (max-width: 767px) {
-  html:has(.demo-list) body > :not(.sp-sky, .sp-universe, #sp-over, [data-demo-tools]) {
-    opacity: 0;
+html[data-list] body > :not(.sp-sky, .sp-universe, #sp-over, [data-over]) {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-fading] body > :not(.sp-sky, .sp-universe, #sp-over, [data-over]),
+  .demo-card {
+    transition: none;
   }
 }
 /* The one who uses the app while you watch (ghost.ts). */
