@@ -43,11 +43,14 @@ export function Data() {
     if (input.current) input.current.value = "";
     if (!file) return;
     let body: { format?: string } | null = null;
+    // A large one takes a moment to read, too.
+    setBusy("in");
     try {
       body = JSON.parse(await file.text()) as { format?: string };
     } catch {
       // Not even JSON.
     }
+    setBusy(null);
     if (body?.format !== FORMAT) return failed("That file is not a Stellar export.");
     const sure = await askFirst({
       question: "Bring this file in?",
@@ -81,7 +84,13 @@ export function Data() {
           name="Take it out"
           about="Everything, as one JSON file"
           end={
-            <Key small icon={<DownloadIcon size={17} />} disabled={busy !== null} onClick={takeOut}>
+            <Key
+              small
+              icon={<DownloadIcon size={17} />}
+              waits={busy === "out"}
+              disabled={busy === "in"}
+              onClick={takeOut}
+            >
               Export
             </Key>
           }
@@ -103,7 +112,8 @@ export function Data() {
               <Key
                 small
                 icon={<UploadIcon size={17} />}
-                disabled={busy !== null}
+                waits={busy === "in"}
+                disabled={busy === "out"}
                 onClick={() => input.current?.click()}
               >
                 Import

@@ -40,7 +40,8 @@ export async function keepLock(passcode: string | undefined, instance: Instance)
 export function SignIn({ onSuccess }: { onSuccess: () => void }) {
   const [instance, setInstance] = useState<Instance>();
   const [length, setLength] = useState(LEAST);
-  const [busy, setBusy] = useState(false);
+  /** What is being looked at: a passcode, or a passkey. */
+  const [busy, setBusy] = useState<false | "passcode" | "passkey">(false);
   const [said, setSaid] = useState("");
   const [until, setUntil] = useState<number>();
   const pad = useRef<PadHands>(null);
@@ -91,7 +92,7 @@ export function SignIn({ onSuccess }: { onSuccess: () => void }) {
   };
   const submit = async (passcode: string) => {
     if (busy) return;
-    setBusy(true);
+    setBusy("passcode");
     setSaid("");
     try {
       await tellLeft();
@@ -105,7 +106,7 @@ export function SignIn({ onSuccess }: { onSuccess: () => void }) {
     await enter(passcode);
   };
   const withPasskey = async () => {
-    setBusy(true);
+    setBusy("passkey");
     setSaid("");
     try {
       const asked = await api<Record<string, unknown>>("/api/v1/auth/passkey/options", {
@@ -130,7 +131,8 @@ export function SignIn({ onSuccess }: { onSuccess: () => void }) {
       said={said}
       until={until}
       onWaited={() => setUntil(undefined)}
-      resting={busy}
+      resting={busy !== false}
+      passkeyWaits={busy === "passkey"}
       closed={!instance}
       onDone={(passcode) => void submit(passcode)}
       onPasskey={instance?.passkeys.length ? () => void withPasskey() : undefined}

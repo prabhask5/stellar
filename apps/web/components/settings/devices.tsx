@@ -2,15 +2,22 @@
 
 import type { DeviceInfo } from "@stellar/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, useRef, useState } from "react";
 import { Key } from "@/components/ui/key";
+import { RowsSkeleton } from "@/components/ui/skeleton";
 import { api, ApiRequestError } from "@/lib/client/api";
 import { askFirst } from "@/lib/client/ask-first";
 import { keys } from "@/lib/client/cache";
-import { type SkyDevice, useDeviceList, useSkyDevices } from "@/lib/client/data/devices";
+import {
+  type DeviceList,
+  type SkyDevice,
+  useDeviceList,
+  useSkyDevices,
+} from "@/lib/client/data/devices";
 import { useMinute } from "@/lib/client/data/hooks";
 import { leaveDevice, signOutHere } from "@/lib/client/sign-out";
 import { useSync } from "@/lib/client/sync-store";
+import { rowGoes, useWaits } from "@/lib/client/waits";
 import { Note, relativeTime, Row, Rows } from "./parts";
 
 const colour = (star: number) => ({ "--c": `var(--sp-star-${star % 8})` }) as CSSProperties;
@@ -129,7 +136,9 @@ export function Devices() {
   const now = useMinute();
   const client = useQueryClient();
   const [said, setSaid] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [waits, under] = useWaits();
+  const rows = useRef<HTMLDivElement>(null);
+  const leaving = waits("here") || waits("everywhere");
   const info = new Map(list.data?.data.map((d) => [d.id, d]));
   const can = list.data?.can_revoke ?? true;
 
@@ -144,8 +153,14 @@ export function Devices() {
     });
     if (!sure) return;
     try {
-      await api(`/api/v1/devices/${device.id}`, { method: "DELETE" });
+      await under(device.id, () => api(`/api/v1/devices/${device.id}`, { method: "DELETE" }));
       setSaid(`${device.name} is signed out.`);
+      await rowGoes(rows.current?.querySelector(`[data-row="${device.id}"]`), () =>
+        client.setQueryData<DeviceList>(
+          keys.devices,
+          (was) => was && { ...was, data: was.data.filter((d) => d.id !== device.id) },
+        ),
+      );
     } catch (error) {
       setSaid(error instanceof ApiRequestError ? error.message : "It could not be signed out.");
     }
@@ -154,7 +169,7 @@ export function Devices() {
   };
 
   const leave = async (everywhere: boolean) => {
-    if (busy) return;
+    if (leaving) return;
     const sure = await askFirst(
       everywhere
         ? {
@@ -169,25 +184,28 @@ export function Devices() {
           },
     );
     if (!sure) return;
-    setBusy(true);
-    if (!everywhere) return signOutHere();
-    try {
+    // It shows until the keypad is there: what is kept here is cleared first, and the server told.
+    const goes = () => new Promise<never>(() => {});
+    if (!everywhere) return under("here", () => signOutHere().then(goes));
+    const out = await under("everywhere", async () => {
       await api("/api/v1/auth/logout-everywhere", { method: "POST" });
-    } catch (error) {
-      setBusy(false);
-      return setSaid(
+      await leaveDevice(true);
+      return goes();
+    }).catch((error: unknown) => {
+      setSaid(
         error instanceof ApiRequestError && error.code !== "network"
           ? error.message
           : "Your server can’t be reached. Nothing was signed out.",
       );
-    }
-    await leaveDevice(true);
+    });
+    return out;
   };
 
   return (
     <>
       <Orrery devices={devices} />
-      <div data-testid="devices">
+      {!list.data && !list.isError && <RowsSkeleton rows={2} />}
+      <div ref={rows} data-testid="devices" hidden={devices.length === 0}>
         <Rows label="Devices">
           {devices.map((d) => {
             const more = info.get(d.id);
@@ -196,6 +214,7 @@ export function Devices() {
               <Row
                 key={d.id}
                 item
+                id={d.id}
                 leading={
                   <span
                     className="sp-dot shrink-0"
@@ -212,6 +231,7 @@ export function Devices() {
                   ) : more && can ? (
                     <Key
                       small
+                      waits={waits(d.id)}
                       aria-label={`Sign out: ${d.name}`}
                       onClick={() => void signOut(more)}
                     >
@@ -225,10 +245,20 @@ export function Devices() {
         </Rows>
       </div>
       <div className="mt-[22px] grid grid-cols-2 gap-2.5 max-[359px]:grid-cols-1">
-        <Key disabled={busy} className="!px-1.5" onClick={() => void leave(false)}>
+        <Key
+          waits={waits("here")}
+          disabled={waits("everywhere")}
+          className="!px-1.5"
+          onClick={() => void leave(false)}
+        >
           Sign out here
         </Key>
-        <Key disabled={busy} className="!px-1.5" onClick={() => void leave(true)}>
+        <Key
+          waits={waits("everywhere")}
+          disabled={waits("here")}
+          className="!px-1.5"
+          onClick={() => void leave(true)}
+        >
           Sign out everywhere
         </Key>
       </div>

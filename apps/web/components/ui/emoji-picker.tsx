@@ -5,7 +5,7 @@ import { here } from "@/lib/client/demo";
 import { whenIdle } from "@/lib/client/idle";
 import { preloadable } from "@/lib/client/preloadable";
 import { cx } from "./cx";
-import { Spinner } from "./button";
+import { Orbiting } from "@stellar/ui-tokens/orbiting";
 import { Popover } from "./popover";
 import { Sheet } from "./sheet";
 import { usePopoverFits } from "./use-media";
@@ -74,8 +74,8 @@ const { Component: EmojiGrid, preload: loadGrid } = preloadable(() =>
   import("./emoji-grid").then((m) => m.EmojiGrid),
 );
 const loading = (className: string) => (
-  <div className={cx("flex items-center justify-center text-fg-2", className)}>
-    <Spinner size={22} />
+  <div className={cx("relative", className)}>
+    <Orbiting />
   </div>
 );
 

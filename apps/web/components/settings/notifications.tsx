@@ -121,7 +121,8 @@ export function Notifications() {
                 id="set-push"
                 label="When a phase ends"
                 checked={Boolean(status?.subscribed)}
-                disabled={busy || status === null}
+                waits={busy}
+                disabled={status === null}
                 onChange={(on) => void toggle(on)}
               />
             }
@@ -138,7 +139,7 @@ export function Notifications() {
             name="Send a test"
             about="It comes to every device that has them on."
             end={
-              <Key small disabled={testing} onClick={() => void test()}>
+              <Key small waits={testing} onClick={() => void test()}>
                 Send
               </Key>
             }

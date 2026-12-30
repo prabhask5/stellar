@@ -10,8 +10,8 @@ import { Sheet } from "@/components/ui/sheet";
 import { api, ApiRequestError } from "@/lib/client/api";
 import { askFirst } from "@/lib/client/ask-first";
 import { useReady } from "@/lib/client/data/hooks";
-import { said } from "@/lib/client/messages";
-import { Row } from "./parts";
+import { failed, said } from "@/lib/client/messages";
+import { Row, Working } from "./parts";
 
 type Status = z.infer<typeof zApplePushStatus>;
 const PATH = "/api/v1/push/apple/key";
@@ -32,10 +32,14 @@ export function ApplePushRow() {
   const [teamId, setTeamId] = useState("");
   const [key, setKey] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"save" | "remove" | null>(null);
 
-  const send = async (request: Parameters<typeof api>[1], done: string) => {
-    setBusy(true);
+  const send = async (
+    what: "save" | "remove",
+    request: Parameters<typeof api>[1],
+    done: string,
+  ) => {
+    setBusy(what);
     setError(null);
     try {
       client.setQueryData(KEY, await api<Status>(PATH, request));
@@ -43,13 +47,18 @@ export function ApplePushRow() {
       setKey("");
       setOpen(false);
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : "The key could not be saved.");
+      const why = err instanceof ApiRequestError ? err.message : "That was not done. Try again.";
+      if (what === "save") setError(why);
+      // Its sheet is gone by then.
+      else failed(why);
     }
-    setBusy(false);
+    setBusy(null);
   };
   const save = (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     void send(
+      "save",
       { method: "PUT", body: { key_id: keyId.trim(), team_id: teamId.trim(), key } },
       "The Apple key is saved.",
     );
@@ -61,7 +70,7 @@ export function ApplePushRow() {
       about: "Your iPhone app gets no notifications until there is a new one.",
       verb: "Remove it",
     });
-    if (sure) await send({ method: "DELETE" }, "The Apple key is removed.");
+    if (sure) await send("remove", { method: "DELETE" }, "The Apple key is removed.");
   };
 
   return (
@@ -73,8 +82,9 @@ export function ApplePushRow() {
             ? "A native app needs a push key of your own from Apple."
             : `Key ${data.key_id}${data.from_env ? ", from the environment" : ""}. ${data.devices} ${data.devices === 1 ? "iPhone" : "iPhones"} registered.`
         }
+        end={busy === "remove" ? <Working /> : undefined}
         onPress={
-          data?.from_env
+          data?.from_env || busy === "remove"
             ? undefined
             : () => {
                 setKeyId(data?.key_id ?? "");
@@ -126,14 +136,15 @@ export function ApplePushRow() {
               main
               type="submit"
               className="min-w-0 flex-1"
-              disabled={busy || keyId.length !== 10 || teamId.length !== 10 || !key.trim()}
+              waits={busy === "save"}
+              disabled={keyId.length !== 10 || teamId.length !== 10 || !key.trim()}
             >
               Save it
             </Key>
             {data?.configured && (
               <Key
                 className="min-w-0 flex-1"
-                disabled={busy}
+                disabled={busy !== null}
                 onClick={() => {
                   setOpen(false);
                   void remove();

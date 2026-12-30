@@ -12,7 +12,8 @@ export interface Message {
   more?: string;
   /** The dot before it: something is away, is well again, or went wrong. */
   dot?: "lost" | "good" | "bad";
-  action?: { name: string; run: () => void };
+  /** What it leads to. While that is under way its button shows it; `goes` means until the page is another. */
+  action?: { name: string; run: () => unknown; goes?: true };
   /** How long it stays, in milliseconds. Left out: until it is answered or put away. */
   stays?: number;
   /** It says how things are, and not what has happened: it gives way to whatever else there is to say. */
@@ -32,7 +33,7 @@ export const MESSAGES = {
     dot: "lost",
     stays: STAYS_MS,
   }),
-  server: (again: () => void): Message => ({
+  server: (again: () => unknown): Message => ({
     about: "signal",
     text: "Your server isn’t answering.",
     more: "Nothing is lost. It keeps trying.",
@@ -52,7 +53,7 @@ export const MESSAGES = {
     text: "You are signed out.",
     more: waiting > 0 ? `Sign in to send ${things(waiting)}.` : "Sign in to go on.",
     state: true,
-    action: { name: "Sign in", run: signIn },
+    action: { name: "Sign in", run: signIn, goes: true },
   }),
   /** `what` is what it was: "A task", "A goal". */
   refused: (what: string, look: () => void): Message => ({
@@ -77,7 +78,7 @@ export const MESSAGES = {
   version: (reload: () => void): Message => ({
     about: "version",
     text: "A new version is ready.",
-    action: { name: "Reload", run: reload },
+    action: { name: "Reload", run: reload, goes: true },
   }),
   home: (): Message => ({
     about: "home-screen",

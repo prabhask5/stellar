@@ -702,8 +702,12 @@ function route(method: string, path: string, body: Body): Response {
 }
 
 /** What `fetch` would have come back with. */
+/** So much longer a change takes than a look. */
+const CHANGE_MS = 450;
+
 export async function answer(path: string, init?: RequestInit): Promise<Response> {
-  await wait(world.ms);
+  // What is changed on a server takes a moment, and what was pressed shows that.
+  await wait((init?.method ?? "GET") === "GET" ? world.ms : world.ms + CHANGE_MS);
   if (world.silent) throw new TypeError("Failed to fetch");
   const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Body) : {};
   return route(init?.method ?? "GET", path, body);
@@ -718,7 +722,7 @@ export const push = {
     subscribed: world.push === "on",
   }),
   set: async (to: "on" | "off"): Promise<void> => {
-    await wait(world.ms);
+    await wait(world.ms + CHANGE_MS);
     if (world.push === "blocked")
       throw new Error(
         "Notifications are blocked for this site. Allow them in your browser settings, then try again.",

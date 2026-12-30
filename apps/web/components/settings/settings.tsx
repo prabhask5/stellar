@@ -10,11 +10,12 @@ import { useMounted } from "@/components/ui/use-media";
 import { useDeviceList } from "@/lib/client/data/devices";
 import { useCollection, useSettings } from "@/lib/client/data/hooks";
 import { updateSettings } from "@/lib/client/data/settings";
-import { enterDemo, here } from "@/lib/client/demo";
+import { enterDemo, here, isDemo } from "@/lib/client/demo";
 import { whenIdle } from "@/lib/client/idle";
 import { updateLock } from "@/lib/client/lock";
 import { play } from "@/lib/client/motion";
 import { useSync } from "@/lib/client/sync-store";
+import { useGoing } from "@/lib/client/waits";
 import { APP_VERSION } from "@/lib/version";
 import { PAGES, preloadPages, type SettingsPage, UP } from "./pages";
 import { Row, Rows } from "./parts";
@@ -99,6 +100,7 @@ function List() {
   const { rows: quotes } = useCollection("sp_quotes");
   const kept = useSync((s) => s.refused + s.twice);
   const router = useRouter();
+  const [going, go] = useGoing();
   const tokens = useTokens().data?.data.length;
   const mine = quotes.filter((q) => !q.is_builtin).length;
   const after = settings?.lock_after_minutes;
@@ -150,7 +152,7 @@ function List() {
           name="Demo mode"
           about="Invented things, to show somebody."
           end={
-            <Key small onClick={() => enterDemo()}>
+            <Key small waits={going} onClick={() => (isDemo() ? enterDemo() : go(enterDemo))}>
               Open
             </Key>
           }

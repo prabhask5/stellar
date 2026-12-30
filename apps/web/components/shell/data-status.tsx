@@ -80,11 +80,13 @@ export function DataStatus() {
         say(
           MESSAGES.server(() => {
             sendNow();
-            void client.refetchQueries({
-              type: "all",
-              predicate: (q) => q.state.data === undefined,
-            });
-            void client.invalidateQueries();
+            return Promise.all([
+              client.refetchQueries({
+                type: "all",
+                predicate: (q) => q.state.data === undefined,
+              }),
+              client.invalidateQueries(),
+            ]);
           }),
         );
       }, AWAY_MS);

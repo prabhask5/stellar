@@ -31,12 +31,7 @@ export function Offer({ onDone }: { onDone: () => void }) {
           device.
         </p>
       </div>
-      <Key
-        main
-        icon={<PasskeyIcon size={20} />}
-        aria-disabled={busy || undefined}
-        onClick={() => void add()}
-      >
+      <Key main icon={<PasskeyIcon size={20} />} waits={busy} onClick={() => void add()}>
         Add a passkey
       </Key>
       <Key className="mt-2" onClick={onDone}>

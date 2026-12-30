@@ -1,5 +1,6 @@
 "use client";
 
+import { Orbiting } from "@stellar/ui-tokens/orbiting";
 import { useEffect, useState } from "react";
 import { cx } from "@/components/ui/cx";
 import { DownloadIcon } from "@/components/ui/icons";
@@ -93,11 +94,12 @@ export function Extension() {
                 className={cx(
                   keyClass({}),
                   "!h-11 !px-2 !text-[14px]",
-                  available[p.id] === undefined && "pointer-events-none",
+                  available[p.id] === undefined && "sp-waits pointer-events-none !opacity-100",
                 )}
               >
                 <DownloadIcon size={17} />
                 Download zip
+                {available[p.id] === undefined && <Orbiting />}
               </a>
             )}
           </div>

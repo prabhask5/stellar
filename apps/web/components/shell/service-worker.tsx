@@ -34,7 +34,11 @@ export function ServiceWorker() {
       say(
         MESSAGES.version(() => {
           asked = true;
-          if (registration?.waiting) registration.waiting.postMessage({ type: "SKIP_WAITING" });
+          if (registration?.waiting) {
+            registration.waiting.postMessage({ type: "SKIP_WAITING" });
+            // It takes over at once. Should it not, the page is loaded all the same.
+            setTimeout(() => window.location.reload(), 5000);
+          }
           // Another window has let the new one in already.
           else window.location.reload();
         }),

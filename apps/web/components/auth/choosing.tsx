@@ -57,6 +57,8 @@ export function Choosing({
   const [said, setSaid] = useState("");
   const [until, setUntil] = useState<number>();
   const left = useCountdown(until, () => setUntil(undefined));
+  /** Whoever knows is asked about what was typed. */
+  const [looks, setLooks] = useState(false);
   const dots = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   /** What the next key has to know at once: two can come before the dots are drawn again. */
@@ -103,7 +105,8 @@ export function Choosing({
     const state = it.current;
     try {
       if (state.ask === "now") {
-        const not = await onNow?.(given);
+        setLooks(true);
+        const not = await onNow?.(given).finally(() => setLooks(false));
         if (not && "until" in not) {
           setUntil(not.until);
           return await wrong("");
@@ -120,7 +123,8 @@ export function Choosing({
         await wrong("That was another one. From the start.");
         return turnTo("fresh", "That was another one. From the start.");
       }
-      const refused = await onChosen(given, state.now);
+      setLooks(true);
+      const refused = await onChosen(given, state.now).finally(() => setLooks(false));
       if (!refused) return;
       await wrong(refused.said);
       turnTo(refused.ask, refused.said);
@@ -183,7 +187,7 @@ export function Choosing({
         </p>
       </div>
       <div data-turns className="mt-2">
-        <Dots ref={dots} length={length} typed={typed.length} />
+        <Dots ref={dots} length={length} typed={typed.length} looks={looks} />
       </div>
       <Said counting={left > 0}>{left > 0 ? tooMany(left) : said}</Said>
       {/* On a phone the keys are where the thumb is. */}

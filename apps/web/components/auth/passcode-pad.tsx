@@ -41,6 +41,7 @@ export function PasscodePad({
   closed,
   onDone,
   onPasskey,
+  passkeyWaits,
   onLonger,
   hands,
 }: {
@@ -57,6 +58,8 @@ export function PasscodePad({
   onDone: (passcode: string) => void;
   /** There is a passkey for this address. */
   onPasskey?: () => void;
+  /** The browser, or the server, was asked about one. */
+  passkeyWaits?: boolean;
   /** Only where the server cannot say how many digits there are: one more dot. */
   onLonger?: () => void;
   hands: Ref<PadHands>;
@@ -152,7 +155,13 @@ export function PasscodePad({
         ref={card}
         className="glass sp-lock-glass flex w-[340px] max-w-[calc(100%-32px)] flex-col items-center rounded-[32px] px-[26px] pb-[26px] pt-[30px] short:py-5 flat:py-3"
       >
-        <Dots ref={dots} length={length} typed={typed.length} open={open} />
+        <Dots
+          ref={dots}
+          length={length}
+          typed={typed.length}
+          open={open}
+          looks={!passkeyWaits && !said && Boolean(resting ? typed.length === length : closed)}
+        />
         <Said counting={left > 0}>{left > 0 ? tooMany(left) : said}</Said>
         <Keys
           onKey={press}
@@ -171,6 +180,7 @@ export function PasscodePad({
           <Key
             className="mt-5"
             icon={<PasskeyIcon size={20} />}
+            waits={passkeyWaits}
             aria-disabled={resting || undefined}
             onClick={resting ? undefined : onPasskey}
           >

@@ -366,6 +366,10 @@ The glass is lit by the galaxy behind it, and pages, sheets and loading are lit 
 - **Less motion** (`calm()`): none of the above is played. What was a movement becomes a short fade or nothing.
 - One set of curves for all of it: `@stellar/ui-tokens/motion`.
 
+### While something is under way
+
+What the owner does to their planner is done at once and sent by the outbox, so there is nothing to wait for. A few things only the server can do: tokens, devices, passkeys, the passcode, an export, the connection, setup. Each shows it **where it was pressed**: the words of the button give way to a moon that goes round a star (`Orbiting` in `packages/ui-tokens`, which the extension uses as well), its size stays, and a second press does nothing. An answer within a blink (0.1 s) shows none of it. `useWaits` names what is under way on a page, `useGoing` is for what leads to another page of the browser's, and `rowGoes` takes a row out of its list: it fades, and what stood below moves up. While a passcode is looked at, a wave goes through its dots. Lists that only the server has show their shape first (`RowsSkeleton`). In the demo a change takes about 0.7 s, so that all of this is seen there. `waits.spec.ts` holds the server's answers back and looks.
+
 ## Demo mode
 
 Everything under `/demo` is the real interface on invented data: `/demo/tasks` is `/tasks`. It is there for visitors, and it is where every screen, state and animation of the app is looked at. No demo user or rows exist, so it can't leak or damage the owner's data.
