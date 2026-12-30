@@ -85,7 +85,7 @@ export function GoalListsGrid({ onOpen }: { onOpen: (list: GoalList) => void }) 
                         <span className="mt-[9px] block">
                           {p.total === 0
                             ? "No goals yet"
-                            : `${p.complete} of ${p.total} · ${p.percent}%`}
+                            : `${p.complete} of ${p.total} · ${p.over > 1 ? Math.round(p.over * 100) : p.percent}%`}
                         </span>
                       }
                     >

@@ -531,7 +531,10 @@ function Pane({
                 </span>
               )}
               <div className="min-w-0 flex-1">
-                <Dialog.Title className={cx("line-clamp-2 text-title3", hideTitle && "sr-only")}>
+                <Dialog.Title
+                  dir="auto"
+                  className={cx("line-clamp-2 text-left text-title3", hideTitle && "sr-only")}
+                >
                   {title}
                 </Dialog.Title>
                 <Dialog.Description

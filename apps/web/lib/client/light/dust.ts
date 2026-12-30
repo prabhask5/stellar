@@ -164,14 +164,10 @@ const place = (el: HTMLElement) => {
 
 export const waiting = (): boolean => asleep !== null;
 
-/** Turns what a page has not got yet into dust. */
-export function sleep(root: HTMLElement): void {
-  if (asleep) {
-    if (asleep.root === root) return;
-    wake(true);
-  }
+/** Lays the dust of every card that has none yet, and gives what its light is written on. */
+function lay(root: HTMLElement): HTMLElement[] {
   // Those further down as well: a page can be scrolled while it waits.
-  const cards = [...root.querySelectorAll<HTMLElement>(".glass")].filter(
+  const cards = [...root.querySelectorAll<HTMLElement>(".glass:not([data-dusty])")].filter(
     (c) => c.querySelector(".sp-ink") && c.getBoundingClientRect().top < window.innerHeight * 4,
   );
   const lit: HTMLElement[] = [];
@@ -197,6 +193,38 @@ export function sleep(root: HTMLElement): void {
     card.dataset.dusty = "";
     lit.push(card, shapes);
   }
+  return lit;
+}
+
+/** The light of the comet, on what it passes. */
+const LIGHT = { duration: LOOP_MS, iterations: Infinity, easing: "linear" };
+const lightOf = (steps: Step[]): Keyframe[] =>
+  steps.map((s) => ({ "--mx": `${s.x}px`, "--my": `${s.y}px`, offset: s.offset }));
+
+/** Turns what a page has not got yet into dust. Called again, it does so with what has come since. */
+export function sleep(root: HTMLElement): void {
+  if (asleep) {
+    if (asleep.root === root) {
+      const { lit, running, comet } = asleep;
+      const more = lay(root);
+      lit.push(...more);
+      for (const el of more) {
+        if (!comet) {
+          // Burnt out, or nothing flies here: the shapes alone.
+          const [x, y] = calm() ? [window.innerWidth / 2, window.innerHeight / 3] : [-900, 0];
+          el.style.setProperty("--mx", `${x}px`);
+          el.style.setProperty("--my", `${y}px`);
+          continue;
+        }
+        const light = el.animate(lightOf(orbit()), LIGHT);
+        light.startTime = running[0]?.startTime ?? null;
+        running.push(light);
+      }
+      return;
+    }
+    wake(true);
+  }
+  const lit = lay(root);
   let comet: HTMLElement | null = null;
   let running: Animation[] = [];
   if (calm()) {
@@ -211,17 +239,16 @@ export function sleep(root: HTMLElement): void {
     comet.setAttribute("aria-hidden", "true");
     document.body.append(comet);
     const steps = orbit();
-    const timing = { duration: LOOP_MS, iterations: Infinity, easing: "linear" };
-    const light = steps.map((s) => ({ "--mx": `${s.x}px`, "--my": `${s.y}px`, offset: s.offset }));
+    const light = lightOf(steps);
     running = [
       comet.animate(
         steps.map((s) => ({
           transform: `translate(${s.x}px, ${s.y}px) rotate(${s.angle}rad)`,
           offset: s.offset,
         })),
-        timing,
+        LIGHT,
       ),
-      ...lit.map((el) => el.animate(light, timing)),
+      ...lit.map((el) => el.animate(light, LIGHT)),
     ];
   }
   asleep = { root, comet, lit, running };

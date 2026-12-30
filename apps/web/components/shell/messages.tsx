@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { XIcon } from "@/components/ui/icons";
 import { type Message, unsay, useMessages } from "@/lib/client/messages";
 import { OUT, play, SPRING } from "@/lib/client/motion";
+import { usePath } from "@/lib/client/path";
 import { useSync, waitingWords } from "@/lib/client/sync-store";
 import { useUi } from "@/lib/client/ui-store";
 
@@ -14,6 +15,9 @@ import { useUi } from "@/lib/client/ui-store";
  */
 export function Messages() {
   const message = useMessages((s) => s.waiting[0]);
+  // What it leads to is on the page it was said on.
+  const path = usePath();
+  useEffect(() => () => unsay("more"), [path]);
   const lost = useSync((s) => !s.signal);
   const sign = useSync(waitingWords);
   // It belongs to the page: a sheet over it has the screen, and its keyboard, to itself.

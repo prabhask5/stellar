@@ -188,6 +188,32 @@ test.describe("nothing is lost", () => {
     await expect(page.getByText("Nothing is waiting here.")).toBeVisible();
   });
 
+  test("words for a task that was deleted elsewhere are kept, and the page says so", async ({
+    page,
+    context,
+  }) => {
+    test.slow();
+    const id = await task("Gone meanwhile");
+    await page.routeWebSocket(/realtime/, (socket) => void socket.close());
+    await open(page);
+    await expect(row(page, "Gone meanwhile")).toBeVisible();
+    await context.setOffline(true);
+    await sql(`update sp_tasks set deleted_at = now() where id = $1`, [id]);
+    await row(page, "Gone meanwhile").getByText("Gone meanwhile").click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByLabel("Description").fill("What was said on the phone");
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await page.waitForTimeout(16_000);
+    await context.setOffline(false);
+    await expect(message(page).filter({ hasText: "A task was not taken." })).toBeVisible({
+      timeout: 30_000,
+    });
+    await message(page).getByRole("button", { name: "Look" }).click();
+    const kept = page.getByRole("list", { name: "Kept here" });
+    await expect(kept).toContainText("What was said on the phone");
+    await expect(kept).toContainText("It was deleted on another device.");
+  });
+
   test("what the server refuses is kept with its reason, and does not hold up the rest", async ({
     page,
   }) => {

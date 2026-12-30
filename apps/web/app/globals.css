@@ -280,6 +280,11 @@ html.sp-insets-landscape {
     }
   }
 
+  /* A name is cut off at the end of its own way of writing, and stands where all the others do. */
+  [dir="auto"]:is(.truncate, .line-clamp-2) {
+    text-align: left;
+  }
+
   input {
     text-overflow: ellipsis;
   }

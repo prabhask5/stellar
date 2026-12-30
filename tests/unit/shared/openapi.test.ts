@@ -96,4 +96,13 @@ describe("OpenAPI document", () => {
     );
     expect(new Set(ids).size).toBe(ids.length);
   });
+
+  it("says that a timer that has moved on comes back with the refusal", () => {
+    const doc = buildOpenApi() as unknown as {
+      paths: Record<string, { post: { responses: Record<string, unknown> } }>;
+    };
+    expect(JSON.stringify(doc.paths["/focus/actions"]!.post.responses["409"])).toContain(
+      "#/components/schemas/FocusActionResponse",
+    );
+  });
 });

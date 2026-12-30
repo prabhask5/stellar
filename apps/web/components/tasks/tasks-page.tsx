@@ -8,6 +8,7 @@ import { DateSheet } from "@/components/ui/date-chip";
 import { Page, PageTitle } from "@/components/ui/page";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { useIsDesktop, useMounted } from "@/components/ui/use-media";
+import { closedList, openedList } from "@/lib/client/back";
 import { useCollection, useToday, useWaiting, useWeekStart } from "@/lib/client/data/hooks";
 import { sampleTasks } from "@/lib/client/data/sample";
 import { updateTask } from "@/lib/client/data/tasks";
@@ -76,8 +77,12 @@ export function TasksPage() {
       }
       // Opening a list is a new history entry (so Back, and the system's back swipe, return to
       // the lists); everything else replaces nothing and scrolls nowhere.
-      if (next.list === null) router.replace(url, { scroll: false });
-      else router.push(url, { scroll: false });
+      if (next.list === null) {
+        if (!closedList()) router.replace(url, { scroll: false });
+        return;
+      }
+      if (next.list) openedList(`?${q}`);
+      router.push(url, { scroll: false });
     },
     [params, pathname, router],
   );

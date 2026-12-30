@@ -89,7 +89,9 @@ export function ManageRoutines({ routines, logs, today, weekStart }: ManageRouti
                             {r.emoji ?? "✨"}
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-fg">{r.name}</span>
+                            <span dir="auto" className="block truncate text-fg">
+                              {r.name}
+                            </span>
                             <span className="block truncate text-footnote text-fg-2">
                               {detail(r, today)}
                             </span>

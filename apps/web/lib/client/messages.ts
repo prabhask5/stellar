@@ -65,6 +65,7 @@ export const MESSAGES = {
   more: (show: () => void): Message => ({
     about: "more",
     text: "Changed on another device.",
+    stays: UNDO_MS,
     action: { name: "Show", run: show },
   }),
   both: (look: () => void): Message => ({
@@ -90,7 +91,13 @@ export const MESSAGES = {
  * the app is for when there is nothing else to say.
  */
 const rank = (message: Message): number =>
-  message.about === "home-screen" ? 3 : message.state ? 2 : message.stays === undefined ? 1 : 0;
+  message.about === "home-screen"
+    ? 3
+    : message.state
+      ? 2
+      : message.stays === undefined || message.about === "more"
+        ? 1
+        : 0;
 
 /** Puts one among those that wait. One that can be undone is said at once, over whatever was. */
 export function queued(waiting: readonly Message[], next: Message): Message[] {
@@ -133,6 +140,6 @@ let undos = 0;
  */
 export const undoable = (text: string, undo: () => void, name = String(++undos)): void =>
   say({ about: `undo:${name}`, text, stays: UNDO_MS, action: { name: "Undo", run: undo } });
-/** Something could not be done, and why. */
+/** Something could not be done, and why. (The next thing that is said takes its place, and it does not come back.) */
 export const failed = (text: string): void =>
-  say({ about: "failed", text, dot: "bad", stays: UNDO_MS });
+  say({ about: "said", text, dot: "bad", stays: UNDO_MS });

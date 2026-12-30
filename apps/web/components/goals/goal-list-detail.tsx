@@ -69,9 +69,11 @@ function GoalRow({
           className="flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center py-2 text-left"
         >
           <span className="sr-only">Edit </span>
-          <span className="sp-row__name block max-w-full truncate text-fg">{goal.name}</span>
+          <span dir="auto" className="sp-row__name block max-w-full truncate text-fg">
+            {goal.name}
+          </span>
           {goal.description && (
-            <span className="block max-w-full truncate text-footnote text-fg-2">
+            <span dir="auto" className="block max-w-full truncate text-footnote text-fg-2">
               {goal.description}
             </span>
           )}
@@ -92,6 +94,7 @@ function GoalRow({
           type="button"
           onClick={() => onEdit(goal)}
           data-press="row"
+          dir="auto"
           // Its room is above it: below it is the amount, which is tapped too.
           className="no-hit relative z-[1] -mt-3 block max-w-full truncate pt-3 text-left text-fg"
         >
@@ -108,7 +111,11 @@ function GoalRow({
             onSet={(v, el) => setGoalAmount(goal.id, v, originOf(el))}
           />
         </p>
-        {goal.description && <p className="truncate text-footnote text-fg-2">{goal.description}</p>}
+        {goal.description && (
+          <p dir="auto" className="truncate text-footnote text-fg-2">
+            {goal.description}
+          </p>
+        )}
       </div>
       {dragHandle}
       <Stepper

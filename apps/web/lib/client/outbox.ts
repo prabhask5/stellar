@@ -392,7 +392,12 @@ async function update(
       unknown
     > | null;
     // It is gone, or thrown away on another device: that is the later word on all of it.
-    if (!now || (now.deleted_at && !("deleted_at" in op.patch))) return CONFLICT;
+    if (!now || (now.deleted_at && !("deleted_at" in op.patch))) {
+      const wrote = Object.keys(op.patch).some((column) => WORDS.has(column) && op.patch[column]);
+      // Words are not thrown away with it: they are kept here, and the page says so.
+      if (wrote) throw new OpError("It was deleted on another device.", null, 409);
+      return CONFLICT;
+    }
     ({ patch, twice } = merge(item, now));
     if (Object.keys(patch).length === 0) {
       // Nothing of ours is left to write: it was sent already, or theirs is the later one.
