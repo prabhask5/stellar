@@ -204,27 +204,38 @@
     0 0 calc(var(--fl) * 46px) color-mix(in srgb, var(--fc) calc(var(--fl) * 46%), transparent);
 }
 /* Layers for all that moves while a page arrives, until it is all at rest (`hold` in stage.ts). */
-[data-moving]
-  :is(
-    .glass,
-    [data-arrive],
-    .sp-row,
-    .sp-title > span,
-    .sp-bar > i,
-    .sp-planet,
-    .sp-limb > i,
-    .sp-week > div > i
-  ) {
-  will-change: transform, opacity;
+@supports not (-webkit-touch-callout: none) {
+  [data-moving]
+    :is(
+      .glass,
+      [data-arrive],
+      .sp-row,
+      .sp-title > span,
+      .sp-bar > i,
+      .sp-planet,
+      .sp-limb > i,
+      .sp-week > div > i
+    ) {
+    will-change: transform, opacity;
+  }
+  [data-moving] .sp-title > span {
+    will-change: transform, opacity, filter;
+  }
+  [data-moving] .sp-title > span::after {
+    will-change: opacity;
+  }
+}
+/* An iPhone loses what is in a layer now and then, for seconds: always the head of a long page, and
+   more the more layers there are. There only the cards have one each, with nothing inside of them,
+   and keep it: the page is painted in tiles, and a card that went back into it would be gone for a
+   moment. (Found by filming it; Playwright's WebKit does none of this.) */
+@supports (-webkit-touch-callout: none) {
+  .sp-app .glass:not(.glass *) {
+    will-change: transform;
+  }
 }
 [data-page-head] .eyebrow {
   transform-origin: 0 50%;
-}
-[data-moving] .sp-title > span {
-  will-change: transform, opacity, filter;
-}
-[data-moving] .sp-title > span::after {
-  will-change: opacity;
 }
 [data-arrived] svg[data-icon],
 [data-arrived] [data-icon] svg {
@@ -1505,6 +1516,10 @@ button.sp-on-sky {
   align-items: center;
   gap: 6px;
   min-height: 34px;
+  /* Room for the light under a finger. */
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-radius: 10px;
   color: var(--sp-text-secondary);
   font-size: 14px;
   font-weight: 600;
