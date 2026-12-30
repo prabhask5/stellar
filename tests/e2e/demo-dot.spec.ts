@@ -66,8 +66,16 @@ async function open(page: Page, path: string): Promise<void> {
  * controls, its styles and what it writes on the page's root. In one go, so that nothing else can have
  * changed meanwhile.
  */
-const withAndWithout = (page: Page) =>
-  page.evaluate(() => {
+const withAndWithout = (page: Page, isStill = false) =>
+  page.evaluate(async (isStill) => {
+    // In Safari a movement goes on between two lines of a script: all of them are stopped first, and
+    // those that begin meanwhile. (What is still being fetched can begin some more.)
+    for (let still = isStill ? 5 : 0; still < 5;) {
+      const running = document.getAnimations().filter((each) => each.playState === "running");
+      for (const each of running) each.pause();
+      await new Promise((done) => requestAnimationFrame(done));
+      still = running.length > 0 ? 0 : still + 1;
+    }
     const ours = [...document.querySelectorAll<HTMLElement>("body *")].filter(
       (el) => !el.closest("[data-demo-tools], script, style, canvas, .sp-sky, .sp-universe"),
     );
@@ -76,7 +84,7 @@ const withAndWithout = (page: Page) =>
         const { x, y, width, height } = el.getBoundingClientRect();
         const { fontSize, padding, margin, visibility, display, opacity } = getComputedStyle(el);
         const name = `${el.tagName.toLowerCase()}.${el.getAttribute("class") ?? ""}`.slice(0, 80);
-        const at = [x, y, width, height].map((n) => Math.round(n * 100) / 100).join(" ");
+        const at = [x, y, width, height].map((n) => n.toFixed(1)).join(" ");
         return [name, at, fontSize, padding, margin, visibility, display, opacity].join(" | ");
       });
     const before = look();
@@ -98,7 +106,7 @@ const withAndWithout = (page: Page) =>
       many: ours.length,
       moved: before.flatMap((was, i) => (was === after[i] ? [] : [`${was}  →  ${after[i]}`])),
     };
-  });
+  }, isStill);
 
 /** What of the app can be read or touched where the dot takes a finger. */
 const underTheDot = (page: Page) =>
@@ -177,7 +185,8 @@ test.describe("the page is the app's, to the pixel", () => {
     await expect(page.locator("html:not([data-card])")).toBeAttached({ timeout: 60_000 });
     await expect(bar(page)).toBeVisible();
     await bar(page).getByRole("button", { name: "Stand still" }).click();
-    expect((await withAndWithout(page)).moved, "with the bar").toEqual([]);
+    // (The journey stands still, and the page's clock with it.)
+    expect((await withAndWithout(page, true)).moved, "with the bar").toEqual([]);
   });
 });
 
@@ -190,7 +199,8 @@ test.describe("the dot", () => {
       await folded(page);
       for (const path of PAGES) {
         await open(page, path);
-        expect(await underTheDot(page), path || "/").toEqual([]);
+        // (Deeper in Settings a page comes in from the side.)
+        await expect.poll(() => underTheDot(page), { message: path || "/" }).toEqual([]);
       }
     });
 
@@ -257,6 +267,11 @@ test.describe("the sign", () => {
     await expect(sign(page)).toBeVisible();
     await sign(page).getByRole("button", { name: "Collapse" }).click();
     await expect(sign(page)).toBeHidden();
+    // By the keyboard it opens and folds as well, which goes on where it was.
+    await dot(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(sign(page).getByRole("button", { name: "Journeys" })).toBeFocused();
+    await sign(page).getByRole("button", { name: "Collapse" }).press("Enter");
     await expect(dot(page)).toBeFocused();
   });
 
@@ -268,6 +283,7 @@ test.describe("the sign", () => {
     await page.keyboard.type("Water");
     await expect(field).toHaveValue("Water");
     await expect(sign(page)).toBeHidden();
+    // The dot leaves the cursor, and a phone's keyboard, where they are.
     await dot(page).click();
     await expect(sign(page)).toBeVisible();
     await page.keyboard.press("Escape");

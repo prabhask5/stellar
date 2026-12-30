@@ -195,23 +195,40 @@ html {
 }
 
 /* The journeys: a page like any other of the app, over the one that is open. */
+/* (Not fixed: Safari colours the strips above and below the page by what it finds at the edges of
+   whatever is, which would be a card, or a gold key on its way past. list.tsx puts it where one looks.) */
 .demo-list {
-  position: fixed;
-  inset: 0;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100dvh;
   z-index: 117;
-  padding: var(--page-top) max(var(--page-pad), var(--sar)) calc(var(--sab) + 24px)
-    max(var(--page-pad), var(--sal));
   overflow-y: auto;
   overscroll-behavior: contain;
   outline: none;
 }
 .demo-list > div {
-  max-width: 640px;
+  max-width: calc(640px + 2 * var(--page-pad));
   margin-inline: auto;
+  padding: var(--page-top) max(var(--page-pad), var(--sar)) calc(var(--sab) + 24px)
+    max(var(--page-pad), var(--sal));
 }
-.demo-list h2,
-.demo-list p {
-  text-shadow: 0 1px 8px var(--sp-bg-void);
+/* Scrolled, it does not go behind the clock. */
+.demo-list::before {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: calc(var(--sat) + var(--edge));
+  background: linear-gradient(var(--sp-bg-void) 60%, transparent);
+  content: "";
+  pointer-events: none;
+}
+.demo-list .close {
+  position: sticky;
+  top: var(--demo-top);
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  height: 0;
 }
 .demo-journey {
   display: flex;

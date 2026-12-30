@@ -3,7 +3,7 @@
 // The bar of a journey: what is happening, the keys of a music player, and the line, which is how far it
 // is. It lies over the page and takes no room of it. Collapsed it is the demo's dot, and the line goes
 // round in that. The same in all of the owner's apps; only its colours are Stellar's (demo.css).
-import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import { calm } from "@/lib/client/motion";
 import { real } from "./clock";
 import { Dot, left, placeOf } from "./dot";
@@ -51,6 +51,13 @@ export function Bar({ playing }: { playing: Playing }) {
   const part = player.part();
   const isHeld = playing.held;
 
+  // Whoever uses the keyboard goes on with the bar where it is now. By a finger the cursor stays in the
+  // field in which the journey types.
+  const byKey = useRef(false);
+  const fold = (is: boolean, key: boolean) => {
+    byKey.current = key;
+    setFolded(is);
+  };
   useLayoutEffect(() => {
     line.current.to = folded ? 1 : 0;
     if (folded) sessionStorage.setItem(FOLDED, "");
@@ -131,6 +138,12 @@ export function Bar({ playing }: { playing: Playing }) {
       const sign = bar.querySelector(".stands") as SVGPathElement;
       set(sign, "transform", `translate(${x + w / 2} ${y + h / 2}) scale(${form.dot.w / 44})`);
       sign.style.opacity = player.now()?.held && e > 0.9 ? "1" : "0";
+      if (byKey.current && at.fold === at.to) {
+        byKey.current = false;
+        bar.querySelector<HTMLElement>(at.to ? ".demo-dot" : ".fold")?.focus({
+          preventScroll: true,
+        });
+      }
       setEarly(player.isEarly("journey"));
     };
     measureUp();
@@ -143,16 +156,6 @@ export function Bar({ playing }: { playing: Playing }) {
       real.cancel(frame);
     };
   }, []);
-  // (Whoever uses the keyboard goes on with the bar where it is now.)
-  const isFirst = useRef(true);
-  useEffect(() => {
-    if (isFirst.current) isFirst.current = false;
-    else
-      root.current
-        ?.querySelector<HTMLElement>(folded ? ".demo-dot" : ".fold")
-        ?.focus({ preventScroll: true });
-  }, [folded]);
-
   const drag = (event: PointerEvent<HTMLElement>) => {
     const far = farAt(shape.current as Shape, event.clientX);
     line.current.drag = far;
@@ -183,7 +186,7 @@ export function Bar({ playing }: { playing: Playing }) {
               {under === undefined ? moments[player.at()]?.says : parts[under]?.name}
             </span>
           </p>
-          <Key name="Collapse" className="fold" sign={COLLAPSE} does={() => setFolded(true)} />
+          <Key name="Collapse" className="fold" sign={COLLAPSE} does={(key) => fold(true, key)} />
           <Key
             name="Stop the journey"
             sign="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9"
@@ -244,7 +247,7 @@ export function Bar({ playing }: { playing: Playing }) {
           }}
         />
       </div>
-      <Dot name="Open the bar" isThere={folded} onPress={() => setFolded(false)} />
+      <Dot name="Open the bar" isThere={folded} onPress={(key) => fold(false, key)} />
     </div>
   );
 }
@@ -252,7 +255,7 @@ export function Bar({ playing }: { playing: Playing }) {
 function Key(key: {
   name: string;
   sign: string;
-  does: () => void;
+  does: (byKey: boolean) => void;
   className?: string;
   isOff?: boolean;
 }) {
@@ -263,7 +266,8 @@ function Key(key: {
       aria-label={key.name}
       title={key.name}
       disabled={key.isOff}
-      onClick={key.does}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => key.does(event.detail === 0)}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d={key.sign} />

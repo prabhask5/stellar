@@ -40,8 +40,8 @@ const sign = (page: Page) => page.getByRole("region", { name: "The demo" });
 const isDemo = (page: Page) => expect(page.locator("#sp-demo")).toBeAttached();
 async function openSign(page: Page) {
   await isDemo(page);
-  const dot = page.getByRole("button", { name: "Open the demo's sign" });
-  if (await dot.isVisible()) await dot.click();
+  const dot = page.locator(".demo-dot:not([inert])");
+  if ((await dot.count()) > 0) await dot.click();
   await expect(sign(page)).toBeVisible();
   return sign(page);
 }
@@ -409,6 +409,8 @@ test.describe("the journeys", () => {
       await start(page, name, 1);
       const line = playing(page).getByRole("slider");
       await expect(line).toBeVisible();
+      // Out of the dot, and the line is where it stays.
+      await expect.poll(() => playing(page).locator("rect").getAttribute("height")).toMatch(/^108/);
       const many = Number(await line.getAttribute("aria-valuemax"));
       const slow: number[] = [];
       // From the last to the first: each of them is a way through everything before it. Then on

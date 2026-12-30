@@ -20,9 +20,10 @@ export const foldSign = (): void => sessionStorage.setItem(FOLDED, "folded");
 
 /** The passcode, for as long as the page asks for it. */
 function useAsked(): string | null {
-  const [asks, setAsks] = useState(false);
+  const isAsked = () => document.querySelector(ASKS) !== null;
+  const [asks, setAsks] = useState(isAsked);
   useEffect(() => {
-    const look = () => setAsks(document.querySelector(ASKS) !== null);
+    const look = () => setAsks(isAsked());
     look();
     const watching = new MutationObserver(look);
     watching.observe(document.body, {
@@ -41,7 +42,7 @@ export function Sign({ onList }: { onList: () => void }) {
   const passcode = useAsked();
   const [folded, setFolded] = useState(() => sessionStorage.getItem(FOLDED) !== null);
   const isOpen = passcode !== null || !folded;
-  /** The sign's own keys go on where the keyboard is. */
+  /** Whoever uses the keyboard goes on with the sign, or the dot, where it is now. */
   const goesOn = useRef(false);
   const box = useRef<Box>(undefined);
 
@@ -122,14 +123,15 @@ export function Sign({ onList }: { onList: () => void }) {
         },
         part,
       );
-      if (part < 1) frame = real.frame(step);
+      if (part < 1) return void (frame = real.frame(step));
+      // Before that there is nothing to see of it, and nothing takes the keyboard.
+      if (goesOn.current)
+        at.querySelector<HTMLElement>(isOpen ? ".demo-slip button" : ".demo-dot")?.focus({
+          preventScroll: true,
+        });
+      goesOn.current = false;
     };
     step();
-    if (goesOn.current)
-      at.querySelector<HTMLElement>(isOpen ? ".demo-slip button" : ".demo-dot")?.focus({
-        preventScroll: true,
-      });
-    goesOn.current = false;
     const again = () => {
       real.cancel(frame);
       draw(goal(), 1);
@@ -167,7 +169,8 @@ export function Sign({ onList }: { onList: () => void }) {
             className="fold"
             aria-label="Collapse"
             title="Collapse"
-            onClick={() => fold(true, true)}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={(event) => fold(true, event.detail === 0)}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d={COLLAPSE} />
@@ -175,7 +178,7 @@ export function Sign({ onList }: { onList: () => void }) {
           </button>
         )}
       </div>
-      <Dot name="Open the demo's sign" isThere={!isOpen} onPress={() => fold(false, true)} />
+      <Dot name="Open the demo's sign" isThere={!isOpen} onPress={(byKey) => fold(false, byKey)} />
     </div>
   );
 }

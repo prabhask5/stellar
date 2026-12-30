@@ -14,7 +14,8 @@ export function Dot({
 }: {
   name: string;
   isThere: boolean;
-  onPress: () => void;
+  /** `byKey`: by whoever uses the keyboard, and goes on where that is. */
+  onPress: (byKey: boolean) => void;
   ref?: Ref<HTMLButtonElement>;
 }) {
   return (
@@ -23,7 +24,9 @@ export function Dot({
       className="demo-dot"
       aria-label={name}
       inert={!isThere}
-      onClick={onPress}
+      onClick={(event) => onPress(event.detail === 0)}
+      // The cursor stays in the field it is in, and a phone's keyboard up.
+      onMouseDown={(event) => event.preventDefault()}
       ref={ref}
     >
       <i />

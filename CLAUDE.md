@@ -43,9 +43,12 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 - Motion is quick and springy. A new page takes input from its first frame; what is seen of it arrives within about half a second. Everything that moves is in `lib/client/light` (a lazy chunk) or `nebula.css`, never in the way of a tap. The page steps aside only for a reached goal and a timer left alone for 5 s, and any touch brings it back. With `prefers-reduced-motion` loops stop, events become a glow, transitions become fades.
 - Copy: warm, calm, second person, sentence case; no exclamation marks, no space puns in errors.
 
-**Demo**
+**Demo** (hard requirements; "Demo mode" in ARCHITECTURE.md has them in full)
 
-- **Everything there is to see is in a journey** (`components/demo/journeys-*.ts`): a new screen, state, message or animation gets its moment there in the same pull request, reached by pressing what is on the page, at the pace of a person. `demo-shown.spec.ts` fails for whatever never comes up; what can't be shown goes into `tests/support/unshown.ts` with the reason. Afterwards `pnpm demo:lengths`. The page never moves or makes room for the bar.
+- **The demo is the live app, to the pixel.** Only where the data comes from and is kept may differ. Nothing moves, shrinks, makes room, is reworded, hidden or added because it is the demo: no `isDemo()` in a component, nothing about it in the app's style sheets. If that can't be met somewhere, show the owner a picture and ask.
+- **All of the demo's own UI floats and folds into one dot** in the page's side margin, with nothing under it: the sign, the list, the bar (`components/demo`). A page's content never reaches into its side margin.
+- **Light and dark stay as the viewer has them.** Stellar is dark only: no light frame, ever. `demo-dot.spec.ts` holds all three.
+- **Everything there is to see is in a journey** (`components/demo/journeys-*.ts`): a new screen, state, message or animation gets its moment there in the same pull request, reached by pressing what is on the page, at the pace of a person. `demo-shown.spec.ts` fails for whatever never comes up; what can't be shown goes into `tests/support/unshown.ts` with the reason. Afterwards `pnpm demo:lengths`.
 - The demo needs nothing outside `/demo`. A file in `public/` that a page loads goes into the rewrites in `next.config.ts` and is asked for with `here()`; links are `Link` from `components/ui/link.tsx`, the current page is `usePath()`.
 - Requests to our own server go through `ask()` (or `api()`), and get an answer in `lib/client/demo-server.ts`.
 

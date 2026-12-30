@@ -1,7 +1,7 @@
 "use client";
 
 // The list of the journeys: a page like any other of the app, over whichever one is open.
-import { type Ref } from "react";
+import { type Ref, useState } from "react";
 import { IconButton } from "@/components/ui/button";
 import { XIcon } from "@/components/ui/icons";
 import { Key } from "@/components/ui/key";
@@ -18,9 +18,12 @@ export function List({
 }) {
   const all = journeys();
   const left = lastLeft();
+  // The page under it stays where it is, however far it is scrolled.
+  const [top] = useState(() => Math.max(0, window.scrollY));
   return (
     <section
       className="demo-list"
+      style={{ top }}
       ref={ref}
       tabIndex={-1}
       aria-label="Journeys"
@@ -30,13 +33,14 @@ export function List({
       }}
     >
       <div>
-        <header className="flex items-center justify-between gap-4">
-          <h2 className="sp-over-sky text-title1">Journeys</h2>
+        {/* It stays there when the list is scrolled. */}
+        <div className="close">
           <IconButton label="Close" onClick={onClose}>
             <XIcon size={18} />
           </IconButton>
-        </header>
-        <p className="sp-over-sky mb-3.5 mt-2 text-[15px] leading-[21px] text-fg-2">
+        </div>
+        <h2 className="sp-over-sky text-title1 leading-[44px]">Journeys</h2>
+        <p className="sp-over-sky mb-3.5 mt-2 text-[15px] leading-[21px] text-fg">
           All of Stellar, as you would come by it. They play by themselves. Touch the page, and it
           stands still.
         </p>
