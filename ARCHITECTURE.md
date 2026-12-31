@@ -265,6 +265,10 @@ There are no accounts: one owner, one passcode.
 
 **Web push**: the device subscribes (`sp_push_subscriptions`), and the server sends with VAPID from the scheduler. On iPhone, push works only from the Home Screen app, permission is asked only from a button tap, and every push must show a notification.
 
+**One size, and upright** (`globals.css`, `tests/e2e/upright.spec.ts`): no finger zooms the page, and a phone on its side is asked to be turned, as [Apps for one person](https://github.com/prabhask5/standards/blob/main/docs/one-person-apps.md) has it. The galaxy's own pinch moves its camera, not the page.
+
+**The first frames from the Home Screen** (`lib/launch-script.ts`): iOS (27.2) takes its launch picture away as soon as a page has something in it, about 90 ms before that is shown, and shows black meanwhile. So the page is the picture's sky alone for three frames, and then comes up out of it.
+
 **iPhone rules**: safe areas only through `env(safe-area-inset-*)` (`--sat/--sar/--sab/--sal`), nothing to read within `--edge` below the status bar (from version 26 on, iOS blurs the top of an installed app, a little further than the status bar; `--page-top` and `--bar-h` count it in, and `sp-insets-installed` shows it in tests), `dvh`/`svh` instead of `100vh`, inputs at least 16 px (or Safari zooms), the install hint only in iOS Safari outside the installed app, no field that hides its own letters (iOS asks to save it as a password, over the whole app), haptics through the native switch trick on iOS and `navigator.vibrate` elsewhere (`lib/client/haptics.ts`).
 
 **Apple push**, for an iPhone app (`lib/server/apple-push.ts`): HTTP/2 to Apple, signed with the owner's own key, which comes from `PUT /api/v1/push/apple/key` (stored in the encrypted config) or from `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID` and `APPLE_TEAM_ID`. The app registers its tokens with `POST /api/v1/push/apple`, for its own device. `notify()` sends the same message to browsers and iPhones. A Live Activity follows the timer whichever device moves it: while an activity token is registered, each scheduler tick compares the timer's version and sends what changed. Tokens Apple no longer knows are removed, and one registered for the wrong environment is moved to the other. What an iPhone app needs from the API is written down in [docs/iphone-app.md](docs/iphone-app.md).
@@ -443,13 +447,13 @@ Keeping the budgets means: zod stays out of the browser, `@supabase/supabase-js`
 
 All tests are in `tests/`, found by glob ([tests/README.md](tests/README.md)).
 
-| Layer                | Where                               | What it proves                                                                                                                                                             |
-| -------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unit                 | `tests/unit/**/*.test.ts` (Vitest)  | Shared logic, the outbox, the universe's effects, the extension's rule builder and decisions, tokens in sync, every API route documented                                   |
-| Database             | `tests/db/**/*.test.ts` (Vitest)    | SQL behaviour against the local stack: RLS, triggers, RPCs, migrations re-runnable, and **parity** with the TypeScript on shared fixtures                                  |
-| End to end           | `tests/e2e/*.spec.ts` (Playwright)  | Every spec in every project (desktop Chrome, two Chromium phones, three WebKit iPhones incl. landscape, Firefox desktop), against the standalone build and the local stack |
-| Extension in Firefox | `tests/extension-firefox/smoke.mjs` | The real extension in real Firefox (Selenium + geckodriver, because Playwright can't load extensions into Firefox)                                                         |
-| Image                | `tests/image.toml`                  | The image starts unconfigured, answers health, sends pages to setup, serves both extensions, runs as `node` with `/data` a volume                                          |
+| Layer                | Where                               | What it proves                                                                                                                                           |
+| -------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit                 | `tests/unit/**/*.test.ts` (Vitest)  | Shared logic, the outbox, the universe's effects, the extension's rule builder and decisions, tokens in sync, every API route documented                 |
+| Database             | `tests/db/**/*.test.ts` (Vitest)    | SQL behaviour against the local stack: RLS, triggers, RPCs, migrations re-runnable, and **parity** with the TypeScript on shared fixtures                |
+| End to end           | `tests/e2e/*.spec.ts` (Playwright)  | Every spec in every project (desktop Chrome, two Chromium phones, two WebKit iPhones, Firefox desktop), against the standalone build and the local stack |
+| Extension in Firefox | `tests/extension-firefox/smoke.mjs` | The real extension in real Firefox (Selenium + geckodriver, because Playwright can't load extensions into Firefox)                                       |
+| Image                | `tests/image.toml`                  | The image starts unconfigured, answers health, sends pages to setup, serves both extensions, runs as `node` with `/data` a volume                        |
 
 End-to-end tests run **with animations on**, because reduced motion once hid a navigation that froze the page, and every test ends with the screen-wide invariants in `tests/e2e/support/invariants.ts`. WebKit with iPhone descriptors is the primary mobile target; on Linux it renders at 1× because WebKit paints in software there. Firefox runs under a virtual display (`xvfb-run`), because headless Firefox on Linux has no WebGL.
 

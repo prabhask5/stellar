@@ -10,6 +10,7 @@ import { Starfield } from "@/components/sky/starfield";
 import { UniverseHost } from "@/components/universe/universe-host";
 import { DEMO_SCRIPT } from "@/lib/client/demo";
 import { LOCK_SCRIPT } from "@/lib/client/lock";
+import { LAUNCH_SCRIPT } from "@/lib/launch-script";
 import { OPENING_SCRIPT } from "@/lib/opening-script";
 import { SETTLE_SCRIPT } from "@/lib/settle-script";
 import { installable } from "@/lib/page-metadata";
@@ -38,6 +39,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
   viewportFit: "cover",
   themeColor: "#070615",
   colorScheme: "dark",
@@ -61,7 +64,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {/* Before anything is painted: how tall it is, whether it is locked, and how it opens. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: [DEMO_SCRIPT, SETTLE_SCRIPT, LOCK_SCRIPT, OPENING_SCRIPT].join(";"),
+            __html: [LAUNCH_SCRIPT, DEMO_SCRIPT, SETTLE_SCRIPT, LOCK_SCRIPT, OPENING_SCRIPT].join(
+              ";",
+            ),
           }}
         />
         <Ready />

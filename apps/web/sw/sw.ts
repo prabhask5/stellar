@@ -130,7 +130,7 @@ async function servePage(event: FetchEvent): Promise<Response> {
       (await cache.match(`${BASE}/lock`));
     if (shell) return shell;
     return new Response(
-      "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Stellar</title><body style='margin:0;background:#070615;color:#F5F3FF;font:17px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:100dvh;text-align:center;padding:24px'><p>You are offline, and this device has not opened Stellar yet.<br>Connect once and it will be here next time.</p>",
+      "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'><title>Stellar</title><body style='margin:0;background:#070615;color:#F5F3FF;font:17px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:100dvh;text-align:center;padding:24px'><p>You are offline, and this device has not opened Stellar yet.<br>Connect once and it will be here next time.</p>",
       { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } },
     );
   }
