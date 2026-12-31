@@ -76,17 +76,6 @@ export default defineConfig({
       },
     },
     {
-      // The installed app in landscape: full 852×393 screen, insets left and right.
-      name: "webkit-iphone-15-pro-landscape",
-      use: {
-        ...devices["iPhone 15 Pro landscape"],
-        viewport: { width: 852, height: 393 },
-        browserName: "webkit",
-        defaultBrowserType: "webkit",
-        ...webkitOnLinux,
-      },
-    },
-    {
       name: "firefox-desktop",
       use: {
         ...devices["Desktop Firefox"],

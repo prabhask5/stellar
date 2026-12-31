@@ -17,7 +17,7 @@ export function manifest(demo: boolean): MetadataRoute.Manifest {
     start_url: at("/"),
     scope: at("/"),
     display: "standalone",
-    orientation: "any",
+    orientation: "portrait",
     background_color: "#070615",
     theme_color: "#070615",
     categories: ["productivity"],

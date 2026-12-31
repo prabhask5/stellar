@@ -101,7 +101,12 @@ async function problemsOn(page: Page, screen: string, axe: boolean): Promise<str
               a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity,
           ),
     );
-    const res = await new AxeBuilder({ page }).exclude(".sp-sky").exclude(".sp-universe").analyze();
+    const res = await new AxeBuilder({ page })
+      .exclude(".sp-sky")
+      .exclude(".sp-universe")
+      // The page is not zoomed, on purpose (upright.spec.ts).
+      .disableRules(["meta-viewport"])
+      .analyze();
     for (const v of res.violations)
       if (v.impact === "serious" || v.impact === "critical")
         out.push(

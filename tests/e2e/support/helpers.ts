@@ -160,10 +160,9 @@ export async function notNew(context: BrowserContext): Promise<void> {
     }
   });
 }
-export type Insets = "island" | "notch" | "installed" | "landscape" | "none";
+export type Insets = "island" | "notch" | "installed" | "none";
 
 export function insetsFor(projectName: string): Insets {
-  if (projectName.includes("landscape")) return "landscape";
   return projectName.includes("iphone-15-pro") ? "island" : "none";
 }
 
@@ -375,12 +374,11 @@ export async function goOnline(context: BrowserContext, page: Page): Promise<voi
 
 /** An iPhone project of either engine (touch input, iOS user agent). */
 export const isTouch = (projectName: string) => projectName.includes("iphone");
-/** A project that gets the phone layout (tab bar, sheets). Landscape is 852px wide: the rail layout. */
-export const isPhone = (projectName: string) =>
-  isTouch(projectName) && !projectName.includes("landscape");
+/** A project that gets the phone layout (tab bar, sheets). */
+export const isPhone = isTouch;
 /** Below 1024px the task lists are a segment of the Tasks page; from there up they are a column. */
 export const listsInTab = (projectName: string) => isTouch(projectName);
-/** Date and emoji pickers open in a sheet (with Save) on every iPhone project, sideways included. */
+/** Date and emoji pickers open in a sheet (with Save) on every iPhone project. */
 export const pickersInSheet = (projectName: string) => isTouch(projectName);
 export const isWebKit = (projectName: string) => projectName.startsWith("webkit");
 

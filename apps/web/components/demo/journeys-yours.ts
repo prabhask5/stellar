@@ -72,7 +72,7 @@ export const settings: Journey = {
       does: async (h) => {
         await openPage(h, "Notifications");
         await h.wait(1100);
-        await h.tap("When a phase ends");
+        await h.tap("Notifications on this device");
       },
       hold: 1900,
     },
@@ -118,7 +118,7 @@ export const settings: Journey = {
     {
       says: "Switched off again.",
       does: async (h) => {
-        await h.tap("When a phase ends");
+        await h.tap("Notifications on this device");
         await h.until(says("Notifications are off."));
       },
       hold: 1700,

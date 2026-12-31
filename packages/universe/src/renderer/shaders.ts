@@ -7,29 +7,38 @@
  *  - point sizes are clamped to what the device can draw.
  */
 
+import { LANDING_S } from "./collision.ts";
+
 export const HEADER = "#version 300 es\nprecision highp float;\n";
 
 /**
  * Stars, haze, knots, dust, the far sky and the cosmic web share this program. Positions
  * come from each point's orbit and the scene time, so the galaxy turns with no CPU work. Up
  * to four waves (`uW`: centre, radius, strength; `uWc`: colour, width) cross the disk, and
- * stars rise and brighten as one passes. In a collision (collision.ts) the same stars are drawn
- * twice: `uM` and `uAt` (centre, scale) say where a disk lies, `uPull` which way and how hard the
- * other one pulls, and `uTwist` how far its outer stars have fallen behind.
+ * stars rise and brighten as one passes. In a collision (tide.ts) a star is where its simulation
+ * has it, `aS`: `uSim` says so (1), or that it lands (2), and then for how many seconds it has, at
+ * what time of the scene it began to, and how brightly new stars burn. `uAt` is the disk's core.
  */
+export const ORBIT = `vec3 orbit(float t){ bool ell=aO.y<1.0; float turn=aP.x*t; float th=aO.w+(ell?0.0:turn), tl=aO.z+(ell?turn:0.0);
+ vec2 q=vec2(aO.x*cos(th),aO.x*aO.y*sin(th)); float c=cos(tl),s=sin(tl); return vec3(q.x*c-q.y*s,aP.y,q.x*s+q.y*c); }`;
+
 export const STAR_VS = `
-layout(location=0) in vec4 aO; layout(location=1) in vec4 aP;
+layout(location=0) in vec4 aO; layout(location=1) in vec4 aP; layout(location=2) in vec3 aS; layout(location=3) in vec3 aV;
 uniform mat4 uV,uPr; uniform vec2 uShift; uniform float uT,uPx,uMinPx,uMaxPx,uBright,uKind,uLilac,uNear,uDust; uniform vec3 uYoung,uDisk,uBulge,uTint,uLil;
-uniform vec4 uW[4]; uniform vec4 uWc[4]; uniform mat3 uM; uniform vec4 uAt,uPull; uniform float uTwist; out vec3 vC; out float vA;
-void main(){ bool ell=aO.y<1.0; float turn=aP.x*uT; float th=aO.w+(ell?0.0:turn), tl=aO.z+(ell?turn:0.0), a=aO.x, b=a*aO.y;
- vec2 q=vec2(a*cos(th),b*sin(th)); float c=cos(tl),s=sin(tl); vec3 p=vec3(q.x*c-q.y*s,aP.y,q.x*s+q.y*c);
+uniform vec4 uW[4]; uniform vec4 uWc[4]; uniform vec3 uAt; uniform vec4 uSim; out vec3 vC; out float vA;
+${ORBIT}
+void main(){ vec3 p=orbit(uT); float a=aO.x, born=0.0;
+ if(uSim.x>0.0){ float h=fract(sin(aO.w*91.7+aO.x*37.3)*4373.1); born=uSim.w*pow(h,9.0);
+  if(uSim.x<1.5) p=aS+uAt;
+  else { float T=${LANDING_S.toFixed(2)}*(.6+.4*h), t=min(1.0,uSim.y/T), k=t*t*(3.0-2.0*t), on=T*t*(1.0-t)*(1.0-t); vec3 e=orbit(uSim.z);
+   float way=atan(e.z,e.x)-aS.z; way-=6.2831853*(floor(way/6.2831853+.5)-floor(aV.z*T*.06+.5));
+   float th=aS.z+(way+aP.x*(uT-uSim.z))*k+aV.z*on, r=abs(mix(aS.x,length(p.xz),k)+aV.x*on);
+   p=vec3(r*cos(th),mix(aS.y,p.y,k)+aV.y*on,r*sin(th)); } }
  vC=uKind>.5?uTint:(aP.z<.5?mix(uYoung,uDisk,aP.z*2.0):mix(uDisk,uBulge,aP.z*2.0-1.0));
  vC=mix(vC,uLil,uLilac*smoothstep(.25,1.0,a));
  float gain=0.0; for(int i=0;i<4;i++){ if(uW[i].w<=0.0) continue; float d=(length(p.xz-uW[i].xy)-uW[i].z)/uWc[i].w; float g=exp(-d*d)*uW[i].w; p.y+=g*.028; gain+=g; vC=mix(vC,uWc[i].rgb,min(.7,g*.6)); }
- if(uPull.w>0.0){ float r=length(p.xz), h=fract(sin(aO.w*91.7+aO.x*37.3)*4373.1); float w=-uTwist*min(r,1.3)*(.55+.6*h), cw=cos(w), sw=sin(w); p.xz=vec2(p.x*cw-p.z*sw,p.x*sw+p.z*cw); p=uM*p;
-  float k=uPull.w*smoothstep(.1,1.0,r)*(.35+1.1*h), al=dot(p,uPull.xyz); vec3 on=uPull.xyz*al; p+=on*k*.95-(p-on)*k*.34+uPull.xyz*max(al,0.0)*k*.8; p.y+=(h-.5)*k*r*.5; }
- p=p*uAt.w+uAt.xyz; vec4 v=uV*vec4(p,1.0); gl_Position=uPr*v; gl_Position.xy+=uShift*gl_Position.w;
- float want=aP.w*uAt.w*uPx/max(.05,-v.z), px=clamp(want,uMinPx,uMaxPx), e=want/px; gl_PointSize=px; vA=uBright*min(1.0,e*e)*(1.0+(uDust>.5?0.0:gain*3.4))*(uNear>0.0?smoothstep(uNear*.4,uNear,-v.z):1.0); }`;
+ vC=mix(vC,vec3(.62,.78,1.0),min(.8,born)); vec4 v=uV*vec4(p,1.0); gl_Position=uPr*v; gl_Position.xy+=uShift*gl_Position.w;
+ float want=aP.w*uPx/max(.05,-v.z), px=clamp(want,uMinPx,uMaxPx), e=want/px; gl_PointSize=px; vA=uBright*min(1.0,e*e)*(1.0+(uDust>.5?0.0:gain*3.4+born*5.0))*(uNear>0.0?smoothstep(uNear*.4,uNear,-v.z):1.0)*(uSim.x>0.0?smoothstep(.35,1.5,-v.z):1.0); }`;
 
 export const STAR_FS = `
 in vec3 vC; in float vA; uniform float uDust; out vec4 o;

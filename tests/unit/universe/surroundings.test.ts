@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { Collision, COLLISION_S, MERGE_S } from "@stellar/universe/renderer/collision";
+import {
+  Collision,
+  COLLISION_S,
+  HALO,
+  LANDING_S,
+  MERGE_S,
+  pullOf,
+} from "@stellar/universe/renderer/collision";
 import { Devices, starAngle, starPosition } from "@stellar/universe/renderer/devices";
 import { rng } from "@stellar/universe/renderer/math";
 import {
@@ -56,8 +63,13 @@ describe("two galaxies that collide", () => {
     const near = apart.filter(
       (d, i) => i > 0 && d > 0.1 && d < apart[i - 1]! && d <= (apart[i + 1] ?? 0),
     );
-    expect(near).toHaveLength(2);
-    expect(apart.at(-1)).toBeLessThan(0.02);
+    // Twice for the eye; what follows is the cores that find each other.
+    expect(near.length).toBeGreaterThanOrEqual(2);
+    expect(near[0]).toBeGreaterThan(0.2);
+    expect(near[1]).toBeLessThan(near[0]!);
+    // In between it swings out again.
+    expect(Math.max(...apart.slice(70, 100))).toBeGreaterThan(0.8);
+    expect(apart.at(-1)).toBeLessThan(0.12);
     expect(c.pull).toBeGreaterThan(0.9);
   });
 
@@ -67,12 +79,46 @@ describe("two galaxies that collide", () => {
     for (let i = 0; i < (COLLISION_S - 0.3) / 0.04; i++) c.step(0.04);
     // Just before the end nothing is left that could be seen to jump.
     expect(c.pull).toBeLessThan(0.01);
-    expect(c.twist).toBeLessThan(0.06);
     expect(c.light).toBe(0);
+    expect(Math.hypot(...c.core)).toBeLessThan(1e-3);
+    // By then every star is back in its place.
+    expect(c.landing).toBeGreaterThan(LANDING_S * 0.9);
     expect(c.standing).toBeGreaterThan(0.85);
     for (let i = 0; i < 20; i++) c.step(0.04);
     expect(c.on).toBe(false);
     expect(c.standing).toBe(1);
+  });
+});
+
+describe("a collision at any frame rate", () => {
+  const run = (dt: number) => {
+    const c = new Collision();
+    c.begin();
+    let owed = 0;
+    for (let i = 0; i < Math.round(5 / dt); i++) {
+      c.step(dt);
+      owed += c.owed;
+      c.owed = 0;
+    }
+    return { core: [...c.core], owed };
+  };
+
+  it("has the same orbit, and gives the stars the same time", () => {
+    const [smooth, slow] = [run(1 / 120), run(1 / 20)];
+    for (let a = 0; a < 3; a++) expect(slow.core[a]).toBeCloseTo(smooth.core[a]!, 1);
+    expect(slow.owed).toBeCloseTo(smooth.owed, 1);
+  });
+
+  it("holds a star on its circle where nothing else pulls", () => {
+    // What the shader does with every star, with one of them.
+    const speed = Math.sqrt(pullOf(HALO[0], 0.25)) * 0.5;
+    const p = [0.5, 0];
+    const v = [0, speed];
+    for (let i = 0; i < 1000; i++) {
+      const k = pullOf(HALO[0], p[0]! ** 2 + p[1]! ** 2) * 0.011;
+      for (let a = 0; a < 2; a++) p[a]! += (v[a]! -= p[a]! * k) * 0.011;
+    }
+    expect(Math.hypot(...p)).toBeCloseTo(0.5, 1);
   });
 });
 

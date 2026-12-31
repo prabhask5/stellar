@@ -56,7 +56,7 @@ test.describe("focus", () => {
   test("Start can be seen whole when the page opens, above the navigation", async ({
     page,
   }, info) => {
-    test.skip(!info.project.name.includes("iphone") || info.project.name.includes("landscape"));
+    test.skip(!info.project.name.includes("iphone"));
     await page.goto("/focus");
     // The page comes from a little lower.
     await expect

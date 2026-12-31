@@ -12,7 +12,13 @@ export interface Program {
  * Begins to make a program and does not wait for it: a graphics card makes many side by side. It can
  * be drawn with after `finishPrograms`.
  */
-export function beginProgram(gl: GL, vertex: string, fragment: string): Program {
+export function beginProgram(
+  gl: GL,
+  vertex: string,
+  fragment: string,
+  /** What the vertex shader writes into a buffer, one after another. */
+  writes?: readonly string[],
+): Program {
   const program = gl.createProgram();
   for (const [type, source] of [
     [gl.VERTEX_SHADER, vertex],
@@ -26,6 +32,7 @@ export function beginProgram(gl: GL, vertex: string, fragment: string): Program 
     // The shader lives on in the program; flag it so it goes when the program does.
     gl.deleteShader(shader);
   }
+  if (writes) gl.transformFeedbackVaryings(program, writes, gl.INTERLEAVED_ATTRIBS);
   gl.linkProgram(program);
   return { program, uniforms: {} };
 }
