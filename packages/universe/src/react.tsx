@@ -26,8 +26,8 @@ import {
 const FADE_IN_MS = 400;
 
 /**
- * How far the film is with which the app opens: "night" and "on" lie over the whole page, and only
- * during the first is there time for the galaxy to start.
+ * How far the film is with which the app opens: "night" lies over the whole page, and there is time for
+ * the galaxy to start; "on" is all that moves.
  */
 const filmNow = () => document.documentElement.dataset.film;
 const onFilm = (changed: () => void) => {
@@ -81,7 +81,7 @@ export interface UniverseLayerProps {
 
 export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerProps) {
   const state = useSyncExternalStore(onUniverseState, getUniverseState, getUniverseState);
-  const covered = useSyncExternalStore(onFilm, filmNow, () => undefined) === "on";
+  const filmed = useSyncExternalStore(onFilm, filmNow, () => undefined) === "on";
   const container = useRef<HTMLDivElement>(null);
   const host = useRef<UniverseHost | null>(null);
   const [ready, setReady] = useState<{ path: EnginePath; unseen: boolean } | null>(null);
@@ -190,10 +190,10 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
     host.current?.setFocusing(focusing);
   }, [focusing, ready]);
 
-  // Where nobody sees it, it has drawn its first frame and waits.
+  // During the film it stands: two that draw on one graphics card make each other late.
   useEffect(() => {
-    if (ready) host.current?.hold(held || (covered && "still"));
-  }, [held, covered, ready]);
+    if (ready) host.current?.hold(held || (filmed && "still"));
+  }, [held, filmed, ready]);
 
   return (
     <div

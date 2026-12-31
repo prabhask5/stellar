@@ -3,7 +3,7 @@
  * Draws what is seen before the app is there, beside the page: how it opens, and the way it is on
  * while it comes. The page starts meanwhile, and neither waits for the other.
  */
-import { momentOf, OPENING_MS } from "../lib/pictures/opening";
+import { OPENING_MS } from "../lib/pictures/opening";
 import { drawsOpening } from "../lib/pictures/opening-gl";
 import { drawWay, WAY } from "../lib/pictures/way";
 
@@ -43,22 +43,16 @@ self.addEventListener("message", ({ data }: MessageEvent<Told | "go">) => {
   // A graphics card that gives up shows nothing more: the page is under it.
   canvas.addEventListener("contextlost", () => self.postMessage("over"));
   canvas.addEventListener("webglcontextlost", () => self.postMessage("over"));
-  let [isDrawn, isOpen] = [false, false];
-  const picture = (ms: number) => {
-    drawAt(ms);
-    // The first is told of, since until then the page is covered; when the page begins to be seen in
-    // the star; and the last.
-    if (!isDrawn) self.postMessage("drawn");
-    isDrawn = true;
-    if (!isOpen && momentOf(ms, width, height).hole) {
-      isOpen = true;
-      self.postMessage("open");
-    }
-    if (ms < OPENING_MS) return true;
-    self.postMessage("over");
-    return false;
-  };
-  begin = () => film(picture);
-  // It can begin whenever the page says so. (One of an earlier version does not say this, and begins.)
+  drawAt(0);
+  // Until now the page was covered. It is the empty night; the film goes on from it when the page says so.
+  // (A worker of an earlier version does not say that it can, and begins by itself.)
+  self.postMessage("drawn");
   self.postMessage("set");
+  begin = () =>
+    film((ms) => {
+      drawAt(ms);
+      if (ms < OPENING_MS) return true;
+      self.postMessage("over");
+      return false;
+    });
 });

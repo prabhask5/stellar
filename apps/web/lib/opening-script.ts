@@ -19,7 +19,7 @@ const CALM = 8;
  * It begins with an empty night, which is there at once. The film goes on from it when the app under
  * it and the galaxy have started: a browser may show what a worker draws only when the page has a
  * moment for it (Safari does), and the graphics card is one for all. `data-film` says how far it is:
- * "night", then "on", while nothing of the page is seen and the galaxy waits, then "open".
+ * "night", then "on", while the galaxy stands still and nothing else is begun.
  *
  * Both stand in an element of the page that React leaves alone: one it does not know would make it
  * draw the whole page a second time.
@@ -32,4 +32,4 @@ var over=d.getElementById("sp-over"),on=function(kind,el){var c=d.createElement(
 var way=function(){if("ready"in h.dataset||q)return;var e=d.createElement("div");e.className="sp-way";e.ariaHidden="true";over.append(e);var w=on("way",e);new MutationObserver(function(_,m){if(!("ready"in h.dataset))return;m.disconnect();e.style.opacity="0";setTimeout(function(){w.terminate();e.remove()},360)}).observe(h,{attributes:true})};
 if(!HTMLCanvasElement.prototype.transferControlToOffscreen)return;
 if(b||demo||location.pathname!=="/"||location.search||location.hash||!n||n.type!=="navigate"||d.visibilityState!=="visible"||q)return void setTimeout(way,${PATIENT_MS});
-h.dataset.film="night";var e=d.createElement("div");e.className="sp-opening";e.ariaHidden="true";over.append(e);var w=on("opening",e),k=["keydown","pointerdown"],end=function(){clearTimeout(t);w.terminate();e.remove();delete h.dataset.film;k.forEach(function(x){removeEventListener(x,end,true)});way()},t=setTimeout(end,${START_MS + MOST_MS}),row=0,last=0,from=performance.now(),calm=function(now){row="ready"in h.dataset&&h.dataset.sky&&last&&now-last<34?row+1:0;last=now;if(row<${CALM}&&performance.now()-from<${START_MS})requestAnimationFrame(calm);else{h.dataset.film="on";w.postMessage("go")}};w.onerror=end;w.onmessage=function(m){if(m.data==="set")calm(0);else if(m.data==="drawn")e.style.background="none";else if(m.data==="open")h.dataset.film="open";else end()};k.forEach(function(x){addEventListener(x,end,true)})}catch(e){}})()`;
+h.dataset.film="night";var e=d.createElement("div");e.className="sp-opening";e.ariaHidden="true";over.append(e);var w=on("opening",e),k=["keydown","pointerdown"],end=function(){clearTimeout(t);w.terminate();e.remove();delete h.dataset.film;k.forEach(function(x){removeEventListener(x,end,true)});way()},t=setTimeout(end,${START_MS + MOST_MS}),row=0,last=0,from=performance.now(),calm=function(now){row="ready"in h.dataset&&h.dataset.sky&&last&&now-last<34?row+1:0;last=now;if(row<${CALM}&&performance.now()-from<${START_MS})requestAnimationFrame(calm);else{h.dataset.film="on";w.postMessage("go")}};w.onerror=end;w.onmessage=function(m){if(m.data==="set")calm(0);else if(m.data==="drawn")e.style.background="none";else end()};k.forEach(function(x){addEventListener(x,end,true)})}catch(e){}})()`;
