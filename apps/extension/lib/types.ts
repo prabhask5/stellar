@@ -15,7 +15,7 @@ export interface BlockingInfo {
   active: boolean;
   /** Blocked while a focus phase runs or is paused. */
   patterns: string[];
-  /** Blocked at any time. A planner from before 1.4 has none of this. */
+  /** Blocked at any time. A planner from before 1.5 has none of this. */
   always?: string[];
   /** What is in each list, switched on or off. */
   counts?: { focus: number; nuclear: number };

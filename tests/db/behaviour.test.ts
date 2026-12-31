@@ -584,7 +584,7 @@ describe.skipIf(!available)("database behaviour", () => {
           patterns: ["reddit.com", "youtube.com"],
           always: ["x.com"],
           counts: { focus: 2, nuclear: 1 },
-          // For a Stellar Focus from before 1.4.
+          // For a Stellar Focus from before 1.5.
           lists: [{ name: "Focus block list", emoji: null }],
         });
         // Switched off, a list keeps its sites and blocks none of them. The other one goes on.

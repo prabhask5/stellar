@@ -97,7 +97,7 @@ alter table public.sp_blocked_sites replica identity full;
 -- ── what is blocked ────────────────────────────────────────────────────────
 -- `active`: a focus phase is running or paused. `patterns` are blocked while it is, `always` at any time;
 -- a list that is switched off has none. `counts` is what is in each list, on or off. `lists` is only for
--- a Stellar Focus from before 1.4, which names them.
+-- a Stellar Focus from before 1.5, which names them.
 create or replace function public.sp__blocking(p_user uuid)
 returns jsonb language sql stable security definer set search_path = public, pg_temp as $fn$
   select jsonb_build_object(

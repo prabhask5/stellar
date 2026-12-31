@@ -552,7 +552,7 @@ export const zBlockingState = z.object({
     .describe("What is in each list, switched on or off"),
   lists: z
     .array(z.object({ id: zId, name: z.string(), emoji: z.string().nullable() }))
-    .describe("Only for a Stellar Focus from before 1.4"),
+    .describe("Only for a Stellar Focus from before 1.5"),
 });
 
 export const zFocusSnapshot = z.object({
