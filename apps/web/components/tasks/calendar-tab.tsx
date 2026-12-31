@@ -42,6 +42,7 @@ import { updateTask } from "@/lib/client/data/tasks";
 import { useLocalPref, useShowCompleted } from "@/lib/client/prefs";
 import { useUi } from "@/lib/client/ui-store";
 import { TaskGroup } from "./task-group";
+import { Coming } from "@/components/ui/coming";
 import { ShowCompletedToggle } from "./views";
 
 export interface CalendarTabProps {
@@ -54,8 +55,13 @@ export interface CalendarTabProps {
   onReschedule: (task: Task) => void;
 }
 
+const NONE: Task[] = [];
 /** Completed tasks older than the cache window, loaded only for the visible range when "Show completed" is on. */
-function useOlderCompleted(from: DateStr, to: DateStr, enabled: boolean): Task[] {
+function useOlderCompleted(
+  from: DateStr,
+  to: DateStr,
+  enabled: boolean,
+): { older: Task[]; coming: boolean } {
   const ready = useReady((s) => s.ready);
   const q = useQuery({
     queryKey: ["tasks_range", from, to],
@@ -63,7 +69,7 @@ function useOlderCompleted(from: DateStr, to: DateStr, enabled: boolean): Task[]
     staleTime: 60_000,
     queryFn: () => completedBetween(from, to),
   });
-  return enabled ? (q.data ?? []) : [];
+  return { older: (enabled && q.data) || NONE, coming: !q.data && q.isFetching };
 }
 
 function Pill({
@@ -101,7 +107,8 @@ function Pill({
         "block w-full truncate rounded-[6px] px-1.5 text-left text-[12px] leading-[20px]",
         task.completed ? "bg-fill-subtle text-fg-2 line-through" : "bg-accent-soft text-accent",
         draggable && "cursor-grab active:cursor-grabbing",
-        isDragging && "shadow-[0_8px_20px_rgba(0,0,0,0.5)]",
+        isDragging &&
+          "bg-[linear-gradient(var(--sp-accent-soft),var(--sp-accent-soft)),linear-gradient(#241e52,#241e52)] shadow-[0_8px_20px_rgba(0,0,0,0.5)]",
       )}
       dir="auto"
       data-carried={isDragging || undefined}
@@ -247,7 +254,7 @@ export function CalendarTab({
 
   const from = weeks[0]?.[0]?.date ?? selected;
   const to = weeks[weeks.length - 1]?.[6]?.date ?? selected;
-  const older = useOlderCompleted(from, to, showCompleted);
+  const { older, coming } = useOlderCompleted(from, to, showCompleted);
   const merged = useMemo(() => {
     if (older.length === 0) return tasks;
     const known = new Set(tasks.map((t) => t.id));
@@ -296,8 +303,9 @@ export function CalendarTab({
   return (
     <div className="mt-6" data-testid="calendar-tab">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-title3" aria-live="polite">
+        <h2 className="flex items-center gap-2 text-title3" aria-live="polite">
           {title}
+          {coming && <Coming />}
         </h2>
         <div className="flex items-center gap-2">
           {desktop && (

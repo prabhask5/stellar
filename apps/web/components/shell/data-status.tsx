@@ -17,6 +17,8 @@ import { useSync } from "@/lib/client/sync-store";
 const RETRY_MS = 5000;
 /** A server that is started anew is back sooner than this, and nobody has to know. */
 const AWAY_MS = 4000;
+/** What waited is mostly sent within this. */
+const SENDS_MS = 3000;
 /** The page is read first; then it says how to keep the app. */
 const HOME_MS = 6000;
 
@@ -92,10 +94,24 @@ export function DataStatus() {
       }, AWAY_MS);
       return () => clearTimeout(timer);
     }
-    // Back: said only to whoever was told that it was away.
-    if (told.current) say(MESSAGES.back(waited.current));
-    told.current = null;
-    waited.current = 0;
+    // Back: said only to whoever was told that it was away, and when what waited is through, so that what
+    // is counted has been sent.
+    const back = () => {
+      off();
+      clearTimeout(timer);
+      const { unheard, pending: still } = useSync.getState();
+      if (told.current) say(MESSAGES.back(Math.max(0, waited.current - unheard - still)));
+      useSync.setState({ unheard: 0 });
+      told.current = null;
+      waited.current = 0;
+    };
+    const timer = setTimeout(back, SENDS_MS);
+    const off = useSync.subscribe((s) => s.pending === 0 && back());
+    if (!told.current || useSync.getState().pending === 0) back();
+    return () => {
+      off();
+      clearTimeout(timer);
+    };
   }, [signal, away, client]);
 
   useEffect(() => {

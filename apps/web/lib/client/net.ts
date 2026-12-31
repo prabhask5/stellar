@@ -1,5 +1,5 @@
 import { isDemo } from "./demo";
-import { sendNow } from "./outbox";
+import { isRefraining, sendNow } from "./outbox";
 import { catchUp, knownFrom } from "./realtime";
 import { serverNow } from "./session";
 import { isNetworkError } from "./supabase";
@@ -36,7 +36,7 @@ export function startNet(): { stop: () => void; now: () => void } {
     try {
       await catchUp();
       delay = FIRST_MS;
-      if (!online) {
+      if (!online && !isRefraining()) {
         useSync.setState({ online: true });
         sendNow();
       }

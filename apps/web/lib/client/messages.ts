@@ -41,6 +41,13 @@ export const MESSAGES = {
     state: true,
     action: { name: "Try now", run: again },
   }),
+  /** Of what was pressed with no signal nothing is left to be seen. */
+  timerElsewhere: (): Message => ({
+    about: "timer",
+    text: "Your timer was used elsewhere meanwhile.",
+    more: "That one counts.",
+    stays: STAYS_MS,
+  }),
   back: (sent: number): Message => ({
     about: "signal",
     text: "Back online.",

@@ -1,3 +1,4 @@
+import type { Task } from "@stellar/db";
 import { addDays } from "@stellar/shared";
 import { emitCosmic } from "@stellar/universe/bus";
 import { keys, queryClient } from "@/lib/client/cache";
@@ -22,6 +23,7 @@ import {
 import type { Hands, Journey } from "./journeys";
 import { onItsWay } from "./opens";
 
+let refused: Task | undefined;
 /** Enough for the weeks ahead that the list is longer than any screen. */
 const AHEAD = [
   "Order the new lenses",
@@ -316,6 +318,11 @@ export const train: Journey = {
       part: "Not taken",
       says: "Your server says no to one of them.",
       does: async (h) => {
+        // What was not taken is not in the planner, either.
+        h.edit("sp_tasks", (rows) => {
+          refused = rows.find(named("Written on a train"));
+          return rows.filter((task) => task !== refused);
+        });
         keep({
           id: "demo-refused",
           kind: "refused",
@@ -326,7 +333,7 @@ export const train: Journey = {
           item: {
             id: "demo-refused",
             at: Date.now(),
-            op: { kind: "insert", table: "sp_tasks", row: {} },
+            op: { kind: "insert", table: "sp_tasks", row: { ...refused } },
           },
         });
         h.say("refused");
@@ -345,6 +352,7 @@ export const train: Journey = {
         await h.until(gone('[role="alertdialog"]'));
         await h.wait(700);
         await h.tap("Send it again");
+        h.edit("sp_tasks", (rows) => (refused ? [...rows, refused] : rows));
       },
       hold: 1800,
     },

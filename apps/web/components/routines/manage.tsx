@@ -49,12 +49,13 @@ function useOlderDays(routines: Routine[], logs: RoutineLog[], today: DateStr) {
     () => longStreaks(routines, logs, today, since),
     [routines, logs, today, since],
   );
-  return useQuery({
+  const { data } = useQuery({
     queryKey: ["days_before", long.join()],
     queryFn: () => doneBefore(long, since),
     enabled: ready && long.length > 0,
     staleTime: 60 * 60_000,
-  }).data;
+  });
+  return { older: data, longer: data ? [] : long };
 }
 
 /** Manage routines: each with its schedule summary and current streak; add and edit from here. */
@@ -66,7 +67,7 @@ export function ManageRoutines({ routines, logs, today, weekStart }: ManageRouti
     () => [...routines].sort((a, b) => a.sort_order - b.sort_order),
     [routines],
   );
-  const older = useOlderDays(sorted, logs, today);
+  const { older, longer } = useOlderDays(sorted, logs, today);
   const active = sorted.filter((r) => isActive(r, today)).length;
   const editing = sorted.find((r) => r.id === editingId) ?? null;
 
@@ -132,7 +133,9 @@ export function ManageRoutines({ routines, logs, today, weekStart }: ManageRouti
                             )}
                             data-testid="streak"
                           >
-                            {streak > 0 ? `${streak}-day streak` : "No streak"}
+                            {streak > 0
+                              ? `${streak}${longer.includes(r.id) ? "+" : ""}-day streak`
+                              : "No streak"}
                           </span>
                         </button>
                       </li>

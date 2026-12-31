@@ -84,6 +84,12 @@ export function RoutineSheet({
     // Seed the form when the sheet opens; `today` changing mid-edit must not reset it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, routine]);
+  // What was missing may be there now: it is said again only when it is asked for again.
+  useEffect(() => setError(null), [name, type, total, start, end, frequency, weekdays, interval]);
+  const anew =
+    routine &&
+    (type !== routine.type ||
+      (type === "progress" && total !== "" && parseAmount(total) !== routine.total_amount));
 
   // A new routine starts "today". If the sheet was opened before the owner's time zone was
   // known, follow the corrected day as long as the date has not been chosen by hand.
@@ -253,6 +259,12 @@ export function RoutineSheet({
                 placeholder="glasses"
               />
             </div>
+          )}
+          {anew && (
+            <p className="text-footnote text-warning" role="status">
+              Another {type === routine.type ? "total" : "type"} clears what is recorded so far, and
+              the streak with it.
+            </p>
           )}
         </div>
 

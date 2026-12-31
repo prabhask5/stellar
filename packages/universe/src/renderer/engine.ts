@@ -86,6 +86,8 @@ const FASTEST_MS = 1000 / 60 - 4;
 const RESTING_MS = 1000 / 30 - 4;
 /** How long after the last sign of life the sky slows down. */
 const BUSY_MS = 900;
+/** So long a height stands still before the sky is drawn for it. */
+const RESIZE_REST_MS = 140;
 const BLACK: Rgb = [0, 0, 0];
 const CENTRE = new Float32Array(3);
 const UPRIGHT = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
@@ -192,6 +194,9 @@ export class Engine {
 
   private cssWidth = 1;
   private cssHeight = 1;
+  /** Another size is waited for, and from when on it counts. */
+  private resizing = false;
+  private resizeAt = 0;
   private dpr = 1;
   private width = 1;
   private height = 1;
@@ -326,11 +331,18 @@ export class Engine {
           message.dpr === this.dpr
         )
           return;
+        // A bar of the browser that folds away changes the height many times in a row: the
+        // picture stretches with it, and is drawn anew once the height stands still.
+        this.resizeAt =
+          message.width === this.cssWidth && message.dpr === this.dpr
+            ? this.clock() + RESIZE_REST_MS
+            : 0;
+        this.resizing = true;
         this.cssWidth = message.width;
         this.cssHeight = message.height;
         this.dpr = message.dpr;
-        this.resize();
-        this.invalidate();
+        if (this.resizeAt > 0) setTimeout(() => this.invalidate(), RESIZE_REST_MS + 1);
+        else this.invalidate();
         return;
       }
       case "page":
@@ -686,6 +698,7 @@ export class Engine {
   }
 
   private resize(): void {
+    this.resizing = false;
     const gl = this.gl;
     const size = bufferSize(
       this.cssWidth,
@@ -809,6 +822,8 @@ export class Engine {
     // The first frame after a pause is not a long frame. A slow device still gets real
     // time (up to half a second a frame), so a camera move takes as long there as anywhere.
     const dt = this.lastLive && live ? clamp(gap / 1000, 0, 0.5) : 0;
+    // Here and nowhere earlier: a canvas that gets a size is empty until something is drawn.
+    if (this.resizing && began >= this.resizeAt) this.resize();
     // What the frame before took is the gap without the pause after it.
     const took = Math.max(0, gap - this.rest);
     this.rest = dt > 0 ? restAfter(took) : 0;

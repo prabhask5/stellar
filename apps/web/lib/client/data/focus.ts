@@ -15,6 +15,7 @@ import { enqueue } from "../outbox";
 import { readMeta, serverNow } from "../session";
 import { undoable } from "../messages";
 import {
+  changed,
   currentUserId,
   hardDeleteRow,
   insertRow,
@@ -206,10 +207,15 @@ export type FocusSettingsPatch = Partial<
 >;
 
 export function updateFocusSettings(patch: FocusSettingsPatch): void {
+  const before = queryClient.getQueryData<FocusCache>(keys.focus)?.settings;
   queryClient.setQueryData<FocusCache>(keys.focus, (prev) =>
     prev ? { ...prev, settings: { ...prev.settings, ...patch } } : prev,
   );
-  enqueue({ kind: "update_singleton", table: "sp_focus_settings", patch });
+  enqueue({
+    kind: "update_singleton",
+    table: "sp_focus_settings",
+    ...changed(before ?? {}, patch),
+  });
   noticed("focus-settings", touched());
 }
 

@@ -145,7 +145,17 @@ export function DateSheet({
   required,
 }: DateSheetProps) {
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title={title} width={380}>
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      width={380}
+      footer={
+        <Button variant="primary" size="lg" block onClick={() => onOpenChange(false)}>
+          Save
+        </Button>
+      }
+    >
       <DatePicker
         value={value}
         onChange={onChange}
@@ -154,15 +164,6 @@ export function DateSheet({
         withTime={withTime}
         allowClear={!required}
       />
-      <Button
-        variant="primary"
-        size="lg"
-        block
-        className="mt-4"
-        onClick={() => onOpenChange(false)}
-      >
-        Save
-      </Button>
     </Sheet>
   );
 }

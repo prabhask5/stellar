@@ -164,11 +164,13 @@ function Featured({
         </span>
         <span className="sp-ink w-full md:w-auto">
           {c.today ? (
-            <span
-              data-testid="event-today"
-              className="flex h-[74px] items-center text-[34px] font-semibold leading-[38px] tracking-[-0.025em] text-accent md:h-[84px] md:px-6"
-            >
-              Today
+            <span className="sp-counts flex w-full md:w-auto" data-one="" data-testid="event-today">
+              <span
+                data-lead=""
+                className="sp-count flex h-[74px] flex-1 items-center justify-center text-[31px] font-semibold tracking-[-0.02em] text-accent md:h-[84px] md:px-9"
+              >
+                Today
+              </span>
             </span>
           ) : (
             <Tiles c={c} />
@@ -290,6 +292,7 @@ function EventSheet({
         <div className="flex flex-wrap items-center gap-2">
           <DateChip
             beside
+            required
             value={date}
             onChange={setDate}
             today={today}

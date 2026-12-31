@@ -35,11 +35,23 @@ async function slow(page: Page, path: string | RegExp): Promise<() => void> {
   });
   return () => let_go();
 }
+/** Its own size: under a finger it is drawn a little smaller. */
+const sizeOf = (key: Locator) =>
+  key.evaluate((el: HTMLElement) => ({ width: el.offsetWidth, height: el.offsetHeight }));
 /** It keeps its size, shows that it is under way, and takes no second press. */
 async function waiting(key: Locator, before: { width: number; height: number } | null) {
   await expect(key).toHaveAttribute("aria-busy", "true");
-  await expect(key.locator(".sp-orbiting")).toBeVisible();
-  const now = await key.boundingBox();
+  const mark = key.locator(".sp-orbiting");
+  await expect(mark).toBeVisible();
+  // An element of the page that moves inside a card gets a layer, and an iPhone loses the card for it.
+  const outside = await mark.evaluate(
+    (el) =>
+      el
+        .getAnimations({ subtree: true })
+        .filter((a) => !((a.effect as KeyframeEffect).target instanceof SVGElement)).length,
+  );
+  expect(outside, "what moves in the mark is part of its drawing").toBe(0);
+  const now = await sizeOf(key);
   expect(Math.abs((now?.width ?? 0) - (before?.width ?? 0))).toBeLessThan(1);
   expect(Math.abs((now?.height ?? 0) - (before?.height ?? 0))).toBeLessThan(1);
 }
@@ -48,7 +60,7 @@ test("a token that is made, and one that is stopped", async ({ page }) => {
   await page.goto("/settings#tokens");
   await hydrated(page);
   const make = page.getByRole("button", { name: "Make a token" });
-  const size = await make.boundingBox();
+  const size = await sizeOf(make);
   const made = await slow(page, "**/api/v1/tokens");
   let asked = 0;
   page.on("request", (r) => r.url().endsWith("/api/v1/tokens") && r.method() === "POST" && asked++);
@@ -60,7 +72,7 @@ test("a token that is made, and one that is stopped", async ({ page }) => {
   expect(asked).toBe(1);
 
   const stop = page.getByRole("button", { name: /^Stop it: / });
-  const small = await stop.boundingBox();
+  const small = await sizeOf(stop);
   const stopped = await slow(page, /\/api\/v1\/tokens\/.+/);
   await stop.click();
   await page.getByTestId("asking").getByRole("button", { name: "Stop it" }).click();
@@ -73,7 +85,7 @@ test("an export, a test of the connection, and signing out", async ({ page }) =>
   await page.goto("/settings#data");
   await hydrated(page);
   const out = page.getByRole("button", { name: "Export" });
-  let size = await out.boundingBox();
+  let size = await sizeOf(out);
   const exported = await slow(page, "**/api/v1/export");
   await out.click();
   await waiting(out, size);
@@ -83,7 +95,7 @@ test("an export, a test of the connection, and signing out", async ({ page }) =>
   await page.goto("/settings#connection");
   await hydrated(page);
   const look = page.getByRole("button", { name: "Test it" });
-  size = await look.boundingBox();
+  size = await sizeOf(look);
   const tested = await slow(page, "**/api/setup/connect");
   await look.click();
   await waiting(look, size);
@@ -93,7 +105,7 @@ test("an export, a test of the connection, and signing out", async ({ page }) =>
   await page.goto("/settings#devices");
   await hydrated(page);
   const leave = page.getByRole("button", { name: "Sign out here" });
-  size = await leave.boundingBox();
+  size = await sizeOf(leave);
   const left = await slow(page, "**/api/v1/auth/logout");
   await leave.click();
   await page.getByTestId("asking").getByRole("button", { name: "Sign out" }).click();

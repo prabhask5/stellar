@@ -67,12 +67,18 @@ export function createTask(input: NewTask, origin?: ScreenPoint): Task {
 /**
  * Creates a task due "today". Today is the owner's day, which needs their time zone; in
  * the first moments of the first launch on a device it may not be known yet, and the
- * device's day could be the wrong one. In that case the task is created as soon as the
- * settings arrive, with the right day.
+ * device's day could be the wrong one. In that case the task moves to the right one as
+ * soon as the settings are there.
  */
 export function createTaskForToday(input: Omit<NewTask, "due_date">, origin?: ScreenPoint): void {
-  if (zoneKnown()) createTask({ ...input, due_date: currentToday() }, origin);
-  else void whenZoneKnown().then(() => createTask({ ...input, due_date: currentToday() }, origin));
+  const day = currentToday();
+  const { id } = createTask({ ...input, due_date: day }, origin);
+  if (!zoneKnown())
+    void whenZoneKnown().then(() => {
+      const today = currentToday();
+      if (today !== day && findRow("sp_tasks", id)?.due_date === day)
+        updateTask(id, { due_date: today });
+    });
 }
 
 export type TaskPatch = Partial<

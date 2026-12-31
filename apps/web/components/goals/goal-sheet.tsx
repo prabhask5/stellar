@@ -38,6 +38,8 @@ export function GoalSheet({ open, onOpenChange, listId, goal: current = null }: 
     setUnit(goal?.unit ?? "");
     setError(null);
   }, [open, goal]);
+  // What was missing may be there now: it is said again only when it is asked for again.
+  useEffect(() => setError(null), [name, type, total]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();

@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import {
+  asAHand,
   ensureConfigured,
   expect,
   hydrated,
@@ -304,6 +305,7 @@ test.describe("focus", () => {
     await page.goto("/focus");
     await expect(page.getByTestId("blocking-card")).toContainText("No block lists yet.");
     await page.getByRole("button", { name: "Edit lists" }).click();
+    await asAHand(page);
     await page.getByRole("button", { name: "New block list" }).click();
     await page.getByRole("textbox", { name: "Name", exact: true }).fill("Social");
     await page.getByRole("button", { name: "Add block list" }).click();

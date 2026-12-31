@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { create } from "zustand";
 
-/** What is asked before something that can't be undone. What can be undone does not ask. */
+/** What is asked before something that can't be undone, or that takes much else with it. The rest does not ask. */
 export interface Question {
   question: string;
   /** What happens, in a line. */

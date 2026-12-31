@@ -7,8 +7,8 @@ import {
   nextScheduledDates,
   type RoutineSchedule,
   scheduleSummary,
-  validateSchedule,
 } from "@stellar/shared/recurrence";
+import { validateSchedule } from "@stellar/shared/schedule-check";
 
 const base: RoutineSchedule = {
   start_date: "2026-11-21",

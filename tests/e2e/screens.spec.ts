@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 import { seed } from "../support/seed";
 import {
   DATABASE_URL,
+  asAHand,
   ensureConfigured,
   expect,
   hydrated,
@@ -234,6 +235,7 @@ test.describe("screens", () => {
     });
     await step("routines/manage+sheet", async () => {
       await page.getByRole("button", { name: /Manage routines/ }).click();
+      await asAHand(page);
       await page.getByRole("button", { name: "New routine" }).click();
       await expect(page.getByTestId("routine-sheet")).toBeVisible();
     });

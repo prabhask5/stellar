@@ -91,6 +91,7 @@ vi.mock("@web/lib/client/supabase", () => ({
 vi.mock("@web/lib/client/session", () => ({
   getSession: () => Promise.resolve({ userId: "user-1", accessToken: "t" }),
   serverNow: () => now,
+  setServerSkew: () => {},
 }));
 
 const {
@@ -100,12 +101,12 @@ const {
   flush,
   hasPending,
   hasPendingFor,
-  merge,
   opRowKey,
   pendingOps,
   replayWaiting,
   resetOutbox,
 } = await import("@web/lib/client/outbox");
+const { merge } = await import("@web/lib/client/merge");
 const { readKept } = await import("@web/lib/client/kept");
 const { useSync } = await import("@web/lib/client/sync-store");
 
@@ -156,7 +157,7 @@ describe("outbox", () => {
       "upsert",
       "update",
       "delete",
-      "rpc:sp_timer_action",
+      "rpc:sp_timer_replay",
     ]);
     expect(settled).toEqual(["insert", "update", "delete", "timer"]);
     expect(pendingOps()).toHaveLength(0);
@@ -233,9 +234,51 @@ describe("outbox", () => {
     const { at } = pendingOps()[0]!;
     await drain();
     expect(calls[0]).toMatchObject({
-      method: "rpc:sp_timer_action",
-      args: [{ p_action: "start", p_expected_version: 4, p_at: new Date(at).toISOString() }],
+      method: "rpc:sp_timer_replay",
+      args: [{ p_presses: [{ action: "start", version: 4, at: new Date(at).toISOString() }] }],
     });
+  });
+
+  it("sends the presses that waited in one, up to a change of the phases", async () => {
+    failNext = { message: "TypeError: Failed to fetch" };
+    enqueue({ kind: "timer", action: "start", expectedVersion: 4 });
+    enqueue({ kind: "insert", table: "sp_tasks", row: { id: "a" } });
+    enqueue({ kind: "timer", action: "pause", expectedVersion: 5 });
+    enqueue({ kind: "update_singleton", table: "sp_focus_settings", patch: { focus_min: 30 } });
+    enqueue({ kind: "timer", action: "resume", expectedVersion: 6 });
+    await vi.waitFor(() => expect(useSync.getState().online).toBe(false));
+    calls.length = 0;
+    await drain();
+    const sent = calls
+      .filter((c) => c.method === "rpc:sp_timer_replay")
+      .map((c) => (c.args[0] as { p_presses: { action: string }[] }).p_presses);
+    expect(sent.map((all) => all.map((p) => p.action))).toEqual([["start", "pause"], ["resume"]]);
+    expect(pendingOps()).toHaveLength(0);
+  });
+
+  it("keeps the order in which things were done, whatever the clock is set to", async () => {
+    failNext = { message: "TypeError: Failed to fetch" };
+    enqueue({ kind: "insert", table: "sp_tasks", row: { id: "a" } });
+    now -= 6_000;
+    enqueue({ kind: "update", table: "sp_tasks", id: "a", patch: { completed: true } });
+    const [first, second] = pendingOps();
+    expect(second!.seq!).toBeGreaterThan(first!.seq!);
+    await drain();
+  });
+
+  it("gives a routine's day its time only when it waited, and not behind a write of our own", async () => {
+    failNext = { message: "TypeError: Failed to fetch" };
+    const log = { kind: "log", routine_id: "r", date: "2026-11-21", completed: null } as const;
+    enqueue({ ...log, amount: 1 });
+    enqueue({ ...log, amount: 2 });
+    await vi.waitFor(() => expect(useSync.getState().online).toBe(false));
+    calls.length = 0;
+    now += 20_000;
+    await drain();
+    expect(calls.map((c) => c.args[0])).toEqual([
+      expect.objectContaining({ p_amount: 1, p_at: new Date(1_000_000).toISOString() }),
+      expect.not.objectContaining({ p_at: expect.anything() }),
+    ]);
   });
 
   it("keeps the rows beside what waits, and puts them back when the app is opened again", async () => {
@@ -272,7 +315,10 @@ describe("outbox", () => {
     expect(calls[1]).toMatchObject({
       table: "sp_settings",
       method: "update",
-      filters: [["eq", "user_id", "user-1"]],
+      filters: [
+        ["eq", "user_id", "user-1"],
+        ["lte", "updated_at", expect.any(String)],
+      ],
     });
     expect(calls[2]).toMatchObject({ method: "rpc:sp_goal_increment" });
   });

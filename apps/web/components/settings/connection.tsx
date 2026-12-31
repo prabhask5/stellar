@@ -533,7 +533,7 @@ function Hands({ told, report }: { told: Told | undefined; report: () => string 
           ))}
         </ul>
       )}
-      <div className="mt-3.5 grid grid-cols-2 gap-2.5">
+      <div className="mt-3.5 grid grid-cols-2 gap-2.5 max-[359px]:grid-cols-1">
         <Key waits={busy === "test"} disabled={busy === "tables"} onClick={() => void test()}>
           Test it
         </Key>
@@ -547,7 +547,7 @@ function Hands({ told, report }: { told: Told | undefined; report: () => string 
           Update the tables
         </Key>
         <Key
-          className="col-span-2"
+          className="col-span-full"
           onClick={() => copy(report(), () => setSaid("The report is copied."))}
         >
           Copy a report

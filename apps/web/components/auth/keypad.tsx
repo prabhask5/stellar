@@ -204,7 +204,7 @@ export function useCountdown(until: number | undefined, onOver?: () => void): nu
 /** How long to wait: to the second, for as long as somebody would stay for it. */
 export function waitWords(seconds: number): string {
   if (seconds < 60) return seconds === 1 ? "a second" : `${Math.max(1, seconds)} seconds`;
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} minutes`;
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 export const tooMany = (seconds: number): string =>
   `Too many tries. Again in ${waitWords(seconds)}.`;

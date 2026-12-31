@@ -3,7 +3,7 @@ import { createStore, del, entries, promisifyRequest, set, setMany } from "idb-k
 import type { CollectionTable } from "./cache";
 import { keep, loadKept, type Twice, whatIs, WORDS } from "./kept";
 import { recordSync } from "./diagnostics";
-import { getSession, serverNow } from "./session";
+import { getSession, serverNow, setServerSkew } from "./session";
 import { getSupabase } from "./supabase";
 import { useSync } from "./sync-store";
 
@@ -42,11 +42,16 @@ export type Op =
       was?: Record<string, unknown>;
       /** `updated_at` of the row as this device knew it. */
       base?: string;
+      /** Whatever was done to the row since: Undo is meant as it is pressed. */
+      always?: boolean;
     }
   | {
       kind: "update_singleton";
       table: "sp_settings" | "sp_focus_settings";
       patch: Record<string, unknown>;
+      /** As above. (What waits from an earlier version has neither.) */
+      was?: Record<string, unknown>;
+      base?: string;
     }
   | { kind: "delete"; table: CollectionTable; id: string }
   | {
@@ -110,6 +115,8 @@ const RETRY_MOST_MS = 30_000;
 /** A server that keeps answering 5xx for the same operation gets this many attempts. */
 const MAX_SERVER_TRIES = 8;
 const BUSY_RETRY_MS = 1500;
+/** What waited this long goes by when it was done: something else may have been done elsewhere since. */
+const LATE_MS = 15_000;
 const CONFLICT = Symbol("conflict");
 
 /**
@@ -129,7 +136,9 @@ let flushing = false;
 let loaded: Promise<void> | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryDelay = RETRY_FIRST_MS;
-let seqCounter = 0;
+let lastSeq = 0;
+/** The server answers, and says that it can't just now: it is not asked sooner than planned for all that. */
+let refrains = false;
 /** Ids settled by any tab, so a late read of the store cannot bring them back. */
 const settledIds = new Set<string>();
 
@@ -287,8 +296,9 @@ export function sendAgain({ op }: QueuedOp): void {
 
 export function enqueue(op: Op): QueuedOp {
   const at = serverNow();
-  seqCounter = (seqCounter + 1) % 1000;
-  const item: QueuedOp = { id: newId(), at, op, seq: at * 1000 + seqCounter };
+  // The clock may be set right meanwhile, and back: what is done later still comes later.
+  lastSeq = Math.max(at * 1000, lastSeq + 1, (queue.at(-1)?.seq ?? 0) + 1);
+  const item: QueuedOp = { id: newId(), at, op, seq: lastSeq };
   if (!isDemo()) safely(() => (item.after = handlers.snapshot?.(opRowKeys(op))));
   // Demo mode: the change has already been applied on screen, and that is all there is to
   // it. Nothing is queued, stored or sent. Offline it is counted, for the marks that shows.
@@ -345,64 +355,20 @@ interface UntypedFilter extends PromiseLike<PgResult> {
   maybeSingle(): PromiseLike<PgResult>;
 }
 
-const same = (a: unknown, b: unknown): boolean =>
-  a === b ||
-  JSON.stringify(a ?? null) === JSON.stringify(b ?? null) ||
-  // A time may be written in two ways.
-  (typeof a === "string" &&
-    typeof b === "string" &&
-    /^\d{4}-\d\d-\d\d[T ]/.test(a) &&
-    Date.parse(a) === Date.parse(b));
-
-/**
- * Two devices changed a row that neither knew of. Gives what of our change still has to be
- * written, and the words that both of them wrote.
- */
-export function merge(
-  item: QueuedOp & { op: Extract<Op, { kind: "update" }> },
-  now: Record<string, unknown>,
-): { patch: Record<string, unknown>; twice: Twice[] } {
-  const { patch: wanted, was, table, id } = item.op;
-  const later = item.at >= Date.parse(String(now.updated_at ?? 0));
-  const patch: Record<string, unknown> = {};
-  const twice: Twice[] = [];
-  for (const [column, mine] of Object.entries(wanted)) {
-    const theirs = now[column];
-    if (same(mine, theirs)) continue;
-    // Only we changed it. (An operation from before there was a `was` goes by the time alone.)
-    if (was && column in was && same(was[column], theirs)) {
-      patch[column] = mine;
-      continue;
-    }
-    if (later) patch[column] = mine;
-    if (WORDS.has(column) && (theirs || mine))
-      twice.push({
-        id: `${item.id}:${column}`,
-        kind: "twice",
-        at: item.at,
-        what: whatIs(table),
-        table,
-        row: id,
-        column,
-        stands: String((later ? mine : theirs) ?? ""),
-        other: String((later ? theirs : mine) ?? ""),
-        mine: !later,
-      });
-  }
-  return { patch, twice };
-}
-
 const MERGE_TRIES = 4;
 async function update(
   db: Untyped,
-  item: QueuedOp & { op: Extract<Op, { kind: "update" }> },
+  item: QueuedOp & { op: Extract<Op, { kind: "update" | "update_singleton" }> },
 ): Promise<unknown> {
   const { op } = item;
+  const [column, value] =
+    op.kind === "update" ? ["id", op.id] : ["user_id", (await getSession()).userId];
   let patch = op.patch;
-  let guard = item.chained ? null : (op.base ?? new Date(item.at).toISOString());
+  const free = item.chained || (op.kind === "update" && op.always);
+  let guard = free ? null : (op.base ?? new Date(item.at).toISOString());
   let twice: Twice[] = [];
   for (let n = 0; n < MERGE_TRIES; n++) {
-    let q = db.from(op.table).update(patch).eq("id", op.id);
+    let q = db.from(op.table).update(patch).eq(column, value);
     // What was changed on another device meanwhile must not be written over unseen.
     if (guard) q = q.lte("updated_at", guard);
     const row = unwrap(await q.select().maybeSingle());
@@ -410,7 +376,7 @@ async function update(
       if (twice.length) safely(() => handlers.onTwice?.(item, twice));
       return row;
     }
-    const now = unwrap(await db.from(op.table).select().eq("id", op.id).maybeSingle()) as Record<
+    const now = unwrap(await db.from(op.table).select().eq(column, value).maybeSingle()) as Record<
       string,
       unknown
     > | null;
@@ -431,7 +397,7 @@ async function update(
       if (wrote) throw new OpError("It was deleted on another device.", null, 409);
       return CONFLICT;
     }
-    ({ patch, twice } = merge(item, now));
+    ({ patch, twice } = (await import("./merge")).merge(item, now));
     if (Object.keys(patch).length === 0) {
       // Nothing of ours is left to write: it was sent already, or theirs is the later one.
       if (twice.length) safely(() => handlers.onTwice?.(item, twice));
@@ -443,17 +409,43 @@ async function update(
   throw new OpError("The row keeps changing.", null, 503);
 }
 
+type Press = QueuedOp & { op: Extract<Op, { kind: "timer" }> };
+/**
+ * The presses of the timer that wait, up to a change of how long its phases are. They go in one: sent one by
+ * one, the server would end a phase between two of them that was paused long ago.
+ */
+function presses(first: QueuedOp): Press[] {
+  const end = queue.findIndex(({ op }) => "table" in op && op.table === "sp_focus_settings");
+  const until = end > queue.indexOf(first) ? end : queue.length;
+  return queue.slice(0, until).filter((each): each is Press => each.op.kind === "timer");
+}
+
 /** The timer goes by when it was pressed, which may be long ago: with no signal it ran on here. */
-async function timer(
-  db: Untyped,
-  item: QueuedOp,
-  op: Extract<Op, { kind: "timer" }>,
-): Promise<unknown> {
-  const args = { p_action: op.action, p_expected_version: op.expectedVersion };
-  const res = await db.rpc("sp_timer_action", { ...args, p_at: new Date(item.at).toISOString() });
+async function timer(db: Untyped, all: Press[]): Promise<unknown> {
+  const sentAt = Date.now();
+  const res = await db.rpc("sp_timer_replay", {
+    p_presses: all.map(({ at, op }) => ({
+      action: op.action,
+      version: op.expectedVersion,
+      at: new Date(at).toISOString(),
+    })),
+  });
+  if (res.error?.code !== "PGRST202") {
+    const answer = unwrap(res) as { server_time?: string } | null;
+    // The clock on the page goes by the server's.
+    if (answer?.server_time) setServerSkew(answer.server_time, sentAt);
+    return answer;
+  }
   // A database that has not run the migration yet goes by its own clock.
-  if (res.error?.code === "PGRST202") return unwrap(await db.rpc("sp_timer_action", args));
-  return unwrap(res);
+  let result: unknown;
+  for (const { op } of all)
+    result = unwrap(
+      await db.rpc("sp_timer_action", {
+        p_action: op.action,
+        p_expected_version: op.expectedVersion,
+      }),
+    );
+  return result;
 }
 
 /** Whether the server answers at all: then it is the one operation that it can't do. */
@@ -481,29 +473,30 @@ async function execute(item: QueuedOp): Promise<unknown> {
           .maybeSingle(),
       );
     case "update":
+    case "update_singleton":
       return update(db, item as QueuedOp & { op: typeof op });
-    case "update_singleton": {
-      const { userId } = await getSession();
-      return unwrap(
-        await db.from(op.table).update(op.patch).eq("user_id", userId).select().maybeSingle(),
-      );
-    }
     case "delete":
       return unwrap(await db.from(op.table).delete().eq("id", op.id));
     case "log": {
+      const args = {
+        p_routine_id: op.routine_id,
+        p_date: op.date,
+        p_completed: op.completed,
+        p_amount: op.amount,
+      };
+      const late = !item.chained && serverNow() - item.at > LATE_MS;
+      const res = await db.rpc(
+        "sp_routine_log_set",
+        late ? { ...args, p_at: new Date(item.at).toISOString() } : args,
+      );
       const row = unwrap(
-        await db.rpc("sp_routine_log_set", {
-          p_routine_id: op.routine_id,
-          p_date: op.date,
-          p_completed: op.completed,
-          p_amount: op.amount,
-        }),
+        res.error?.code === "PGRST202" ? await db.rpc("sp_routine_log_set", args) : res,
       );
       // No row: the routine was deleted on another device.
       return missingRow(row) ? CONFLICT : row;
     }
     case "timer":
-      return timer(db, item, op);
+      return timer(db, presses(item));
     case "rpc": {
       if (!op.opIdArg) return unwrap(await db.rpc(op.fn, op.args));
       const res = await db.rpc(op.fn, { ...op.args, [op.opIdArg]: item.id });
@@ -594,11 +587,19 @@ function settle(
   queue = queue.filter((q) => q.id !== item.id);
   settledIds.add(item.id);
   const chained: QueuedOp[] = [];
-  if (outcome === "ok" && (item.op.kind === "insert" || item.op.kind === "update")) {
+  if (outcome === "ok" && ["insert", "update", "update_singleton", "log"].includes(item.op.kind)) {
     // Our write moved the row's updated_at; what we queued behind it is still our newest intent.
     const keys = opRowKeys(item.op);
+    // A routine that is changed takes its days along.
+    const days =
+      item.op.kind === "update" && item.op.table === "sp_routines"
+        ? `sp_routine_logs:${item.op.id}:`
+        : null;
     for (const later of queue) {
-      if (!later.chained && opRowKeys(later.op).some((k) => keys.includes(k))) {
+      if (
+        !later.chained &&
+        opRowKeys(later.op).some((k) => keys.includes(k) || (days && k.startsWith(days)))
+      ) {
         later.chained = true;
         chained.push(later);
       }
@@ -643,15 +644,21 @@ async function run(): Promise<void> {
     }
     const item = queue[0] as QueuedOp;
     try {
+      const together = item.op.kind === "timer" ? presses(item) : [item];
       const result = await execute(item);
       retryDelay = RETRY_FIRST_MS;
+      refrains = false;
       authRetried = false;
       if (!useSync.getState().online) useSync.setState({ online: true });
       recordSync(result === CONFLICT ? "conflict" : "ok");
-      if (result === CONFLICT) settle(item, "conflict");
-      else settle(item, "ok", result);
+      // Of several presses there is one answer: the last one has it.
+      const last = together.pop() as QueuedOp;
+      for (const each of together) settle(each, "ok");
+      if (result === CONFLICT) settle(last, "conflict");
+      else settle(last, "ok", result);
     } catch (err) {
       const failure = classifyFailure(err);
+      refrains = failure === "server" || ((err as { status?: number | null }).status ?? 0) > 0;
       if (failure === "network") {
         useSync.setState({ online: false });
         scheduleRetry();
@@ -660,6 +667,7 @@ async function run(): Promise<void> {
       if (failure === "auth") {
         // Never drop a change over a session problem: refresh once, then wait.
         if (authRetried) {
+          useSync.setState({ online: false });
           scheduleRetry();
           return;
         }
@@ -682,6 +690,7 @@ async function run(): Promise<void> {
           return;
         }
       }
+      refrains = false;
       recordSync(failure === "gone" ? "conflict" : "rejected");
       if (failure === "gone") settle(item, "conflict");
       // The server refused this change for good: it is kept, and the page shows what there is.
@@ -778,6 +787,9 @@ if (channel) {
     if (mine || msg.outcome === "ok") dispatch(msg.item, msg.outcome, msg.result, msg.error);
   };
 }
+
+/** Whether the server has just said that it can't: what else it answers does not make that untrue. */
+export const isRefraining = (): boolean => refrains && queue.length > 0;
 
 /** Tries at once, however long the next try was to wait. */
 export function sendNow(): void {

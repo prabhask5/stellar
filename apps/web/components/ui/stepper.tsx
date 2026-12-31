@@ -37,6 +37,8 @@ export function Stepper({
 }: StepperProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  /** Done by the keyboard: it stays where the number is. */
+  const back = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const hold = useRef<{
     timer: ReturnType<typeof setTimeout> | null;
@@ -138,16 +140,25 @@ export function Stepper({
               aria-label={`${label} amount`}
               value={draft}
               onChange={(e) => setDraft(e.target.value.replace(/[^\d.,]/g, ""))}
+              onFocus={(e) => e.currentTarget.select()}
               onBlur={commit}
               onKeyDown={(e) => {
                 if (e.key === "Enter") commit();
                 if (e.key === "Escape") setEditing(false);
+                if (e.key !== "Enter" && e.key !== "Escape") return;
+                back.current = true;
+                // The number has the focus by then, and would be pressed by the same Enter.
+                e.preventDefault();
               }}
               className="w-16 bg-transparent px-1 text-center text-fg outline-none tnum"
             />
           ) : (
             <button
               type="button"
+              ref={(el) => {
+                if (el && back.current) el.focus({ preventScroll: true });
+                back.current = false;
+              }}
               aria-label={`${label}: ${formatAmount(value)}${unit ? ` ${unit}` : ""}. Tap to type a value`}
               disabled={!onSet}
               onClick={() => {

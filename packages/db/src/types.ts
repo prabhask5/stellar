@@ -1096,6 +1096,7 @@ export type Database = {
       sp_routine_log_set: {
         Args: {
           p_amount?: number
+          p_at?: string
           p_completed?: boolean
           p_date: string
           p_routine_id: string
@@ -1174,6 +1175,7 @@ export type Database = {
         Args: { p_action: string; p_expected_version: number; p_at?: string }
         Returns: Json
       }
+      sp_timer_replay: { Args: { p_presses: Json }; Returns: Json }
       sp_sync: { Args: { p_since?: string }; Returns: Json }
       sp_today: { Args: Record<PropertyKey, never>; Returns: string }
     }

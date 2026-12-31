@@ -88,10 +88,14 @@ export const settings: Journey = {
     {
       says: "Another day an old device is gone, and one says no.",
       does: async (h) => {
-        for (const pushTest of ["outdated", "refused"] as const) {
+        for (const [pushTest, said] of [
+          ["outdated", "outdated registration"],
+          ["refused", "refused by"],
+        ] as const) {
           h.world({ pushTest });
           await h.tap("Send");
-          await h.wait(3400);
+          await h.until(says(said));
+          await h.wait(3000);
         }
       },
       passed: nothing,

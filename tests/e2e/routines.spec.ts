@@ -1,5 +1,14 @@
 import type { Page } from "@playwright/test";
-import { ensureConfigured, expect, isTouch, signIn, sql, test, wipeData } from "./support/helpers";
+import {
+  asAHand,
+  ensureConfigured,
+  expect,
+  isTouch,
+  signIn,
+  sql,
+  test,
+  wipeData,
+} from "./support/helpers";
 
 const OWNER = "(select id from auth.users where email = 'owner@stellar.local')";
 const TODAY = `sp__today(${OWNER})`;
@@ -37,7 +46,9 @@ async function seedSample(): Promise<void> {
 
 async function openManage(page: Page): Promise<void> {
   const toggle = page.getByRole("button", { name: /Manage routines/ });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  if ((await toggle.getAttribute("aria-expanded")) === "true") return;
+  await toggle.click();
+  await asAHand(page);
 }
 
 async function addRoutine(
@@ -212,6 +223,7 @@ test.describe("routines", () => {
       await expect(preview).toContainText("Use an interval of at least 2 days.");
       await sheet.getByLabel("Interval in days").fill("3");
       await expect(preview).toContainText("Every 3 days · next 14 dates");
+      await asAHand(page);
       await sheet.getByRole("radio", { name: "Progress" }).click();
       await sheet.getByRole("textbox", { name: "Daily total" }).fill("30");
       await sheet.getByRole("textbox", { name: "Unit" }).fill("minutes");

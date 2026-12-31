@@ -161,6 +161,13 @@ describe("site patterns", () => {
     }
   });
 
+  it("takes a domain with letters of its own as browsers send it", () => {
+    expect(normalizeSitePattern("https://www.Müller.de/a")).toEqual({
+      ok: true,
+      value: "xn--mller-kva.de",
+    });
+  });
+
   it("matches the domain and every subdomain, nothing else", () => {
     expect(hostMatchesPattern("youtube.com", "youtube.com")).toBe(true);
     expect(hostMatchesPattern("music.youtube.com", "youtube.com")).toBe(true);

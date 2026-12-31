@@ -68,6 +68,8 @@ const ICON = {
 // ── connect ─────────────────────────────────────────────────────────────────
 /** What was typed, for whoever looks at the settings in between. */
 let typed = "";
+const cxWaits = (className: string, waits: boolean) =>
+  waits ? `${className} sp-waits` : className;
 function Connect({ reconnect }: { reconnect: Connection | null }) {
   const [url, setUrl] = useState(reconnect?.appUrl ?? typed);
   useEffect(() => void (typed = url), [url]);
@@ -146,7 +148,7 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
   if (!found) {
     const submit = (e: FormEvent) => {
       e.preventDefault();
-      void find(url);
+      if (!busy) void find(url);
     };
     return (
       <form className="find" onSubmit={submit}>
@@ -170,10 +172,12 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
         />
         <button
           type="submit"
-          className="btn btn--primary btn--block find__go"
-          disabled={busy || !url.trim()}
+          className={cxWaits("btn btn--primary btn--block find__go", busy)}
+          aria-busy={busy || undefined}
+          disabled={!url.trim()}
         >
-          {busy ? "Looking for it" : "Connect"}
+          Connect
+          {busy && <Orbiting />}
         </button>
         <p className="error" role="alert">
           {error}
@@ -223,11 +227,13 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
       {length === null && (
         <button
           type="button"
-          className="btn btn--primary btn--block"
-          disabled={busy || passcode.length < 6}
+          className={cxWaits("btn btn--primary btn--block", busy)}
+          aria-busy={busy || undefined}
+          disabled={passcode.length < 6}
           onClick={() => void connect(passcode)}
         >
-          {busy ? "Connecting" : "Connect"}
+          Connect
+          {busy && <Orbiting />}
         </button>
       )}
       {reconnect ? (
@@ -364,6 +370,13 @@ function Timer({
   const [busy, setBusy] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { state, settings, blocking } = snapshot;
+  // The signal is back, or the timer went on anyway: what was said is over.
+  useEffect(() => {
+    const over = () => setError(null);
+    over();
+    window.addEventListener("online", over);
+    return () => window.removeEventListener("online", over);
+  }, [state.version, status]);
 
   const act = async (action: Action) => {
     if (busy) return;

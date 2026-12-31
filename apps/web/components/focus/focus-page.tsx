@@ -135,7 +135,16 @@ export function FocusPage() {
     const onChange = () => {
       if (!document.fullscreenElement) setFullscreen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && exitFullscreen();
+    overlay.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return exitFullscreen();
+      // What is not to be seen is not to be reached either.
+      if (e.key !== "Tab" || document.querySelector('[role="alertdialog"]')) return;
+      const all = [...(overlay.current?.querySelectorAll<HTMLElement>("button:enabled") ?? [])];
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      e.preventDefault();
+      all[(at + (e.shiftKey ? (at < 0 ? 0 : -1) : 1) + all.length) % all.length]?.focus();
+    };
     document.addEventListener("fullscreenchange", onChange);
     window.addEventListener("keydown", onKey);
     return () => {
@@ -242,9 +251,10 @@ export function FocusPage() {
             aria-modal="true"
             aria-label="Fullscreen timer"
             data-focus-fullscreen=""
+            tabIndex={-1}
             data-break={state.phase !== "focus" || undefined}
             // Just the ring over the sky: the page steps out of the way (see `data-fullscreen`).
-            className="sp-focus fixed inset-0 z-[55] flex flex-col items-center justify-center gap-10 animate-fade"
+            className="sp-focus outline-none fixed inset-0 z-[55] flex flex-col items-center justify-center gap-10 animate-fade"
             style={{
               paddingTop: "var(--sat)",
               paddingBottom: "var(--sab)",

@@ -4,6 +4,7 @@ import { noticed } from "@stellar/universe/bus";
 import { enqueue } from "../outbox";
 import { undoable } from "../messages";
 import {
+  changed,
   currentUserId,
   hardDeleteRow,
   insertRow,
@@ -30,11 +31,12 @@ export type SettingsPatch = Partial<
 >;
 
 export function updateSettings(patch: SettingsPatch): void {
+  const before = queryClient.getQueryData<Settings>(keys.settings);
   queryClient.setQueryData<Settings>(keys.settings, (prev) =>
     prev ? { ...prev, ...patch } : prev,
   );
   if (patch.timezone) rememberTimeZone(patch.timezone);
-  enqueue({ kind: "update_singleton", table: "sp_settings", patch });
+  enqueue({ kind: "update_singleton", table: "sp_settings", ...changed(before ?? {}, patch) });
   noticed("settings", touched());
 }
 

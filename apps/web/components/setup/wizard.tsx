@@ -434,7 +434,7 @@ function Connect({
           >
             <span
               className={cx(
-                "relative grid size-[22px] shrink-0 place-items-center rounded-full border-2",
+                "relative grid size-[22px] shrink-0 place-items-center rounded-full border-2 [--sp-orbit-after:0s] [--sp-orbit-width:33px]",
                 ticks[i]
                   ? "border-fg-2 text-success"
                   : busy && (i === 0 || ticks[i - 1])

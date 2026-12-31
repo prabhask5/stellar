@@ -532,3 +532,10 @@ export async function waitForSavedCache(page: Page, collections: string[]): Prom
     )
     .toEqual([]);
 }
+
+/**
+ * A second press this soon after the first, and on the same spot of the screen, is not heard by what has
+ * only just come there (lib/client/twice.ts). Where a test presses two things that a page has scrolled to
+ * the same spot, it leaves the time between them that a hand needs.
+ */
+export const asAHand = (page: Page) => page.waitForTimeout(450);

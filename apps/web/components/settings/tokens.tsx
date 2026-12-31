@@ -9,6 +9,7 @@ import { RowsSkeleton } from "@/components/ui/skeleton";
 import { api, ApiRequestError } from "@/lib/client/api";
 import { askFirst } from "@/lib/client/ask-first";
 import { keys } from "@/lib/client/cache";
+import { isAway } from "@/lib/client/data/away";
 import { useReady } from "@/lib/client/data/hooks";
 import { rowGoes, useWaits } from "@/lib/client/waits";
 import { Copies } from "./copies";
@@ -62,7 +63,9 @@ function Made({ made }: { made: ApiTokenCreated }) {
 /** What an iPhone app, a Shortcut or another program of the owner's calls the API with. */
 export function Tokens() {
   const client = useQueryClient();
-  const { data, isError } = useTokens();
+  const tokens = useTokens();
+  const { data } = tokens;
+  const away = isAway(tokens);
   const [name, setName] = useState("");
   const [made, setMade] = useState<ApiTokenCreated | null>(null);
   const [said, setSaid] = useState("");
@@ -97,19 +100,21 @@ export function Tokens() {
       verb: "Stop it",
     });
     if (!sure) return;
-    try {
-      await under(token.id, () => api(`${PATH}/${token.id}`, { method: "DELETE" }));
-    } catch (error) {
-      // Stopped on another device already: that is what was wanted.
-      if (!(error instanceof ApiRequestError && error.code === "not_found"))
-        return setSaid(
-          error instanceof ApiRequestError ? error.message : "The token could not be stopped.",
-        );
-    }
-    setSaid("");
-    await rowGoes(rows.current?.querySelector(`[data-row="${token.id}"]`), () => {
-      put((tokens) => tokens.filter((t) => t.id !== token.id));
-      if (made?.id === token.id) setMade(null);
+    await under(token.id, async () => {
+      try {
+        await api(`${PATH}/${token.id}`, { method: "DELETE" });
+      } catch (error) {
+        // Stopped on another device already: that is what was wanted.
+        if (!(error instanceof ApiRequestError && error.code === "not_found"))
+          return setSaid(
+            error instanceof ApiRequestError ? error.message : "The token could not be stopped.",
+          );
+      }
+      setSaid("");
+      await rowGoes(rows.current?.querySelector(`[data-row="${token.id}"]`), () => {
+        put((tokens) => tokens.filter((t) => t.id !== token.id));
+        if (made?.id === token.id) setMade(null);
+      });
     });
   };
 
@@ -120,7 +125,7 @@ export function Tokens() {
         in your planner.
       </Say>
       {made && <Made key={made.id} made={made} />}
-      {!data && !isError && <RowsSkeleton rows={2} />}
+      {!data && !away && <RowsSkeleton rows={2} />}
       {data && data.data.length > 0 && (
         <div ref={rows} data-testid="api-tokens">
           <Rows label="API tokens">
@@ -165,7 +170,7 @@ export function Tokens() {
         </Key>
       </form>
       <Note live>
-        {said || (isError ? "Your server keeps the tokens, and it can’t be reached just now." : "")}
+        {said || (away ? "Your server keeps the tokens, and it can’t be reached just now." : "")}
       </Note>
     </>
   );

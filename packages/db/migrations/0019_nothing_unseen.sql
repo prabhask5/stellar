@@ -1,5 +1,15 @@
--- Stellar · 0019 · nothing goes unseen: a deleted list takes nothing in, the timer goes by when
--- it was pressed, and an import counts what is new.
+-- Stellar · 0019 · nothing goes unseen: a deleted list takes nothing in, what was done with no
+-- signal counts from when it was done, and an import counts what is new.
+
+-- ── when it was done ───────────────────────────────────────────────────────
+-- Ticked with no signal, it was done then, and not when the signal was back: that can be another day.
+create or replace function public.sp__done_at(p_said timestamptz, p_before timestamptz)
+returns timestamptz language sql stable set search_path = public, pg_temp as $fn$
+  select case when p_said is distinct from p_before and p_said between now() - interval '30 days' and now()
+              then p_said else now() end;
+$fn$;
+revoke all on function public.sp__done_at(timestamptz, timestamptz) from public, anon;
+grant execute on function public.sp__done_at(timestamptz, timestamptz) to authenticated, service_role;
 
 -- ── deleted lists ──────────────────────────────────────────────────────────
 -- A task or goal written with no signal, for a list that was deleted elsewhere meanwhile, was stored in
@@ -39,7 +49,7 @@ begin
       new.completed_at := null;
     end if;
   elsif new.completed is distinct from old.completed then
-    new.completed_at := case when new.completed then now() else null end;
+    new.completed_at := case when new.completed then public.sp__done_at(new.completed_at, old.completed_at) else null end;
   elsif not new.completed then
     new.completed_at := null;
   else
@@ -95,7 +105,8 @@ begin
 
   if new.completed and not v_was_completed then
     -- What is brought in from a file was completed when the file says.
-    new.completed_at := case when tg_op = 'INSERT' then coalesce(new.completed_at, now()) else now() end;
+    new.completed_at := case when tg_op = 'INSERT' then coalesce(new.completed_at, now())
+      else public.sp__done_at(new.completed_at, old.completed_at) end;
   elsif not new.completed then
     new.completed_at := null;
   elsif tg_op = 'UPDATE' then
@@ -114,34 +125,111 @@ end;
 $fn$;
 
 -- ── the timer ──────────────────────────────────────────────────────────────
--- A press that arrives late says when it was. Without that a focus done with no signal began anew when
--- the signal was back, and was recorded nowhere.
-drop function if exists public.sp_timer_action(text, bigint);
-create or replace function public.sp_timer_action(p_action text, p_expected_version bigint, p_at timestamptz default null)
+-- A press that arrives late says when it was, and all that waited are taken in one go: between two of them
+-- the scheduler would end a phase that was paused long ago. `p_presses` is a list of
+-- {"action", "version", "at"}, in order; the first that is refused ends it.
+create or replace function public.sp_timer_replay(p_presses jsonb)
 returns jsonb language plpgsql volatile security definer set search_path = public, pg_temp as $fn$
 declare
   v_user uuid := auth.uid();
-  v_now timestamptz := clock_timestamp();
-  v_at timestamptz := v_now;
+  v_press jsonb;
+  v_now timestamptz;
+  v_said timestamptz;
+  v_at timestamptz;
+  v_shift bigint := 0;
+  s public.sp_focus_state;
+  v_done public.sp_focus_sessions;
+  v_result jsonb;
 begin
   if v_user is null then
     raise exception 'Not authenticated' using errcode = '28000';
   end if;
-  if p_action not in ('start', 'pause', 'resume', 'skip', 'end', 'advance') then
-    raise exception 'Unknown action: %', p_action using errcode = '22023';
+  if jsonb_typeof(p_presses) is distinct from 'array' or jsonb_array_length(p_presses) not between 1 and 5000 then
+    raise exception 'Nothing was pressed' using errcode = '22023';
   end if;
-  -- Only what is really late goes by its own time, and never before what the timer has seen already.
-  if p_at is not null and p_at < v_now - interval '5 seconds' and p_at > v_now - interval '7 days' then
-    select greatest(p_at, st.phase_started_at, st.last_completed_at) into v_at
-      from public.sp_focus_state st where st.user_id = v_user;
-    v_at := least(coalesce(v_at, p_at), v_now);
-  end if;
-  return public.sp__timer_apply(v_user, p_action, p_expected_version, v_at)
-         || jsonb_build_object('server_time', clock_timestamp());
+  perform public.sp__focus_ensure(v_user);
+  for v_press in select value from jsonb_array_elements(p_presses) loop
+    if coalesce(v_press ->> 'action', '') not in ('start', 'pause', 'resume', 'skip', 'end', 'advance') then
+      raise exception 'Unknown action: %', v_press ->> 'action' using errcode = '22023';
+    end if;
+    select * into s from public.sp_focus_state st where st.user_id = v_user for update;
+    v_now := clock_timestamp();
+    v_said := (v_press ->> 'at')::timestamptz;
+    v_at := v_now;
+    -- Only what is really late goes by its own time.
+    if v_said is not null and v_said < v_now - interval '5 seconds' and v_said > v_now - interval '7 days' then
+      -- The phase ran out here meanwhile, but had been paused, skipped or ended there before that: it did
+      -- not run out, and is as it was.
+      if (v_press ->> 'version')::bigint + v_shift = s.version - 1
+         and v_press ->> 'action' in ('pause', 'skip', 'end')
+         and s.status = 'awaiting' and v_said < s.last_completed_at then
+        select * into v_done from public.sp_focus_sessions d
+         where d.user_id = v_user and d.session_id = s.session_id and d.ended_at = s.last_completed_at
+           and d.phase = s.last_completed_phase and d.completed;
+        if found and v_said >= v_done.started_at then
+          delete from public.sp_focus_sessions d where d.id = v_done.id;
+          update public.sp_focus_state st set
+            status = 'running', phase = v_done.phase, round = v_done.round,
+            phase_started_at = v_done.started_at, phase_ends_at = v_done.ended_at,
+            phase_total_ms = v_done.planned_seconds * 1000, paused_remaining_ms = null,
+            last_completed_phase = null, last_completed_at = null
+           where st.user_id = v_user returning * into s;
+          v_shift := v_shift + 1;
+        end if;
+      end if;
+      -- Never before what the timer has seen already.
+      v_at := least(greatest(v_said, s.phase_started_at, s.last_completed_at), v_now);
+    end if;
+    v_result := public.sp__timer_apply(v_user, v_press ->> 'action', (v_press ->> 'version')::bigint + v_shift, v_at);
+    exit when not (v_result ->> 'ok')::boolean;
+  end loop;
+  return v_result || jsonb_build_object('server_time', clock_timestamp());
 end;
+$fn$;
+revoke all on function public.sp_timer_replay(jsonb) from public, anon;
+grant execute on function public.sp_timer_replay(jsonb) to authenticated, service_role;
+
+-- One press.
+drop function if exists public.sp_timer_action(text, bigint);
+create or replace function public.sp_timer_action(p_action text, p_expected_version bigint, p_at timestamptz default null)
+returns jsonb language sql volatile set search_path = public, pg_temp as $fn$
+  select public.sp_timer_replay(jsonb_build_array(
+    jsonb_build_object('action', p_action, 'version', p_expected_version, 'at', p_at)));
 $fn$;
 revoke all on function public.sp_timer_action(text, bigint, timestamptz) from public, anon;
 grant execute on function public.sp_timer_action(text, bigint, timestamptz) to authenticated, service_role;
+
+-- ── a routine's day ────────────────────────────────────────────────────────
+-- As in 0010. Written down with no signal, it does not go over what was written elsewhere after that.
+drop function if exists public.sp_routine_log_set(uuid, date, boolean, numeric);
+create or replace function public.sp_routine_log_set(
+  p_routine_id uuid, p_date date, p_completed boolean default null, p_amount numeric default null,
+  p_at timestamptz default null
+) returns public.sp_routine_logs language plpgsql volatile set search_path = public, pg_temp as $fn$
+declare
+  v_log public.sp_routine_logs;
+begin
+  if p_amount is not null and (p_amount = 'NaN'::numeric or p_amount in ('Infinity'::numeric, '-Infinity'::numeric)) then
+    raise exception 'Invalid amount' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.sp_routines r where r.id = p_routine_id and r.user_id = auth.uid()) then
+    return null;
+  end if;
+  insert into public.sp_routine_logs as l (routine_id, date, user_id, completed, amount)
+  values (p_routine_id, p_date, auth.uid(), coalesce(p_completed, false), coalesce(p_amount, 0))
+  on conflict (routine_id, date) do update
+    set completed = coalesce(p_completed, l.completed),
+        amount = coalesce(p_amount, l.amount)
+    where p_at is null or l.updated_at <= p_at
+  returning l.* into v_log;
+  if not found then
+    select * into v_log from public.sp_routine_logs l where l.routine_id = p_routine_id and l.date = p_date;
+  end if;
+  return v_log;
+end;
+$fn$;
+revoke all on function public.sp_routine_log_set(uuid, date, boolean, numeric, timestamptz) from public, anon;
+grant execute on function public.sp_routine_log_set(uuid, date, boolean, numeric, timestamptz) to authenticated, service_role;
 
 -- ── import ─────────────────────────────────────────────────────────────────
 -- As in 0014. What is there already as the file has it is left alone and not counted; what lies in a

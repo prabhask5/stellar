@@ -876,6 +876,88 @@ describe.skipIf(!available)("database behaviour", () => {
       });
     });
 
+    it("takes presses that waited in one go, and gives back a phase that was paused before it ran out", async () => {
+      const u = await newUser();
+      const seconds = (ago: number) => new Date(Date.now() - ago * 1000).toISOString();
+      const press = (action: string, version: number, ago: number) => ({
+        action,
+        version,
+        at: seconds(ago),
+      });
+      type Row = { status: string; phase: string; paused_remaining_ms: number; version: string };
+      await asUser(db, u, async (q) => {
+        await q("select sp_focus_get()");
+        await q("update sp_focus_settings set focus_min = 1, auto_start_breaks = false");
+        const state = async () => (await q<Row>("select * from sp_focus_state"))[0]!;
+        const replay = async (...presses: object[]) =>
+          (
+            await q<{ r: { ok: boolean } }>("select sp_timer_replay($1::jsonb) as r", [
+              JSON.stringify(presses),
+            ])
+          )[0]!.r;
+        const v = Number((await state()).version);
+        // Paused 20 seconds in, an hour ago.
+        expect(await replay(press("start", v, 3600), press("pause", v + 1, 3580))).toMatchObject({
+          ok: true,
+        });
+        expect((await state()).status).toBe("paused");
+        expect(Math.round((await state()).paused_remaining_ms / 1000)).toBe(40);
+        await replay(press("end", v + 2, 3500));
+        const sessions = async () => (await q("select 1 from sp_focus_sessions")).length;
+        const before = await sessions();
+
+        // Begun here and paused with no signal; the server saw it run out.
+        await replay(press("start", v + 3, 300));
+        await q("select sp_timer_action('advance', $1)", [v + 4]);
+        expect(await state()).toMatchObject({ status: "awaiting", phase: "short_break" });
+        const late = await replay(press("pause", v + 4, 290), press("resume", v + 5, 100));
+        expect(late.ok).toBe(true);
+        expect(await state()).toMatchObject({ status: "running", phase: "focus" });
+        expect(Number((await state()).version)).toBeGreaterThan(v + 5);
+        expect(await sessions()).toBe(before);
+
+        // Of what another device has gone on with, nothing is taken.
+        expect((await replay(press("pause", v, 60))).ok).toBe(false);
+      });
+    });
+
+    it("counts a tick from when it was made, and an older number not over a newer one", async () => {
+      const u = await newUser();
+      await asUser(db, u, async (q) => {
+        const [task] = await q<{ id: string }>(
+          "insert into sp_tasks (name) values ('Read') returning id",
+        );
+        const done = async (at: string) => {
+          await q("update sp_tasks set completed = false where id = $1", [task!.id]);
+          const [row] = await q<{ ago: number }>(
+            `update sp_tasks set completed = true, completed_at = ${at} where id = $1
+             returning extract(epoch from now() - completed_at)::int as ago`,
+            [task!.id],
+          );
+          return row!.ago;
+        };
+        expect(await done("now() - interval '3 hours'")).toBe(3 * 3600);
+        expect(await done("now() + interval '3 hours'")).toBe(0);
+        expect(await done("null")).toBe(0);
+
+        const [routine] = await q<{ id: string }>(
+          "insert into sp_routines (name, type, total_amount, start_date, frequency) values ('Water', 'progress', 8, '2026-01-01', 'daily') returning id",
+        );
+        const log = async (amount: number, at: string) =>
+          Number(
+            (
+              await q<{ amount: string }>(
+                `select amount from sp_routine_log_set($1, '2026-03-01', null, $2, ${at})`,
+                [routine!.id, amount],
+              )
+            )[0]!.amount,
+          );
+        expect(await log(6, "null")).toBe(6);
+        expect(await log(3, "now() - interval '1 minute'")).toBe(6);
+        expect(await log(7, "now() + interval '1 second'")).toBe(7);
+      });
+    });
+
     it("counts only what an import has changed", async () => {
       const u = await newUser();
       await asUser(db, u, async (q) => {

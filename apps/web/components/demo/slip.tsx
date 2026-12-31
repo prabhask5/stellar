@@ -95,7 +95,8 @@ export function DemoSlip() {
       duration: 160,
       fill: "forwards",
     })?.finished.catch(() => {});
-    setOpen(false);
+    flushSync(() => setOpen(false));
+    document.querySelector<HTMLElement>(".demo-dot")?.focus({ preventScroll: true });
   };
   function show(): void {
     // Closed again, it is a dot.
@@ -106,6 +107,8 @@ export function DemoSlip() {
     play(list.current, [{ opacity: 0, transform: "translateY(-26px)" }, {}], { duration: 260 });
   }
   useBack(open && !isPlaying, () => void close());
+  // While one plays, Back is a touch like any other: it stands still, and the page stays.
+  useBack(isPlaying, () => player.stand(true), true);
   const start = (journey: number, part?: number) => {
     setOpen(false);
     player.start(journey, part);

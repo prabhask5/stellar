@@ -5,6 +5,7 @@ export * from "./normalize.ts";
 export * from "./progress.ts";
 export * from "./rank.ts";
 export * from "./recurrence.ts";
+export * from "./schedule-check.ts";
 export * from "./schemas.ts";
 export * from "./task-views.ts";
 export * from "./timer.ts";

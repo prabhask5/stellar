@@ -35,7 +35,13 @@ export function decide(snapshot: Snapshot | null, now: number): BlockDecision {
 export function remaining(snapshot: Snapshot, now: number): number {
   const { state } = snapshot;
   if (state.status === "paused") return Math.max(0, state.paused_remaining_ms ?? 0);
-  if (state.status === "running") return Math.max(0, (localEndsAt(snapshot) ?? now) - now);
+  // Never more than the phase is long: this device's guess at the start and the server's can differ
+  // by a moment, which showed "25:01" for an instant after Start.
+  if (state.status === "running")
+    return Math.min(
+      Math.max(0, (localEndsAt(snapshot) ?? now) - now),
+      state.phase_total_ms || Infinity,
+    );
   if (state.status === "awaiting" || state.status === "idle") {
     const minutes =
       state.phase === "focus"

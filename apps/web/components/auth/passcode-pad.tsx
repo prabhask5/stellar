@@ -6,7 +6,7 @@ import { PasskeyIcon } from "@/components/ui/icons-more";
 import { canHavePasskeys } from "@/lib/client/passkey";
 import { SKY, useSkyLife, useSkyView } from "@/components/universe/use-sky-view";
 import { loadLight } from "@/lib/client/light";
-import { calm, play, SOFT } from "@/lib/client/motion";
+import { calm, play } from "@/lib/client/motion";
 import {
   Dots,
   FULL_MS,
@@ -81,10 +81,6 @@ export function PasscodePad({
   useSkyView(SKY.lock, typed.length / length);
   useSkyLife();
   useEffect(() => {
-    play(card.current, [{ opacity: 0, transform: "scale(0.94)" }, {}], {
-      duration: 700,
-      easing: SOFT,
-    });
     let stop = () => {};
     void loadLight()
       .then((light) => (stop = light.startGlass()))

@@ -7,6 +7,7 @@ import { PlusIcon } from "@/components/ui/icons";
 import { Key } from "@/components/ui/key";
 import { RowsSkeleton } from "@/components/ui/skeleton";
 import { askFirst } from "@/lib/client/ask-first";
+import { isAway } from "@/lib/client/data/away";
 import { useReady, useSettings } from "@/lib/client/data/hooks";
 import { updateSettings } from "@/lib/client/data/settings";
 import { deviceName } from "@/lib/client/device";
@@ -63,12 +64,14 @@ export function Passcode() {
 function Passkeys() {
   const client = useQueryClient();
   const ready = useReady((s) => s.ready);
-  const { data, isError } = useQuery({
+  const passkeys = useQuery({
     queryKey: KEY,
     queryFn: readPasskeys,
     enabled: ready,
     staleTime: 15_000,
   });
+  const { data } = passkeys;
+  const away = isAway(passkeys);
   const [waits, under] = useWaits();
   const rows = useRef<HTMLDivElement>(null);
   const [said, setSaid] = useState("");
@@ -92,11 +95,13 @@ function Passkeys() {
     });
     if (!sure) return;
     try {
-      await under(passkey.id, () => removePasskey(passkey.id));
-      setSaid("");
-      await rowGoes(rows.current?.querySelector(`[data-row="${passkey.id}"]`), () =>
-        client.setQueryData<Passkey[]>(KEY, (was) => was?.filter((p) => p.id !== passkey.id)),
-      );
+      await under(passkey.id, async () => {
+        await removePasskey(passkey.id);
+        setSaid("");
+        await rowGoes(rows.current?.querySelector(`[data-row="${passkey.id}"]`), () =>
+          client.setQueryData<Passkey[]>(KEY, (was) => was?.filter((p) => p.id !== passkey.id)),
+        );
+      });
     } catch {
       setSaid("It could not be removed.");
     }
@@ -106,7 +111,7 @@ function Passkeys() {
   return (
     <>
       <Heading>Passkeys</Heading>
-      {!data && !isError && <RowsSkeleton rows={1} />}
+      {!data && !away && <RowsSkeleton rows={1} />}
       {data && data.length > 0 && (
         <div ref={rows}>
           <Rows label="Passkeys">
@@ -143,7 +148,7 @@ function Passkeys() {
       )}
       {canHavePasskeys() && (
         <Key
-          className={data?.length ? "mt-3.5" : ""}
+          className={data?.length || (!data && !away) ? "mt-3.5" : ""}
           icon={<PlusIcon size={20} />}
           waits={waits("add")}
           onClick={() => void add()}
@@ -153,7 +158,7 @@ function Passkeys() {
       )}
       <Note live>
         {said ||
-          (isError
+          (away
             ? "Your server knows your passkeys, and it can’t be reached just now."
             : canHavePasskeys()
               ? "Face ID, Touch ID or a security key. A passkey is optional: the passcode always works too."

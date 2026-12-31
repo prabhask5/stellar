@@ -245,7 +245,7 @@ export const beginnings: Journey = {
         await h.tap("List");
         await h.wait(1700);
         await h.closeTop();
-        await h.type("Task name", " ");
+        await h.type("Task name", "");
         await h.leave();
         if (phone()) await h.tap("Lists");
       },

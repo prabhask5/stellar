@@ -159,8 +159,12 @@ export function PageTitle({ children, className }: { children: string; className
   return (
     <h1 className={cx("sp-title", className)} aria-label={children}>
       {children.split(/( )/).map((part, at) => (
-        <span key={at} aria-hidden="true" className="whitespace-nowrap">
-          {letters(part)}
+        <span
+          key={at}
+          aria-hidden="true"
+          className={part === " " ? undefined : "whitespace-nowrap"}
+        >
+          {part === " " ? part : letters(part)}
         </span>
       ))}
     </h1>

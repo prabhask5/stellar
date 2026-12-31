@@ -81,7 +81,8 @@ export function ContextMenu({
     else if (e.key === "Home") setAt(can[0] ?? -1);
     else if (e.key === "End") setAt(can.at(-1) ?? -1);
     else if (e.key === "Enter" || e.key === " ") choose(at);
-    else return;
+    // Any other key is for something else: the menu makes room for it.
+    else return /^(Shift|Control|Alt|Meta)$/.test(e.key) ? undefined : close();
     e.preventDefault();
     e.stopImmediatePropagation();
   };

@@ -19,7 +19,11 @@ import { ManageRoutines } from "./manage";
 import { MonthCalendar } from "./month-calendar";
 
 /** Logs older than the cached window are loaded on demand for the month being viewed and merged into the cache. */
-function useOlderLogs(from: DateStr, to: DateStr, today: DateStr): readonly RoutineLog[] {
+function useOlderLogs(
+  from: DateStr,
+  to: DateStr,
+  today: DateStr,
+): { older: readonly RoutineLog[]; missing: boolean; coming: boolean } {
   const ready = useReady((s) => s.ready);
   const needed = from < logsSince(today);
   const q = useQuery({
@@ -31,7 +35,7 @@ function useOlderLogs(from: DateStr, to: DateStr, today: DateStr): readonly Rout
   useEffect(() => {
     for (const log of q.data ?? []) upsertRow("sp_routine_logs", log);
   }, [q.data]);
-  return q.data ?? NONE;
+  return { older: q.data ?? NONE, missing: needed && !q.data, coming: !q.data && q.isFetching };
 }
 const NONE: readonly RoutineLog[] = [];
 
@@ -54,7 +58,7 @@ export function RoutinesPage() {
 
   const view = cursor ?? { year: parts(today).year, month: parts(today).month };
   const first = toDateStr(view.year, view.month, 1);
-  const older = useOlderLogs(first, endOfMonth(first), today);
+  const { older, missing, coming } = useOlderLogs(first, endOfMonth(first), today);
   // A refresh of what is kept takes the older ones out of it again: they stay on the page.
   const logs = useMemo(() => {
     if (waiting) return [];
@@ -103,6 +107,8 @@ export function RoutinesPage() {
             weekStart={weekStart}
             routines={sorted}
             logs={logs}
+            missing={missing}
+            coming={coming}
             selected={desktop ? inlineDate : null}
             onSelect={onSelect}
           />

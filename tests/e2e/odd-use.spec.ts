@@ -114,6 +114,61 @@ test.describe("with the keyboard, and the right button", () => {
     await expect(sheet.getByText("Bread")).toHaveCount(0);
   });
 
+  test("a menu makes room for the command bar, and a carried card for the next page", async ({
+    page,
+  }, info) => {
+    test.skip(isTouch(info.project.name), "a phone has neither");
+    await taskList("Groceries");
+    await one(
+      `insert into sp_tasks (user_id, name, due_date) values (${OWNER}, 'Pay the club', sp__today(${OWNER}))`,
+    );
+    await open(page, "/tasks");
+    const row = page.getByText("Pay the club");
+    await row.click({ button: "right" });
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("/");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(row).toBeVisible();
+
+    await page.getByRole("button", { name: "Reorder Groceries" }).focus();
+    await page.keyboard.press("Space");
+    await expect(page.locator("html[data-carries]")).toHaveCount(1);
+    await page.keyboard.press("3");
+    await expect(page).toHaveURL(/goals/);
+    await expect(page.locator("html[data-carries]")).toHaveCount(0);
+  });
+
+  test("a number is typed over the old one, and Enter leaves the focus on it", async ({ page }) => {
+    const list = await goalList("Health");
+    await goalIn(list, "Run");
+    await open(page, `/goals?list=${list}`);
+    const number = page.getByRole("button", { name: /^Run: \d+ of 10/ });
+    await number.click();
+    await page.keyboard.type("7");
+    await page.keyboard.press("Enter");
+    await expect(number).toHaveAccessibleName(/^Run: 7 of 10/);
+    await expect(number).toBeFocused();
+  });
+
+  test("full screen has the keyboard: Space starts, and Tab stays in it", async ({
+    page,
+  }, info) => {
+    test.skip(isTouch(info.project.name), "a phone has no keyboard");
+    await open(page, "/focus");
+    await page.getByRole("button", { name: "Fullscreen" }).click();
+    const full = page.getByTestId("focus-fullscreen");
+    await expect(full).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(full.getByRole("button", { name: "Pause" })).toBeVisible();
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press("Tab");
+      expect(await full.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    }
+  });
+
   test("a sheet over a sheet takes what is typed, and gives the focus back", async ({ page }) => {
     const list = await goalList("Health");
     await goalIn(list, "Run");

@@ -79,13 +79,13 @@ From 8 on, the colours repeat and the angle moves by 0.3.
 
 Every change goes into the phone's own store and into a queue on the phone first, so the screen never waits. Then it is sent right away, in order, and again later when there was no signal. Every write can be repeated safely:
 
-| Write                            | What makes a repeat harmless                                                                                                          |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Create anything                  | An `id` (UUID) made on the phone                                                                                                      |
-| Change or delete                 | It sets values, so the second time changes nothing                                                                                    |
-| `POST /goals/{id}/increment`     | An `op_id` (UUID) made once per step                                                                                                  |
-| `PUT /routines/{id}/logs/{date}` | It sets the day's result                                                                                                              |
-| `POST /focus/actions`            | `expectedVersion`: a late action answers `409` with the timer as it is. `at` says when it was pressed, for one that waited for signal |
+| Write                            | What makes a repeat harmless                                                                                                                                                                                |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Create anything                  | An `id` (UUID) made on the phone                                                                                                                                                                            |
+| Change or delete                 | It sets values, so the second time changes nothing                                                                                                                                                          |
+| `POST /goals/{id}/increment`     | An `op_id` (UUID) made once per step                                                                                                                                                                        |
+| `PUT /routines/{id}/logs/{date}` | It sets the day's result                                                                                                                                                                                    |
+| `POST /focus/actions`            | `expectedVersion`: a late action answers `409` with the timer as it is. `at` says when it was pressed, for one that waited for signal. Send several in order, each with the version of the answer before it |
 
 An answer of `400`, `403` or `404` is final: take the change out of the queue, keep what the owner wrote where they can look at it, and sync. Anything else, or no answer, is worth another try later.
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { type MouseEvent, useEffect, useRef } from "react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { answerAsked, useAsked } from "@/lib/client/ask-first";
 import { Key } from "./key";
 import { Sheet } from "./sheet";
@@ -15,13 +15,15 @@ export function Asking() {
   const last = useRef(asked);
   if (asked) last.current = asked;
   // A finger that is still pressing what was there before has not answered it.
-  const came = useRef(0);
+  const [read, setRead] = useState<typeof asked>(null);
+  const early = asked !== null && read !== asked;
   useEffect(() => {
-    if (asked) came.current = performance.now();
+    const timer = setTimeout(() => setRead(asked), READ_MS);
+    return () => clearTimeout(timer);
   }, [asked]);
   const yes = (event: MouseEvent) => {
     const { isTrusted, detail } = event.nativeEvent;
-    if (isTrusted && detail > 0 && performance.now() - came.current < READ_MS) return;
+    if (isTrusted && detail > 0 && early) return;
     answerAsked(true);
   };
   const shown = asked ?? last.current;
@@ -39,13 +41,14 @@ export function Asking() {
         <Key
           danger={!shown?.harmless}
           main={shown?.harmless}
-          className="min-w-0 flex-1"
+          className="min-w-0 flex-1 !opacity-100"
+          aria-disabled={early || undefined}
           onClick={yes}
         >
           {shown?.verb}
         </Key>
         <Key className="min-w-0 flex-1" onClick={() => answerAsked(false)}>
-          Stay
+          {shown?.harmless ? "Not now" : "Stay"}
         </Key>
       </div>
     </Sheet>

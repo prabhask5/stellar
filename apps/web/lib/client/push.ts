@@ -155,13 +155,13 @@ export function describeTest(r: TestPushResult): { message: string; ok: boolean 
   const parts = [`Sent to ${devices(r.sent)}`];
   if (r.removed)
     parts.push(
-      `${devices(r.removed)} had an outdated registration, now removed. If one of yours got nothing, open the app there and turn notifications off and on`,
+      `${devices(r.removed)} had an outdated registration, now removed. If one of yours got nothing, open the app there and turn notifications off and on again.`,
     );
   if (r.failed) {
     const e = r.errors[0];
     parts.push(
-      `${devices(r.failed)} refused${e ? ` by ${e.service}${e.status ? ` (${e.status})` : ""}${e.message ? `: ${e.message.slice(0, 80)}` : ""}` : ""}. Turn notifications off and on again there`,
+      `${devices(r.failed)} refused${e ? ` by ${e.service}${e.status ? ` (${e.status})` : ""}${e.message ? `: ${e.message.slice(0, 80)}` : ""}` : ""}. Turn notifications off and on again there.`,
     );
   }
-  return { ok: r.sent > 0, message: parts.join(". ") };
+  return { ok: r.sent > 0, message: parts.map((p) => (p.endsWith(".") ? p : `${p}.`)).join(" ") };
 }

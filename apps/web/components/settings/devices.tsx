@@ -14,6 +14,7 @@ import {
   useDeviceList,
   useSkyDevices,
 } from "@/lib/client/data/devices";
+import { isAway } from "@/lib/client/data/away";
 import { useMinute } from "@/lib/client/data/hooks";
 import { leaveDevice, signOutHere } from "@/lib/client/sign-out";
 import { useSync } from "@/lib/client/sync-store";
@@ -153,14 +154,16 @@ export function Devices() {
     });
     if (!sure) return;
     try {
-      await under(device.id, () => api(`/api/v1/devices/${device.id}`, { method: "DELETE" }));
-      setSaid(`${device.name} is signed out.`);
-      await rowGoes(rows.current?.querySelector(`[data-row="${device.id}"]`), () =>
-        client.setQueryData<DeviceList>(
-          keys.devices,
-          (was) => was && { ...was, data: was.data.filter((d) => d.id !== device.id) },
-        ),
-      );
+      await under(device.id, async () => {
+        await api(`/api/v1/devices/${device.id}`, { method: "DELETE" });
+        setSaid(`${device.name} is signed out.`);
+        await rowGoes(rows.current?.querySelector(`[data-row="${device.id}"]`), () =>
+          client.setQueryData<DeviceList>(
+            keys.devices,
+            (was) => was && { ...was, data: was.data.filter((d) => d.id !== device.id) },
+          ),
+        );
+      });
     } catch (error) {
       setSaid(error instanceof ApiRequestError ? error.message : "It could not be signed out.");
     }
@@ -204,7 +207,7 @@ export function Devices() {
   return (
     <>
       <Orrery devices={devices} />
-      {!list.data && !list.isError && <RowsSkeleton rows={2} />}
+      {!list.data && !isAway(list) && <RowsSkeleton rows={2} />}
       <div ref={rows} data-testid="devices" hidden={devices.length === 0}>
         <Rows label="Devices">
           {devices.map((d) => {
@@ -262,7 +265,12 @@ export function Devices() {
           Sign out everywhere
         </Key>
       </div>
-      <Note live>{said || "Tokens go on working. Stop them under API tokens."}</Note>
+      <Note live>
+        {said ||
+          (isAway(list)
+            ? "Your server knows your devices, and it can’t be reached just now."
+            : "Tokens go on working. Stop them under API tokens.")}
+      </Note>
       {!can && (
         <Note>
           To sign out one device alone, your server needs a way to the database itself: its

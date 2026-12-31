@@ -340,7 +340,8 @@
 }
 
 /* Under way: what was pressed keeps its size and its place, and a moon goes round a star in it.
-   Only `transform` and `opacity` move. What takes less than a blink shows nothing of it. */
+   Only `transform` and `opacity` move, all of it inside the one small drawing: see orbiting.tsx.
+   What takes less than a blink shows nothing of it. */
 .sp-waits {
   position: relative;
   cursor: default;
@@ -351,34 +352,25 @@
   position: absolute;
   inset: 0;
   display: grid;
+  /* (Also where it is wider than what it stands in, it stands in the middle.) */
+  grid-template: 100% / 100%;
   place-items: center;
   color: var(--sp-orbit, var(--sp-text-primary));
   pointer-events: none;
-  animation: sp-orbit-in 0.2s 0.11s ease-out backwards;
-}
-.sp-orbiting > i {
-  position: relative;
-  display: block;
-  width: 30px;
-  height: 18px;
-  transform: rotate(-20deg);
 }
 .sp-orbiting svg {
   display: block;
+  width: var(--sp-orbit-width, 40px);
+  height: auto;
+  overflow: visible;
 }
-.sp-orbiting b {
-  position: absolute;
-  top: 50%;
-  left: 50%;
+.sp-orbit-in {
+  animation: sp-orbit-in 0.2s var(--sp-orbit-after, 0.11s) ease-out backwards;
+}
+.sp-orbit-x {
   animation: sp-orbit-x 0.62s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
 }
-.sp-orbiting u {
-  position: absolute;
-  width: 5px;
-  height: 5px;
-  margin: -2.5px;
-  border-radius: 50%;
-  background: currentColor;
+.sp-orbit-y {
   animation: sp-orbit-y 0.62s -0.31s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
 }
 @keyframes sp-orbit-in {
@@ -422,15 +414,15 @@
   animation: sp-dot-wave 1.15s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .sp-orbiting b,
-  .sp-orbiting u,
+  .sp-orbit-x,
+  .sp-orbit-y,
   .sp-passcode-dot[data-looks] {
     animation: none;
   }
-  .sp-orbiting b {
+  .sp-orbit-x {
     transform: translateX(12px);
   }
-  .sp-orbiting svg {
+  .sp-orbit-in {
     animation: sp-orbit-glow 1.6s ease-in-out infinite alternate;
   }
 }
@@ -439,15 +431,12 @@
     opacity: 0.4;
   }
 }
-/* On the knob of a switch. */
-.sp-switch .sp-orbiting > i {
-  scale: 0.74;
-}
 .sp-message button.sp-waits {
   position: relative;
   --sp-orbit: var(--sp-bar);
 }
 .sp-switch {
+  --sp-orbit-width: 30px;
   --sp-orbit: #2a2456;
 }
 .sp-ctl--play {

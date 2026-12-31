@@ -22,6 +22,7 @@ import { configureOutbox, enqueue, hasPending, opRowKeys, type QueuedOp } from "
 import { pressed } from "../pressed";
 import { readMeta, serverNow, setServerSkew } from "../session";
 import { describeError, getSupabase } from "../supabase";
+import { useSync } from "../sync-store";
 
 const ZONE_KEY = "sp-timezone";
 
@@ -330,13 +331,14 @@ export async function fetchSettings(): Promise<Settings> {
   if (isDemo()) return fromDemo(keys.settings);
   const db = await getSupabase();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const startedAt = Date.now();
   const boot = check(await db.rpc("sp_bootstrap", { p_timezone: zone })) as unknown as {
     settings: Settings;
     focus_settings: FocusSettings;
     focus_state: FocusState;
     server_time: string;
   };
-  setServerSkew(boot.server_time);
+  setServerSkew(boot.server_time, startedAt);
   // Bootstrap returns the timer too; seed it so Focus opens instantly.
   if (!queryClient.getQueryData(keys.focus)) {
     queryClient.setQueryData<FocusCache>(keys.focus, {
@@ -364,7 +366,7 @@ export async function fetchFocus(): Promise<FocusCache> {
     settings: FocusSettings;
     server_time: string;
   };
-  setServerSkew(res.server_time, (startedAt + Date.now()) / 2);
+  setServerSkew(res.server_time, startedAt);
   const cached = queryClient.getQueryData<FocusCache>(keys.focus);
   const authoritative = takeServer.delete("sp_focus_state");
   if (!cached) return { state: res.state, settings: res.settings };
@@ -439,7 +441,7 @@ export function softDeleteRow<T extends CollectionTable>(
 export function restoreRow<T extends CollectionTable>(table: T, row: Collections[T]): void {
   upsertRow(table, { ...row, deleted_at: null } as Collections[T]);
   const id = rowId(table, row as Record<string, unknown>);
-  enqueue({ kind: "update", table, id, patch: { deleted_at: null } });
+  enqueue({ kind: "update", table, id, patch: { deleted_at: null }, always: true });
   noticed(id, touched());
 }
 
@@ -460,16 +462,24 @@ function isRow(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function applyTimerResult(result: unknown): void {
+/** So long ago nobody is waiting for it any more. */
+const LATE_MS = 15_000;
+function applyTimerResult(item: QueuedOp, result: unknown): void {
   if (!isRow(result) || !isRow(result.state)) return;
-  if (typeof result.server_time === "string") setServerSkew(result.server_time);
   const state = result.state as unknown as FocusState;
   queryClient.setQueryData<FocusCache>(keys.focus, (prev) =>
     prev && !hasPending("sp_focus_state") && Number(state.version) >= Number(prev.state.version)
       ? { ...prev, state }
       : prev,
   );
-  if (result.ok === false) reloadFocus();
+  if (result.ok === false) {
+    reloadFocus();
+    // What was done here a while ago is gone from the page: that is said.
+    if (serverNow() - item.at > LATE_MS) {
+      useSync.setState((s) => ({ unheard: s.unheard + 1 }));
+      say(MESSAGES.timerElsewhere());
+    }
+  }
   if (result.session) {
     void queryClient.invalidateQueries({ queryKey: keys.table("sp_focus_sessions") });
   }
@@ -488,7 +498,12 @@ function onSuccess(item: QueuedOp, result: unknown): void {
       return;
     }
     case "log": {
-      if (isRow(result) && !hasPending(`sp_routine_logs:${op.routine_id}:${op.date}`)) {
+      // (An edit of the routine that still waits has changed its days here already.)
+      if (
+        isRow(result) &&
+        !hasPending(`sp_routine_logs:${op.routine_id}:${op.date}`) &&
+        !hasPending(`sp_routines:${op.routine_id}`)
+      ) {
         upsertRow("sp_routine_logs", result as unknown as RoutineLog);
       }
       return;
@@ -504,7 +519,7 @@ function onSuccess(item: QueuedOp, result: unknown): void {
       return;
     }
     case "timer":
-      applyTimerResult(result);
+      applyTimerResult(item, result);
       return;
     case "rpc": {
       // sp_goal_increment answers with the goal as the server now has it.
