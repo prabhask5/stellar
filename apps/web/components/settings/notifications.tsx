@@ -39,18 +39,18 @@ export function Notifications() {
         {status?.support === "supported" || status === null ? (
           <Row
             htmlFor="set-push"
-            name="When a phase ends"
+            name="On this device"
             about={
               status?.permission === "denied"
                 ? "Your browser has it blocked for this address."
                 : status?.subscribed
-                  ? "On, for this device."
-                  : "Off, for this device."
+                  ? "Also while Stellar is closed."
+                  : "Off. Nothing rings here."
             }
             end={
               <Switch
                 id="set-push"
-                label="When a phase ends"
+                label="Notifications on this device"
                 checked={Boolean(status?.subscribed)}
                 waits={busy}
                 disabled={status === null}
