@@ -12,6 +12,7 @@
     },
     "lint": {},
     "dev": {
+      "passThroughEnv": ["*"],
       "cache": false,
       "persistent": true
     },

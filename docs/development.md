@@ -15,7 +15,7 @@ pnpm stack:up                         # local Supabase: API on :54321, Postgres 
 pnpm dev                              # http://localhost:3000
 ```
 
-Open the app and finish `/setup` with the dev-only keys in [`dev/supabase/dev.env`](../dev/supabase/dev.env). `pnpm dev:seed` then fills the instance with a realistic data set (`--keep` adds to what is there; it refuses a non-local database). `pnpm stack:down` stops the stack and deletes its data.
+Open the app and finish `/setup` with the dev-only keys in [`dev/supabase/dev.env`](../dev/supabase/dev.env). `pnpm dev:seed` then fills the instance with a realistic data set (`--keep` adds to what is there; it refuses a non-local database). `pnpm stack:down` stops the stack and deletes its data. What setup saved is in `apps/web/.data`; without that folder the app is new again.
 
 [`dev/README.md`](../dev/README.md) describes both local stacks: the lean one tests use, and the official Supabase images for a smoke test before a release.
 

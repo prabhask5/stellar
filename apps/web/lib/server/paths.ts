@@ -5,13 +5,14 @@ let cached: string | null = null;
 
 /**
  * Where config and generated secrets live. `/data` in the container (a mounted
- * volume); `STELLAR_DATA_DIR` overrides it; local development falls back to
- * `.data` beside the app when `/data` is not writable.
+ * volume); `STELLAR_DATA_DIR` overrides it. Local development keeps it in `.data`
+ * beside the app, and so does a build run by hand where `/data` is not writable.
  */
 export function dataDir(): string {
   if (cached) return cached;
   const local = `${/* turbopackIgnore: true */ process.cwd()}${path.sep}.data`;
-  const candidates = [process.env.STELLAR_DATA_DIR, "/data", local].filter((c): c is string =>
+  const kept = process.env.NODE_ENV === "development" ? [] : ["/data"];
+  const candidates = [process.env.STELLAR_DATA_DIR, ...kept, local].filter((c): c is string =>
     Boolean(c),
   );
   for (const dir of candidates) {
