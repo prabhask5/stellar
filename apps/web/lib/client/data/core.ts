@@ -132,7 +132,11 @@ const COUNT: OnRows = () => {};
  * Supabase), so one request would silently cut a long list short, in no particular
  * order. Pages are read in a stable order until a short one comes back.
  */
-async function fetchAll<T>(query: unknown, orderBy: string[], onRows?: OnRows): Promise<T[]> {
+export async function fetchAll<T>(
+  query: unknown,
+  orderBy: string[],
+  onRows?: OnRows,
+): Promise<T[]> {
   if (onRows === COUNT) {
     const res = await (query as PromiseLike<Awaited<ReturnType<Pageable["range"]>>>);
     check(res);
@@ -225,52 +229,8 @@ export async function fetchCollection<T extends CollectionTable>(
   }
 }
 
-/** Days of routines from before the window that is kept here, for a month that is looked at. */
-export async function logsBetween(from: string, to: string): Promise<RoutineLog[]> {
-  if (isDemo()) return [];
-  const db = await getSupabase();
-  return fetchAll<RoutineLog>(
-    db.from("sp_routine_logs").select("*").gte("date", from).lte("date", to),
-    ["routine_id", "date"],
-  );
-}
-
-/** Tasks that were completed before the window that is kept here, for the days that are looked at. */
-export async function completedBetween(
-  from: string,
-  to: string,
-): Promise<Collections["sp_tasks"][]> {
-  if (isDemo()) return [];
-  const db = await getSupabase();
-  return fetchAll<Collections["sp_tasks"]>(
-    db
-      .from("sp_tasks")
-      .select("*")
-      .is("deleted_at", null)
-      .is("list_id", null)
-      .eq("completed", true)
-      .gte("due_date", from)
-      .lte("due_date", to),
-    ["id"],
-  );
-}
-
 /** From this day on every day of every routine is kept here. */
 export const logsSince = (today: string): string => addDays(today, -LOG_DAYS);
-/** The days before that on which these routines were done, for a streak that is longer. */
-export async function doneBefore(routines: string[], day: string) {
-  if (isDemo()) return [];
-  const db = await getSupabase();
-  return fetchAll<Pick<RoutineLog, "routine_id" | "date">>(
-    db
-      .from("sp_routine_logs")
-      .select("routine_id, date")
-      .in("routine_id", routines)
-      .eq("completed", true)
-      .lt("date", day),
-    ["routine_id", "date"],
-  );
-}
 
 const stamp = (row: unknown): number => {
   const t = Date.parse(String((row as { updated_at?: string | null }).updated_at ?? ""));

@@ -24,6 +24,7 @@ import {
 } from "@stellar/universe/state";
 import {
   type ReactNode,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -33,7 +34,6 @@ import {
 } from "react";
 import { Link } from "@/components/ui/link";
 import { Slide } from "@/components/light/slide";
-import { Reschedule } from "@/components/tasks/reschedule";
 import { TaskRow } from "@/components/tasks/task-row";
 import { Arc, Limb, Orbit } from "@/components/ui/celestial";
 import { cx } from "@/components/ui/cx";
@@ -55,6 +55,8 @@ import {
 import { dayFraction } from "@/lib/client/data/routines";
 import { sampleEvents, sampleTasks } from "@/lib/client/data/sample";
 import { serverNow } from "@/lib/client/session";
+import { whenIdle } from "@/lib/client/idle";
+import { preloadable } from "@/lib/client/preloadable";
 import { useUi } from "@/lib/client/ui-store";
 
 /** One of the three numbers of the day, with the drawing that stands for it. */
@@ -153,6 +155,11 @@ function ReachControl({ even }: { even?: boolean }) {
   );
 }
 
+// The calendar is not of the first page's making: it comes when there is nothing else to do.
+const { Component: Reschedule, preload: preloadReschedule } = preloadable(() =>
+  import("@/components/tasks/reschedule").then((m) => m.Reschedule),
+);
+
 /** Universe home: greeting and the glass Today card over the interactive galaxy. */
 export function Home() {
   const mounted = useMounted();
@@ -169,7 +176,12 @@ export function Home() {
   const focus = useFocus();
   const lingering = useUi((s) => s.lingering);
   const [moving, setMoving] = useState<string | null>(null);
-  const onReschedule = useCallback((t: Task) => setMoving(t.id), []);
+  const [asked, setAsked] = useState(false);
+  const onReschedule = useCallback((t: Task) => {
+    setAsked(true);
+    setMoving(t.id);
+  }, []);
+  useEffect(() => whenIdle(() => void preloadReschedule().catch(() => {}), 4000), []);
 
   const now = minute || serverNow();
   const hour = zonedParts(now, tz).hour;
@@ -337,11 +349,15 @@ export function Home() {
           <ReachControl />
         </div>
       </div>
-      <Reschedule
-        task={rows.find((t) => t.id === moving) ?? null}
-        today={today}
-        onClose={() => setMoving(null)}
-      />
+      {asked && (
+        <Suspense>
+          <Reschedule
+            task={rows.find((t) => t.id === moving) ?? null}
+            today={today}
+            onClose={() => setMoving(null)}
+          />
+        </Suspense>
+      )}
     </Page>
   );
 }

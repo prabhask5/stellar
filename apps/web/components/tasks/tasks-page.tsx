@@ -10,7 +10,6 @@ import { useIsDesktop, useMounted } from "@/components/ui/use-media";
 import { closedList, openedList } from "@/lib/client/back";
 import { useCollection, useToday, useWaiting, useWeekStart } from "@/lib/client/data/hooks";
 import { sampleTasks } from "@/lib/client/data/sample";
-import { updateTask } from "@/lib/client/data/tasks";
 import { Reschedule } from "./reschedule";
 import { useUi } from "@/lib/client/ui-store";
 import { CalendarTab } from "./calendar-tab";

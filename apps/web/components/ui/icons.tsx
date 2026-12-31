@@ -84,13 +84,11 @@ export const GearIcon = make(
 
 // Actions
 export const PlusIcon = make("Plus", <path d="M12 5v14M5 12h14" />);
-export const MinusIcon = make("Minus", <path d="M5 12h14" />);
 export const CheckIcon = make("Check", <path d="m5 12.5 4.5 4.5L19 7" />);
 export const XIcon = make("X", <path d="M6 6l12 12M18 6 6 18" />);
 export const ChevronLeftIcon = make("ChevronLeft", <path d="m14.5 5.5-6.5 6.5 6.5 6.5" />);
 export const ChevronRightIcon = make("ChevronRight", <path d="m9.5 5.5 6.5 6.5-6.5 6.5" />);
 export const ChevronDownIcon = make("ChevronDown", <path d="m5.5 9.5 6.5 6.5 6.5-6.5" />);
-export const ArrowRightIcon = make("ArrowRight", <path d="M5 12h14M13 6l6 6-6 6" />);
 export const SearchIcon = make(
   "Search",
   <>
@@ -121,13 +119,6 @@ export const CopyIcon = make(
     <path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
   </>,
 );
-export const UndoIcon = make(
-  "Undo",
-  <>
-    <path d="M8 5 4 9l4 4" />
-    <path d="M4 9h10a5.5 5.5 0 0 1 0 11h-3" />
-  </>,
-);
 export const DragIcon = make(
   "Drag",
   <>
@@ -137,21 +128,6 @@ export const DragIcon = make(
     <circle cx="15" cy="12" r="1" fill="currentColor" stroke="none" />
     <circle cx="9" cy="17.5" r="1" fill="currentColor" stroke="none" />
     <circle cx="15" cy="17.5" r="1" fill="currentColor" stroke="none" />
-  </>,
-);
-export const DotsIcon = make(
-  "Dots",
-  <>
-    <circle cx="5.5" cy="12" r="1.1" fill="currentColor" stroke="none" />
-    <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
-    <circle cx="18.5" cy="12" r="1.1" fill="currentColor" stroke="none" />
-  </>,
-);
-export const BackspaceIcon = make(
-  "Backspace",
-  <>
-    <path d="M9 5.5h9.5a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9L3 12l6-6.5Z" />
-    <path d="m11.5 9.5 5 5M16.5 9.5l-5 5" />
   </>,
 );
 
@@ -180,36 +156,6 @@ export const GridIcon = make(
     <rect x="13.5" y="13.5" width="6" height="6" rx="1.5" />
   </>,
 );
-export const LockIcon = make(
-  "Lock",
-  <>
-    <rect x="5" y="10.5" width="14" height="10" rx="3" />
-    <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
-  </>,
-);
-export const DevicesIcon = make(
-  "Devices",
-  <>
-    <rect x="3" y="5" width="13" height="10" rx="2" />
-    <path d="M6.5 19h6M9.5 15v4" />
-    <rect x="15.5" y="9.5" width="5.5" height="10" rx="1.5" />
-  </>,
-);
-export const PhoneIcon = make(
-  "Phone",
-  <>
-    <rect x="7" y="3" width="10" height="18" rx="2.6" />
-    <path d="M10.8 5.8h2.4" />
-  </>,
-);
-export const LaptopIcon = make(
-  "Laptop",
-  <>
-    <rect x="5" y="5" width="14" height="10" rx="2" />
-    <path d="M2.8 18.6h18.4" />
-  </>,
-);
-export const CodeIcon = make("Code", <path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4" />);
 export const BellIcon = make(
   "Bell",
   <>
@@ -222,66 +168,12 @@ export const DownloadIcon = make(
   <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />,
 );
 export const UploadIcon = make("Upload", <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14" />);
-export const LinkIcon = make(
-  "Link",
-  <>
-    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
-    <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
-  </>,
-);
 export const InfoIcon = make(
   "Info",
   <>
     <circle cx="12" cy="12" r="8.5" />
     <path d="M12 11v5.5" />
     <circle cx="12" cy="7.8" r="0.6" fill="currentColor" />
-  </>,
-);
-export const WarningIcon = make(
-  "Warning",
-  <>
-    <path d="M12 4.5 3.5 19h17L12 4.5Z" />
-    <path d="M12 10.5v4" />
-    <circle cx="12" cy="16.8" r="0.6" fill="currentColor" />
-  </>,
-);
-export const EyeIcon = make(
-  "Eye",
-  <>
-    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
-    <circle cx="12" cy="12" r="2.8" />
-  </>,
-);
-export const QuoteIcon = make(
-  "Quote",
-  <path d="M9.5 7C7 8 5.5 10 5.5 13v4h5v-5h-3c0-1.5.8-2.7 2-3.3M18.5 7c-2.5 1-4 3-4 6v4h5v-5h-3c0-1.5.8-2.7 2-3.3" />,
-);
-export const DatabaseIcon = make(
-  "Database",
-  <>
-    <ellipse cx="12" cy="6.5" rx="7.5" ry="3" />
-    <path d="M4.5 6.5v11c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-11" />
-    <path d="M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3" />
-  </>,
-);
-export const PuzzleIcon = make(
-  "Puzzle",
-  <path d="M9.5 4.5h3a1 1 0 0 1 1 1v1.2a1.8 1.8 0 1 0 3 0V5.5a1 1 0 0 1 1-1H19.5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-14a1 1 0 0 1-1-1v-4.5h1.2a1.8 1.8 0 1 0 0-3H4.5V5.5a1 1 0 0 1 1-1h4Z" />,
-);
-export const PaletteIcon = make(
-  "Palette",
-  <>
-    <path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2-1 1.6-2.2-.5-1.5.4-2.8 2-2.8h1.9a3 3 0 0 0 3-3c0-5-3.8-9-8.5-9Z" />
-    <circle cx="8" cy="10.5" r="0.9" fill="currentColor" stroke="none" />
-    <circle cx="12" cy="7.8" r="0.9" fill="currentColor" stroke="none" />
-    <circle cx="16" cy="10.5" r="0.9" fill="currentColor" stroke="none" />
-  </>,
-);
-export const ShieldIcon = make(
-  "Shield",
-  <>
-    <path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.7 7 9 4.1-1.3 7-4.7 7-9V6l-7-2.5Z" />
-    <path d="m9 12 2.2 2.2L15 10.3" />
   </>,
 );
 export const SlidersIcon = make(
@@ -313,18 +205,6 @@ export const FullscreenIcon = make(
 export const ExitFullscreenIcon = make(
   "ExitFullscreen",
   <path d="M9 4.5V9H4.5M19.5 9H15V4.5M15 19.5V15h4.5M4.5 15H9v4.5" />,
-);
-export const SparkleIcon = make(
-  "Sparkle",
-  <path d="M12 3.5c.6 5 2.9 7.3 8 8-5.1.7-7.4 3-8 8-.6-5-2.9-7.3-8-8 5.1-.7 7.4-3 8-8Z" />,
-);
-export const WifiOffIcon = make(
-  "WifiOff",
-  <>
-    <path d="M4 4l16 16" />
-    <path d="M8.5 12.5a6 6 0 0 1 2-1.3M5.5 9.5a10.5 10.5 0 0 1 3-2M12 6.5c2.6 0 5 .9 6.5 3M15.5 12.5a6 6 0 0 0-1-.8" />
-    <circle cx="12" cy="17.5" r="0.9" fill="currentColor" />
-  </>,
 );
 /** Somebody, and a key: a passkey. */
 export const PasskeyIcon = make(

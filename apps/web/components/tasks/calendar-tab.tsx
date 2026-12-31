@@ -36,7 +36,7 @@ import { EmptyState } from "@/components/ui/page";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { useIsDesktop } from "@/components/ui/use-media";
 import { withLingering } from "@/lib/client/complete";
-import { completedBetween } from "@/lib/client/data/core";
+import { completedBetween } from "@/lib/client/data/older";
 import { useReady } from "@/lib/client/data/hooks";
 import { updateTask } from "@/lib/client/data/tasks";
 import { useLocalPref, useShowCompleted } from "@/lib/client/prefs";
