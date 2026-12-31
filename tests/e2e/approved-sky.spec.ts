@@ -140,8 +140,8 @@ function compare(
         w.tick(dt * 1000);
         approved.step(dt, performance.now());
       };
-      // Its first frame is a frame of no length.
-      w.tick(0);
+      // Four frames in which it makes itself ready show nothing; its first one is a frame of no length.
+      for (let i = 0; i < 4; i++) w.tick(0);
       for (let i = 0; i < 5; i++) step(0.04);
       const { event, to, focus } = play;
       if (to) {
