@@ -1602,13 +1602,8 @@ html[data-comes="laid"] body > :not(#sp-over),
 html[data-comes="laid"] body > :not(#sp-over) * {
   visibility: hidden !important;
 }
-html[data-comes] .sp-first {
-  display: block !important; /* (over its own `style`: without one it is wider than a phone until this is there) */
-  position: fixed;
-  inset: 0 auto auto 0;
-  font-size: 1px;
-  color: transparent;
-  pointer-events: none;
+html:not([data-comes]) .sp-first {
+  display: none;
 }
 
 /* ── Opening, and the way there (lib/opening-script.ts) ───────────────────── */
