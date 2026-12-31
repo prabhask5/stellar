@@ -405,7 +405,9 @@ begin
       focus_min = excluded.focus_min, short_break_min = excluded.short_break_min,
       long_break_min = excluded.long_break_min, rounds_before_long = excluded.rounds_before_long,
       auto_start_breaks = excluded.auto_start_breaks, auto_start_focus = excluded.auto_start_focus,
-      focus_list_on = excluded.focus_list_on, nuclear_list_on = excluded.nuclear_list_on;
+      focus_list_on = excluded.focus_list_on,
+      -- An older file knows nothing of the nuclear list: its switch stays as it is.
+      nuclear_list_on = case when p_data -> 'focus_settings' ? 'nuclear_list_on' then excluded.nuclear_list_on else t.nuclear_list_on end;
   end if;
 
   insert into public.sp_focus_sessions as t (id, user_id, session_id, started_at, ended_at, phase, planned_seconds, actual_seconds, completed, round, created_at)

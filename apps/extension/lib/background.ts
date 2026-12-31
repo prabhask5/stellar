@@ -21,6 +21,7 @@ import {
 } from "./rules.ts";
 import {
   clearAll,
+  getConnection,
   getRulesKey,
   getSnapshot,
   getStatus,
@@ -43,13 +44,20 @@ function blockedPage(): string {
   return browser.runtime.getURL("/blocked.html");
 }
 
+/** Where the lists are changed: never blocked, or there would be no way to take a site off. */
+async function plannerHost(): Promise<string | null> {
+  const connection = await getConnection();
+  return connection ? new URL(connection.appUrl).hostname : null;
+}
+
 /** Sends tabs that are already sitting on a blocked site to the block page. */
 async function redirectOpenTabs(patterns: readonly string[]): Promise<void> {
+  const planner = await plannerHost();
   const tabs = await browser.tabs.query({});
   await Promise.all(
     tabs.map(async (tab) => {
       if (!tab.id || !tab.url) return;
-      const pattern = blockedPatternFor(tab.url, patterns);
+      const pattern = blockedPatternFor(tab.url, patterns, planner);
       if (pattern)
         await browser.tabs
           .update(tab.id, { url: blockedUrlFor(tab.url, pattern, blockedPage()) })
@@ -93,16 +101,17 @@ async function installRules(patterns: readonly string[]): Promise<void> {
     return;
   }
   const plain = await unsupportedRegexes(patterns);
+  const planner = await plannerHost();
   try {
     await browser.declarativeNetRequest.updateDynamicRules({
       removeRuleIds,
-      addRules: buildRules(patterns, blockedPage(), plain) as unknown as DnrRules,
+      addRules: buildRules(patterns, blockedPage(), plain, planner) as unknown as DnrRules,
     });
   } catch (err) {
     console.warn("[stellar] regex rules refused; blocking with plain filters", err);
     await browser.declarativeNetRequest.updateDynamicRules({
       removeRuleIds,
-      addRules: buildRules(patterns, blockedPage(), "all") as unknown as DnrRules,
+      addRules: buildRules(patterns, blockedPage(), "all", planner) as unknown as DnrRules,
     });
   }
 }
@@ -188,7 +197,9 @@ export function resync(): Promise<void> {
     try {
       const link = await getClient();
       if (!link) {
-        // Not linked: "disconnected" is the default, so nothing is written to storage.
+        // Not linked: "disconnected" is the default, so nothing is written to storage. What a sync
+        // wrote while this browser was being disconnected goes, or its sites would stay blocked.
+        await setSnapshot(null);
         await apply(null);
         return;
       }

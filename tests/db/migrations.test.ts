@@ -100,6 +100,62 @@ describe.skipIf(!available)("migration runner", () => {
     expect(r.rows[0]).toEqual({ v: LATEST_SCHEMA_VERSION, n: LATEST_SCHEMA_VERSION });
   });
 
+  it("0020 takes the many block lists together, each site once, and the old tables go", async () => {
+    const step = (version: number) => MIGRATIONS.find((m) => m.version === version)!.sql;
+    const [u, v, w] = ["merge-a", "merge-b", "merge-c"];
+    const id = (who: string) => `(select id from auth.users where email = '${who}@stellar.local')`;
+    await db.query("begin");
+    try {
+      // As it was before: the tables are the ones that 0005 makes.
+      await db.query("set local check_function_bodies = off");
+      await db.query(step(5));
+      await db.query(
+        "alter table public.sp_focus_settings add column active_block_list_ids uuid[] not null default '{}'",
+      );
+      for (const who of [u, v, w])
+        await db.query("insert into auth.users (id, email) values (gen_random_uuid(), $1)", [
+          `${who}@stellar.local`,
+        ]);
+      await db.query(`
+        insert into public.sp_block_lists (user_id, name, deleted_at) values
+          (${id(u!)}, 'Social', null), (${id(u!)}, 'News', null), (${id(u!)}, 'Gone', now()),
+          (${id(v!)}, 'Off', null);
+        insert into public.sp_block_list_sites (user_id, block_list_id, pattern)
+        select l.user_id, l.id, s from public.sp_block_lists l, lateral unnest(case l.name
+          when 'Social' then array['reddit.com', 'x.com'] when 'News' then array['reddit.com', 'news.com']
+          when 'Gone' then array['gone.com'] else array['off.com'] end) s;
+        insert into public.sp_focus_settings (user_id, active_block_list_ids) values
+          (${id(u!)}, array(select id from public.sp_block_lists where name = 'Social')),
+          (${id(v!)}, '{}'), (${id(w!)}, '{}');`);
+      await db.query(step(20));
+      const sites = async (who: string) =>
+        (
+          await db.query(
+            `select list, pattern from public.sp_blocked_sites where user_id = ${id(who)} order by 2`,
+          )
+        ).rows.map((r) => `${r.list} ${r.pattern}`);
+      expect(await sites(u!)).toEqual(["focus news.com", "focus reddit.com", "focus x.com"]);
+      expect(await sites(v!)).toEqual(["focus off.com"]);
+      const on = async (who: string) =>
+        (
+          await db.query(
+            `select focus_list_on as f, nuclear_list_on as n from public.sp_focus_settings where user_id = ${id(who)}`,
+          )
+        ).rows[0];
+      expect(await on(u!)).toEqual({ f: true, n: true });
+      // Every list was switched off, so the one there is now is. With no lists there is nothing to switch.
+      expect(await on(v!)).toEqual({ f: false, n: true });
+      expect(await on(w!)).toEqual({ f: true, n: true });
+      const left = await db.query(
+        `select to_regclass('public.sp_block_lists') as a, to_regclass('public.sp_block_list_sites') as b,
+           (select count(*)::int from information_schema.columns where column_name = 'active_block_list_ids') as c`,
+      );
+      expect(left.rows[0]).toEqual({ a: null, b: null, c: 0 });
+    } finally {
+      await db.query("rollback");
+    }
+  });
+
   it("applies through a generic SQL executor (pg-meta path)", async () => {
     const result = await runMigrationsWith(
       (sql) => db.query(sql),

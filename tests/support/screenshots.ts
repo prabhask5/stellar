@@ -259,7 +259,7 @@ test.describe("screenshots", () => {
         await popup.getByRole("button", { name: digit, exact: true }).click();
       await expect(popup.getByTestId("timer-clock")).toHaveText("25:00", { timeout: 20_000 });
       await popup.getByRole("button", { name: "Start focus" }).click();
-      await expect(popup.getByText("Blocking now")).toBeVisible();
+      await expect(popup.getByText(/sites, blocked now/)).toBeVisible();
       // A few minutes in reads better than 24:59.
       await sql(
         `update sp_focus_state set phase_started_at = phase_started_at - interval '6 minutes 18 seconds', phase_ends_at = phase_ends_at - interval '6 minutes 18 seconds', version = version + 1 where user_id = ${OWNER}`,

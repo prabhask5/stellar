@@ -816,6 +816,63 @@ describe.skipIf(!available)("database behaviour", () => {
         asUser(db, b, (q) => q('select sp_import(\'{"format":"other"}\'::jsonb)')),
       ).rejects.toThrow(/not a Stellar export/);
     });
+
+    it("takes the many block lists of an older file together", async () => {
+      const u = await newUser();
+      const [social, news, gone] = [randomUUID(), randomUUID(), randomUUID()];
+      const site = (block_list_id: string, pattern: string) => ({
+        id: randomUUID(),
+        block_list_id,
+        pattern,
+      });
+      const file = {
+        format: "stellar-planner-export",
+        format_version: 1,
+        block_lists: [
+          { id: social, name: "Social", deleted_at: null },
+          { id: news, name: "News" },
+          { id: gone, name: "Gone", deleted_at: "2026-01-01T00:00:00Z" },
+        ],
+        block_list_sites: [
+          site(social, "x.com"),
+          site(social, "reddit.com"),
+          site(news, "reddit.com"),
+          site(gone, "gone.com"),
+        ],
+        focus_settings: {
+          focus_min: 40,
+          short_break_min: 5,
+          long_break_min: 15,
+          rounds_before_long: 4,
+          auto_start_breaks: false,
+          auto_start_focus: false,
+          active_block_list_ids: [] as string[],
+        },
+      };
+      const take = () =>
+        asUser(db, u, async (q) => {
+          const [got] = await q<{ r: { imported: Record<string, number> } }>(
+            "select sp_import($1::jsonb) as r",
+            [JSON.stringify(file)],
+          );
+          const rows = await q<{ s: string }>(
+            "select list || ' ' || pattern as s from sp_blocked_sites order by 1",
+          );
+          const [set] = await q<{ on: boolean }>(
+            'select focus_list_on as "on" from sp_focus_settings',
+          );
+          return [got!.r.imported.blocked_sites, rows.map((r) => r.s), set!.on];
+        });
+      expect(await take()).toEqual([2, ["focus reddit.com", "focus x.com"], false]);
+      file.focus_settings.active_block_list_ids = [social];
+      // It knows nothing of the nuclear list, whose switch stays as it is.
+      await asUser(db, u, (q) => q("update sp_focus_settings set nuclear_list_on = false"));
+      expect(await take()).toEqual([0, ["focus reddit.com", "focus x.com"], true]);
+      const [kept] = await asUser(db, u, (q) =>
+        q<{ n: boolean }>("select nuclear_list_on as n from sp_focus_settings"),
+      );
+      expect(kept!.n).toBe(false);
+    });
   });
 
   describe("nothing goes unseen", () => {

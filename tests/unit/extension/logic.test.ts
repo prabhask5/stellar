@@ -100,7 +100,9 @@ describe("redirect rules", () => {
       ),
     ).toBe(true);
     const yt = rules.find((r) => r.condition.regexFilter?.includes("youtube"));
-    expect(yt?.action.redirect).toEqual({ regexSubstitution: `${PAGE}?site=youtube.com#\\0` });
+    expect(yt?.action).toHaveProperty("redirect", {
+      regexSubstitution: `${PAGE}?site=youtube.com#\\0`,
+    });
     // Applying the rule the way the browser does.
     const original = "https://www.youtube.com/watch?v=abc&t=10";
     const redirected = original.replace(
@@ -122,8 +124,8 @@ describe("redirect rules", () => {
     expect(rules.filter((r) => r.condition.regexFilter).length).toBe(MAX_REGEX_RULES);
     const plain = rules[rules.length - 1]!;
     expect(plain.condition.urlFilter).toMatch(/^\|\|site\d+\.com\^$/);
-    expect(plain.action.redirect).toMatchObject({
-      extensionPath: expect.stringMatching(/^\/blocked\.html\?site=/),
+    expect(plain.action).toMatchObject({
+      redirect: { extensionPath: expect.stringMatching(/^\/blocked\.html\?site=/) },
     });
   });
 
@@ -245,6 +247,23 @@ describe("the nuclear list", () => {
     });
     expect(signedOut(with_([], paused))).toBeNull();
     expect(signedOut(null)).toBeNull();
+  });
+
+  it("never blocks the planner itself, where a site is taken off again", () => {
+    const planner = "planner.example.com";
+    const rules = buildRules(["example.com", "x.com"], PAGE, new Set(), planner);
+    const open = rules.filter((r) => r.action.type === "allow");
+    expect(open).toHaveLength(1);
+    expect(open[0]!.priority).toBeGreaterThan(rules[0]!.priority);
+    expect(new Set(rules.map((r) => r.id)).size).toBe(3);
+    const re = new RegExp(open[0]!.condition.regexFilter!);
+    expect(re.test("https://planner.example.com/focus")).toBe(true);
+    expect(re.test("https://other.example.com/")).toBe(false);
+    const found = (url: string) => blockedPatternFor(url, ["example.com"], planner);
+    expect(found("https://planner.example.com/focus")).toBeNull();
+    expect(found("https://other.example.com/")).toBe("example.com");
+    // Nothing covers it, so there is no rule for it.
+    expect(buildRules(["x.com"], PAGE, new Set(), planner)).toHaveLength(1);
   });
 
   it("covers subdomains, and nothing that only ends alike", () => {

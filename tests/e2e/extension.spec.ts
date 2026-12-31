@@ -56,7 +56,12 @@ interface ExtensionApi {
     getBadgeText: (details: object) => Promise<string>;
     getTitle: (details: object) => Promise<string>;
   };
-  storage: { local: { get: (keys: null) => Promise<Record<string, unknown>> } };
+  storage: {
+    local: {
+      get: (keys: null) => Promise<Record<string, unknown>>;
+      set: (values: Record<string, unknown>) => Promise<void>;
+    };
+  };
 }
 declare const chrome: ExtensionApi;
 
@@ -293,6 +298,28 @@ test.describe("browser extension", () => {
       await expect(tab.locator("body")).toContainText('"status":"ok"', { timeout: 15_000 });
       await switched(true);
       await expect(tab).toHaveURL(/blocked\.html/, { timeout: 8000 });
+
+      // The planner is where a site is taken off again: its own address is never closed.
+      const host = new URL(baseURL!).hostname;
+      await popup.evaluate(async (name) => {
+        const all = await chrome.storage.local.get(null);
+        const connection = all["sp.connection"] as { appUrl: string };
+        await chrome.storage.local.set({
+          "sp.connection": {
+            ...connection,
+            appUrl: connection.appUrl.replace(name, "planner.localhost"),
+          },
+        });
+      }, host);
+      await sql(
+        `insert into sp_blocked_sites (user_id, list, pattern) values (${OWNER}, 'nuclear', 'planner.localhost')`,
+      );
+      await expect.poll(() => rules(popup), { timeout: 8000 }).toBe(3);
+      const planner = await context.newPage();
+      await planner.goto(`http://planner.localhost:${PORT}/api/health`);
+      await expect(planner.locator("body")).toContainText('"status":"ok"');
+      await sql(`delete from sp_blocked_sites where pattern = 'planner.localhost'`);
+      await expect.poll(() => rules(popup), { timeout: 8000 }).toBe(1);
 
       // Signed out from another device, the timer is gone and the nuclear list is not.
       await sql(

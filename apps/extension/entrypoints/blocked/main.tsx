@@ -193,7 +193,10 @@ function Blocked() {
           {nuclear ? "This orbit stays closed." : closed ? "This orbit is closed." : "Open again."}
         </h1>
         {nuclear ? (
-          <p className="blocked__line">{site || host} is on your Nuclear block list.</p>
+          <p className="blocked__line">
+            {alwaysOf(snapshot).find((p) => covers([p], host)) ?? host} is on your Nuclear block
+            list.
+          </p>
         ) : closed ? (
           <p className="blocked__line">
             {site || "This site"} is blocked until your focus phase ends.
