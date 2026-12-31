@@ -77,7 +77,12 @@ export function AmountLabel({
         <span className="font-medium text-fg">{formatAmount(current)}</span>
       )}
       {total !== null && `${joiner}${formatAmount(total)}`}
-      {unit && <span className={unitClassName}> {unit}</span>}
+      {unit && (
+        <>
+          {" "}
+          <span className={unitClassName}>{unit}</span>
+        </>
+      )}
     </span>
   );
 }
