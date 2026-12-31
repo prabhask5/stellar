@@ -30,8 +30,10 @@ interface Operation {
   type?: string;
   /** Still answered for a version before this one. */
   deprecated?: boolean;
-  /** Needs a session: an API token is refused. */
+  /** Needs a session: an API token is refused, whatever comes with it. */
   session?: boolean;
+  /** Needs a session, or an API token with the passcode beside it: a token alone is refused. */
+  proof?: boolean;
   path_params?: Param[];
   query?: Param[];
   body?: string;
@@ -88,7 +90,12 @@ export const SCHEMAS: Record<string, z.ZodType> = {
   PasskeyList: z.object({ data: z.array(s.zPasskey) }),
   Passkey: s.zPasskey,
   PasskeyOptions: s.zPasskeyOptions,
-  PasscodeChange: s.zChangePasscodeRequest,
+  Proof: s.zProof,
+  PasscodeChange: s.zChangePasscodeRequest.extend({
+    current_passcode: s.zChangePasscodeRequest.shape.current_passcode
+      .optional()
+      .describe("Needed with a session. With an API token the `proof` says it"),
+  }),
   PasscodeChanged: z.object({
     ok: z.literal(true),
     passcode_version: z.number().int().describe("What `GET /instance` says from now on"),
@@ -371,6 +378,15 @@ export const OPERATIONS: Operation[] = [
   },
   {
     method: "post",
+    path: "/auth/passkeys/read",
+    proof: true,
+    tag: "Auth",
+    summary: "List the passkeys, for an app",
+    description: "What `GET /auth/passkeys` answers a session.",
+    response: "PasskeyList",
+  },
+  {
+    method: "post",
     path: "/auth/passkeys/options",
     session: true,
     tag: "Auth",
@@ -390,7 +406,7 @@ export const OPERATIONS: Operation[] = [
   {
     method: "delete",
     path: "/auth/passkeys/{id}",
-    session: true,
+    proof: true,
     tag: "Auth",
     summary: "Remove a passkey",
     path_params: [{ name: "id", description: "The passkey's own id", required: true }],
@@ -410,9 +426,11 @@ export const OPERATIONS: Operation[] = [
   {
     method: "post",
     path: "/auth/logout",
-    session: true,
+    proof: true,
     tag: "Auth",
     summary: "End this session",
+    description:
+      "With an API token and its proof: the token is stopped, and its device goes with it.",
     response: "Ok",
   },
   {
@@ -440,7 +458,8 @@ export const OPERATIONS: Operation[] = [
     tag: "Auth",
     summary: "Sign a device out",
     description:
-      "With a session: any device; one that an API token has registered goes with its token. With an API token: only its own, and the token goes on working.",
+      "With a session: any device; one that an API token has registered goes with its token. With an API token: its own, and the token goes on working; with the passcode beside it, as with a session.",
+    proof: true,
     path_params: ID,
     response: "Ok",
     errors: [404],
@@ -456,11 +475,20 @@ export const OPERATIONS: Operation[] = [
   },
   {
     method: "post",
+    path: "/tokens/read",
+    tag: "Auth",
+    summary: "List the API tokens, for an app",
+    description: "What `GET /tokens` answers a session. The one that asks has `current`.",
+    proof: true,
+    response: "ApiTokenList",
+  },
+  {
+    method: "post",
     path: "/tokens",
     tag: "Auth",
     summary: "Make an API token",
     description: "The answer holds the token, this once.",
-    session: true,
+    proof: true,
     body: "ApiTokenCreate",
     response: "ApiTokenCreated",
     status: 201,
@@ -471,7 +499,7 @@ export const OPERATIONS: Operation[] = [
     tag: "Auth",
     summary: "Revoke an API token",
     description: "It is refused from the next request on.",
-    session: true,
+    proof: true,
     path_params: ID,
     response: "Ok",
     errors: [404],
@@ -831,9 +859,10 @@ export const OPERATIONS: Operation[] = [
   {
     method: "post",
     path: "/auth/passcode/change",
-    session: true,
+    proof: true,
     tag: "Auth",
     summary: "Change the passcode",
+    description: "Nobody is signed out by it, and every token goes on working.",
     body: "PasscodeChange",
     response: "PasscodeChanged",
     errors: [423],
@@ -841,7 +870,7 @@ export const OPERATIONS: Operation[] = [
   {
     method: "post",
     path: "/auth/logout-everywhere",
-    session: true,
+    proof: true,
     tag: "Auth",
     summary: "End every session on every device",
     description: "API tokens go on working.",
@@ -951,8 +980,19 @@ export const OPERATIONS: Operation[] = [
   {
     method: "post",
     base: "/api",
+    path: "/setup/sql/read",
+    proof: true,
+    tag: "Setup",
+    summary: "The script that makes the tables, for an app",
+    description: "What `GET /setup/sql` answers a session.",
+    type: "text/plain",
+    response: "SetupSql",
+  },
+  {
+    method: "post",
+    base: "/api",
     path: "/setup/verify",
-    session: true,
+    proof: true,
     tag: "Setup",
     summary: "Look whether the tables are there",
     description: "Open to anybody until there is a passcode.",
@@ -971,6 +1011,12 @@ export const OPERATIONS: Operation[] = [
     errors: [403, 429],
   },
 ];
+
+/** What an operation that takes a proof answers a token. */
+const PROOF_ERRORS: Record<number, string> = {
+  403: "With an API token: `needs_proof`, send the passcode with it; or `wrong_passcode`",
+  429: "Too many requests, or with an API token `wait`: too many wrong passcodes, everybody's together. Come again after `Retry-After` seconds",
+};
 
 const ERROR_TEXT: Record<number, string> = {
   400: "The request was not valid",
@@ -1026,6 +1072,11 @@ export function buildOpenApi(version = "1.0.0"): Record<string, unknown> {
     description,
     content: { "application/json": { schema: ref("Error") } },
   });
+  const requestBody = ({ body, proof }: Operation) => {
+    const parts = [...(body ? [ref(body)] : []), ...(proof ? [ref("Proof")] : [])];
+    const schema = parts.length > 1 ? { allOf: parts } : parts[0];
+    return { required: Boolean(body), content: { "application/json": { schema } } };
+  };
   const paths: Record<string, Record<string, unknown>> = {};
 
   for (const op of OPERATIONS) {
@@ -1061,11 +1112,13 @@ export function buildOpenApi(version = "1.0.0"): Record<string, unknown> {
     const errors = new Set([
       ...(op.body || op.query ? [400] : []),
       ...(op.public ? [] : [401, 429, 503]),
-      ...(op.session ? [403] : []),
+      ...(op.session || op.proof ? [403] : []),
       ...(op.errors ?? []),
     ]);
     for (const status of [...errors].sort())
-      responses[String(status)] = errorResponse(ERROR_TEXT[status] ?? "Error");
+      responses[String(status)] = errorResponse(
+        (op.proof ? PROOF_ERRORS[status] : undefined) ?? ERROR_TEXT[status] ?? "Error",
+      );
     if (op.refusal)
       responses[String(op.refusal)] = {
         description: ERROR_TEXT[op.refusal],
@@ -1080,14 +1133,8 @@ export function buildOpenApi(version = "1.0.0"): Record<string, unknown> {
       ...(op.deprecated ? { deprecated: true } : {}),
       ...(op.public ? { security: [] } : {}),
       ...(parameters.length ? { parameters } : {}),
-      ...(op.body
-        ? {
-            requestBody: {
-              required: true,
-              content: { "application/json": { schema: ref(op.body) } },
-            },
-          }
-        : {}),
+      ...(op.proof ? { "x-proof": "passcode" } : {}),
+      ...(op.body || op.proof ? { requestBody: requestBody(op) } : {}),
       responses,
     };
   }
@@ -1106,7 +1153,7 @@ export function buildOpenApi(version = "1.0.0"): Record<string, unknown> {
       title: "Stellar API",
       version,
       description:
-        "REST API of a self-hosted Stellar instance. Send `Authorization: Bearer <token>`: an API token made in Settings (it begins `sp_`), which is enough for a whole app, or the access token `POST /auth/passcode` returns. Row-level security applies to both. Errors are `{ error: { code, message } }`. List endpoints accept `updated_since` and return `deleted_ids` for delta sync.",
+        "REST API of a self-hosted Stellar instance. Send `Authorization: Bearer <token>`: an API token made in Settings (it begins `sp_`), which is enough for a whole app, or the access token `POST /auth/passcode` returns. Row-level security applies to both. What has `x-proof` refuses a token alone, and takes one with the passcode in the body of that very request: `{ proof: { passcode } }`. Errors are `{ error: { code, message } }`. List endpoints accept `updated_since` and return `deleted_ids` for delta sync.",
     },
     servers: [server("/api/v1")],
     security: [{ bearer: [] }],

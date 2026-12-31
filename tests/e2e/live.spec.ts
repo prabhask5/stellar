@@ -229,9 +229,9 @@ test.describe("an app with an address and a token", () => {
     expect((await a.ask("GET", "/devices")).data.data).toContainEqual(
       expect.objectContaining({ id: device.id, current: true }),
     );
-    // Nobody else's device is its to sign out.
+    // Nobody else's device is its to sign out, without the passcode (proof.spec.ts).
     const [setup] = await sql("select id from sp_devices where name = 'Setup' limit 1");
-    expect((await a.ask("DELETE", `/devices/${setup!.id}`)).status).toBe(404);
+    expect((await a.ask("DELETE", `/devices/${setup!.id}`)).status).toBe(403);
 
     const live = await a.listen();
     await live.ready();

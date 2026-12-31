@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getConfig } from "./config";
+import { proven } from "./auth";
 import { ApiError } from "./http";
 import { limit } from "./rate-limit";
 import { authenticate } from "./supabase";
@@ -7,12 +8,17 @@ import { authenticate } from "./supabase";
 /**
  * Connection and migration endpoints are open only during first-run setup.
  * Once setup has completed they belong to Settings → Connection and need a session: an API
- * token may look and update the tables (`tokens`), and never say where the data is.
+ * token may look and update the tables (`tokens`), or do what needs the passcode beside it (`proof`),
+ * and never say where the data is.
  */
-export async function guardSetup(req: NextRequest, opts: { tokens?: boolean } = {}): Promise<void> {
+export async function guardSetup(
+  req: NextRequest,
+  opts: { tokens?: boolean; proof?: boolean } = {},
+): Promise<void> {
   limit(req, "setup", 40);
   const c = getConfig();
   if (c.setupCompletedAt === null) return;
   if (!c.configured) throw new ApiError("forbidden", "Create your passcode first.");
-  await authenticate(req, { verify: true, ...opts });
+  if (opts.proof) await proven(req);
+  else await authenticate(req, { verify: true, tokens: opts.tokens });
 }

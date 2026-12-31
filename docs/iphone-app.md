@@ -1,23 +1,23 @@
 # What an iPhone app needs from the server
 
-Two things: the server's address, and an API token (`sp_…`, from **Settings → API tokens**). Every request goes to that one address with `Authorization: Bearer sp_…`. There is no passcode, no Supabase address or key, and no second host. If something like Cloudflare Access stands in front of the planner, only `/api` has to be open.
+Two things: the server's address, and an API token (`sp_…`, from **Settings → API tokens**). Every request goes to that one address with `Authorization: Bearer sp_…`. There is no Supabase address or key, and no second host. The planner's passcode is asked for only by what a token alone may not do ([section 7](#7-what-needs-the-passcode)), each time, and never kept. If something like Cloudflare Access stands in front of the planner, only `/api` has to be open.
 
 This page is the order in which to use the API. The full description of every endpoint is at `/api/v1/openapi.json` on a running instance.
 
 ## 1. Connect
 
-1. `GET /api/v1/instance` needs no token. It says whether there is a planner at this address, that it is set up, and whether it can send Apple pushes (`apple_push`).
+1. `GET /api/v1/instance` needs no token. It says whether there is a planner at this address, that it is set up, whether it can send Apple pushes (`apple_push`), and that it takes a passcode beside a token (`proof`).
 2. `POST /api/v1/devices` with `{ "name": "Ada's iPhone" }` makes the phone a device of the owner's. The answer has its `id` and its `star`. From now on every change made with this token carries that id in `changed_by`, and the phone is in the web app's sky and in Settings. Sending it again changes the name and nothing else, so send it on every launch.
 3. Keep the address and the token in the Keychain.
 
-| Answer           | What it means                                                                                                                                                |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `401`            | The token is wrong or was stopped. Its device and its push tokens are gone, too. Ask for a new token                                                         |
-| `403`            | Not for a token: signing in and out, the passcode and passkeys, making and stopping tokens, saying where the database is, and web push, which is a browser's |
-| `429`, `503`     | Wait for as long as `Retry-After` says                                                                                                                       |
-| `409` on a write | See section 4                                                                                                                                                |
+| Answer           | What it means                                                                                        |
+| ---------------- | ---------------------------------------------------------------------------------------------------- |
+| `401`            | The token is wrong or was stopped. Its device and its push tokens are gone, too. Ask for a new token |
+| `403`            | `needs_proof` and `wrong_passcode`: section 7. `forbidden`: for a browser alone                      |
+| `429`, `503`     | Wait for as long as `Retry-After` says                                                               |
+| `409` on a write | See section 4                                                                                        |
 
-To leave, `DELETE /api/v1/devices/{id}` with its own id takes the phone off the list of devices and forgets its push tokens. The token still works until the owner stops it.
+To leave, `DELETE /api/v1/devices/{id}` with its own id takes the phone off the list of devices and forgets its push tokens. The token still works until the owner stops it, or the app does (section 7).
 
 ## 2. Fill the local store, then keep up
 
@@ -124,3 +124,28 @@ The content state is:
 ```
 
 `ends_at` is a date, so the phone counts down by itself and nothing is sent every second. While paused it is null and `remaining_ms` is set.
+
+## 7. What needs the passcode
+
+Who may come in is not for a token alone: a program that found one must get no further with it. An app does these too, with the passcode of the web app in the body of the very request:
+
+```json
+{ "name": "Watch", "proof": { "passcode": "123456" } }
+```
+
+| Request                                                  |                                                                                           |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `POST /tokens/read`                                      | The API tokens. The app's own has `current: true`                                         |
+| `POST /tokens`, `DELETE /tokens/{id}`                    | Makes one, stops one                                                                      |
+| `DELETE /devices/{id}`                                   | Signs another device out. The phone's own needs no passcode; with one, its token goes too |
+| `POST /auth/passkeys/read`, `DELETE /auth/passkeys/{id}` | The passkeys. A new one is made in the web app, because it belongs to its address         |
+| `POST /auth/passcode/change`                             | `new_passcode`. Nobody is signed out by it, and every token goes on working               |
+| `POST /auth/logout`                                      | Signs the app out: its token is stopped and its device goes                               |
+| `POST /auth/logout-everywhere`                           | Ends every session. Tokens go on working                                                  |
+| `POST /api/setup/sql/read`, `POST /api/setup/verify`     | For _Connection_: the script to run by hand, and whether it was run                       |
+
+- **Ask for it each time, and keep it nowhere.** `passcode_length` of `/instance` says how many digits to draw; the last one sends it.
+- `403 needs_proof`: none was sent. `403 wrong_passcode`: _Not that one._ `429 wait`: too many wrong ones, everybody's together; `Retry-After` counts down, and `error.wrong` says whether this one was looked at. **None of them is a `401`**: that still means that the token was stopped.
+- Send it once. After no answer look what is there before you ask again, or there are two tokens.
+- A server from before this has no `proof` in `/instance` and refuses all of it.
+- `403 forbidden`, with a passcode too: making a passkey, a browser's own session and web push, and pointing the planner at another Supabase.

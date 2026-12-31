@@ -16,17 +16,23 @@ const STATUS: Record<ErrorCode, number> = {
   not_configured: 503,
   upstream_error: 502,
   internal_error: 500,
+  needs_proof: 403,
+  wrong_passcode: 403,
+  wait: 429,
 };
 
 /** An error that maps onto the `{ error: { code, message } }` envelope. */
 export class ApiError extends Error {
   readonly code: ErrorCode;
   readonly retryAfterSeconds?: number;
-  constructor(code: ErrorCode, message: string, retryAfterSeconds?: number) {
+  /** With `wait`: whether this passcode was looked at and was wrong. */
+  readonly wrong?: boolean;
+  constructor(code: ErrorCode, message: string, retryAfterSeconds?: number, wrong?: boolean) {
     super(message);
     this.name = "ApiError";
     this.code = code;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.wrong = wrong;
   }
 }
 
@@ -37,6 +43,7 @@ export function errorResponse(
   code: ErrorCode,
   message: string,
   retryAfterSeconds = COME_AGAIN[code],
+  wrong?: boolean,
 ): NextResponse {
   const headers: Record<string, string> = { "Cache-Control": "no-store" };
   if (retryAfterSeconds) headers["Retry-After"] = String(retryAfterSeconds);
@@ -46,6 +53,7 @@ export function errorResponse(
         code,
         message: sentence(message),
         ...(retryAfterSeconds ? { retry_after_seconds: retryAfterSeconds } : {}),
+        ...(wrong === undefined ? {} : { wrong }),
       },
     },
     { status: STATUS[code], headers },
@@ -63,7 +71,8 @@ export function json<T>(
 }
 
 export function toErrorResponse(err: unknown): NextResponse {
-  if (err instanceof ApiError) return errorResponse(err.code, err.message, err.retryAfterSeconds);
+  if (err instanceof ApiError)
+    return errorResponse(err.code, err.message, err.retryAfterSeconds, err.wrong);
   if (err instanceof ZodError) return errorResponse("bad_request", explain(err));
   if (err instanceof NotConfiguredError) return errorResponse("not_configured", err.message);
   if (err instanceof DecryptError) return errorResponse("internal_error", err.message);

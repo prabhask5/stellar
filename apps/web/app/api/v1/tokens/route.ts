@@ -1,7 +1,7 @@
 import { zApiTokenCreate } from "@stellar/shared";
 import { createToken, listTokens } from "@/lib/server/api-tokens";
-import { logAuthEvent } from "@/lib/server/auth";
-import { api, clientIp, json, preflight, readJson } from "@/lib/server/http";
+import { logAuthEvent, proven } from "@/lib/server/auth";
+import { api, clientIp, json, preflight } from "@/lib/server/http";
 import { authenticate } from "@/lib/server/supabase";
 
 export const dynamic = "force-dynamic";
@@ -15,8 +15,8 @@ export const GET = api(async (req) => {
 
 /** Makes one, and shows it this once. */
 export const POST = api(async (req) => {
-  await authenticate(req, { verify: true });
-  const { name } = zApiTokenCreate.parse(await readJson(req));
+  const { body } = await proven(req);
+  const { name } = zApiTokenCreate.parse(await body());
   const made = await createToken(name);
   await logAuthEvent("token_created", null, clientIp(req));
   return json(made, { status: 201 });

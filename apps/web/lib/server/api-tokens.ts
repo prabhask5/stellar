@@ -21,7 +21,8 @@ const UNKNOWN_PER_MINUTE = 30;
 
 const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
 
-export async function listTokens(): Promise<ApiToken[]> {
+/** `asks`: the token that wants to know, which is marked. */
+export async function listTokens(asks?: string): Promise<ApiToken[]> {
   const config = requireConfig();
   const { data, error } = await adminClient(config)
     .from("sp_api_tokens")
@@ -29,7 +30,7 @@ export async function listTokens(): Promise<ApiToken[]> {
     .eq("user_id", config.ownerUserId)
     .order("created_at", { ascending: true });
   if (error) throw new ApiError("upstream_error", error.message);
-  return data;
+  return data.map((row) => (row.id === asks ? { ...row, current: true } : row));
 }
 
 /** Makes a token. This is the only time it can be shown. */
@@ -70,12 +71,17 @@ export async function revokeToken(id: string): Promise<boolean> {
   return true;
 }
 
+export interface KnownToken {
+  id: string;
+  deviceId: string | null;
+}
+
 /** Which token this is, and the device it has registered. Refuses one that is not known, or was stopped. */
 export async function knownToken(
   req: NextRequest,
   token: string,
   config: ReadyConfig,
-): Promise<{ id: string; deviceId: string | null }> {
+): Promise<KnownToken> {
   const admin = adminClient(config);
   const { data, error } = await admin
     .from("sp_api_tokens")

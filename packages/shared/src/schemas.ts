@@ -42,6 +42,10 @@ export const zErrorCode = z.enum([
   "not_configured",
   "upstream_error",
   "internal_error",
+  // An API token that asks for what the passcode has to come with.
+  "needs_proof",
+  "wrong_passcode",
+  "wait",
 ]);
 export type ErrorCode = z.infer<typeof zErrorCode>;
 
@@ -50,6 +54,10 @@ export const zErrorBody = z.object({
     code: zErrorCode,
     message: z.string(),
     retry_after_seconds: z.number().int().optional(),
+    wrong: z
+      .boolean()
+      .optional()
+      .describe("With `wait`: whether this passcode was looked at and was wrong"),
   }),
 });
 export type ErrorBody = z.infer<typeof zErrorBody>;
@@ -71,6 +79,9 @@ export const zInstance = z.object({
     .describe("Counts up with every change, for a device that checks the passcode by itself"),
   passkeys: z.array(z.string()).describe("The ids of the passkeys for the address you asked at"),
   apple_push: z.boolean().describe("Whether the server can send Apple pushes"),
+  proof: z
+    .array(z.string())
+    .describe("What an API token may send as a `proof`, for what a token alone may not"),
   supabaseUrl: z.string().nullable().describe("For Stellar Focus, which listens there"),
   supabaseAnonKey: z.string().nullable().describe("For Stellar Focus"),
   apiVersion: z.literal(1).describe("The older name of `api_version`"),
@@ -131,6 +142,20 @@ export const zChangePasscodeRequest = z.object({
   new_passcode: zPasscode,
 });
 
+/** The same with an API token: the passcode there is comes as the proof. */
+export const zNewPasscode = zChangePasscodeRequest.pick({ new_passcode: true });
+
+/**
+ * The passcode beside an API token, in the body of the request that needs it, each time. It is taken
+ * out before anything else reads the body (`proven`).
+ */
+export const zProof = z.object({
+  proof: z
+    .object({ passcode: z.string().describe("The passcode of the web app, as it was typed") })
+    .optional()
+    .describe("Needed with an API token, and with nothing else"),
+});
+
 export const zDevice = z.object({
   id: zId,
   name: z.string(),
@@ -169,6 +194,7 @@ export const zApiToken = z.object({
   hint: z.string().describe("The token's first characters, to tell tokens apart"),
   last_used_at: zTimestamp.nullable().describe("To the minute"),
   created_at: zTimestamp,
+  current: z.literal(true).optional().describe("The token that asks"),
 });
 export type ApiToken = z.infer<typeof zApiToken>;
 export const zApiTokenCreate = z.object({

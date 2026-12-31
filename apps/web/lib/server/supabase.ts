@@ -8,7 +8,7 @@ import {
 import type { Database } from "@stellar/db";
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
-import { knownToken, ownerAccessToken, TOKEN_PREFIX } from "./api-tokens";
+import { type KnownToken, knownToken, ownerAccessToken, TOKEN_PREFIX } from "./api-tokens";
 import { getConfig, type ReadyConfig, requireConfig } from "./config";
 import { ApiError, isSecure } from "./http";
 import { AUTH_COOKIE, DEVICE_COOKIE } from "./supabase-cookie";
@@ -153,6 +153,15 @@ export interface AuthContext {
   deviceId?: string | null;
 }
 
+function bearerOf(req: NextRequest): string | null {
+  const header = req.headers.get("authorization");
+  return header?.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : null;
+}
+
+/** Whether the caller sent an API token, a good one or not. */
+export const sentToken = (req: NextRequest): boolean =>
+  bearerOf(req)?.startsWith(TOKEN_PREFIX) ?? false;
+
 // Serialises cookie-session refreshes so two tabs never race the same refresh token.
 let refreshChain: Promise<unknown> = Promise.resolve();
 
@@ -162,18 +171,21 @@ let refreshChain: Promise<unknown> = Promise.resolve();
  * owner is accepted, since the Supabase project may host other users.
  *
  * API tokens are refused unless the route says `tokens: true`. They are enough for a whole app;
- * signing in, the passcode, other devices, the connection and tokens themselves are for a session.
+ * signing in, the passcode, other devices, the connection and tokens themselves are for a session, or
+ * for a token with the passcode beside it (`proven` in auth.ts, which gives `proof`: it is asked once
+ * the token is known, and before anything is done with it).
  */
 export async function authenticate(
   req: NextRequest,
-  opts: { verify?: boolean; tokens?: boolean } = {},
+  opts: { verify?: boolean; tokens?: boolean; proof?: (token: KnownToken) => Promise<void> } = {},
 ): Promise<AuthContext> {
   const config = requireConfig();
-  const header = req.headers.get("authorization");
-  const bearer = header?.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : null;
+  const bearer = bearerOf(req);
   if (bearer?.startsWith(TOKEN_PREFIX)) {
-    const { id: tokenId, deviceId } = await knownToken(req, bearer, config);
-    if (!opts.tokens)
+    const known = await knownToken(req, bearer, config);
+    const { id: tokenId, deviceId } = known;
+    await opts.proof?.(known);
+    if (!opts.tokens && !opts.proof)
       throw new ApiError("forbidden", "An API token can't do this. Sign in with your passcode.");
     const token = await ownerAccessToken(config, deviceId);
     return {
