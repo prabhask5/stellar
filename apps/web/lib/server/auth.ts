@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { type ReadyConfig, requireConfig, updateStoredConfig } from "./config";
 import { ApiError, clientIp, isSecure, readJson } from "./http";
-import type { KnownToken } from "./api-tokens";
+import { type KnownToken, tokenStands } from "./api-tokens";
 import { clearLockout, readLockout, recordFailure, remainingLockMs } from "./lockout";
 import { hashPasscode, isValidPasscode, verifyPasscode } from "./passcode";
 import { checkPasskey } from "./passkeys";
@@ -63,23 +63,32 @@ function lockedError(ms: number): ApiError {
 
 type Tried = { kind: "ok" } | { kind: "locked" | "failed"; ms: number };
 
+/**
+ * `stands`: throws when whoever tries may not any more. Then nothing is looked at, or nothing of it counts.
+ */
+type Stands = () => Promise<void>;
+
 /** Looks at a passcode under the escalating lockout, which counts everybody's tries together. */
 async function tryPasscode(
   req: NextRequest,
   passcode: string,
   deviceKind: string | null,
+  stands: Stands = async () => {},
 ): Promise<Tried> {
   const ip = clientIp(req);
   limit(req, "passcode", 20);
 
-  const config = requireConfig();
   // One guess at a time. The lock is read before the (slow) hash check and written after
   // it, so guesses sent in parallel would all be checked before any of them counted.
   // Queueing them makes "five attempts" mean five, however they arrive.
   const turn = passcodeQueue.then(async (): Promise<Tried> => {
+    await stands();
+    // Read here and not before the wait: it may have been changed, or taken away, meanwhile.
+    const config = requireConfig();
     const locked = remainingLockMs(readLockout(), Date.now());
     if (locked > 0) return { kind: "locked", ms: locked };
     const ok = isValidPasscode(passcode) && (await verifyPasscode(config.passcodeHash, passcode));
+    await stands();
     if (ok) {
       clearLockout();
       // Set before its length was kept: from here on it is known.
@@ -120,11 +129,11 @@ export async function checkPasscode(
  * The passcode beside an API token. Its answers are words of their own and never a 401, which tells an
  * app that its token is no good any more.
  */
-async function checkProof(req: NextRequest, proof: unknown): Promise<void> {
+async function checkProof(req: NextRequest, proof: unknown, stands: Stands): Promise<void> {
   const passcode = (proof as { passcode?: unknown } | null | undefined)?.passcode;
   if (typeof passcode !== "string" || !passcode)
     throw new ApiError("needs_proof", "This needs your passcode.");
-  const outcome = await tryPasscode(req, passcode, null).catch((error: unknown) => {
+  const outcome = await tryPasscode(req, passcode, null, stands).catch((error: unknown) => {
     // Too many from one address, right or wrong: to an app that is the same wait.
     if (error instanceof ApiError && error.code === "rate_limited")
       throw new ApiError("wait", error.message, error.retryAfterSeconds, false);
@@ -136,6 +145,20 @@ async function checkProof(req: NextRequest, proof: unknown): Promise<void> {
     throw new ApiError("wait", message, retryAfterSeconds, outcome.kind === "failed");
   }
   throw new ApiError("wrong_passcode", "Not that one.");
+}
+
+/** How long the body of such a request may take. It is a name and a passcode. */
+const BODY_MS = 10_000;
+
+async function inTime<T>(work: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, refuse) => {
+    timer = setTimeout(
+      () => refuse(new ApiError("bad_request", "The request was not sent whole.")),
+      BODY_MS,
+    );
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 export interface Proven {
@@ -151,6 +174,10 @@ export interface Proven {
  * in the body of this very request. Nothing is kept of it, so the next request needs it again; and it is
  * out of the body before anything else reads that, so no error can say it.
  *
+ * A token can be stopped while its request is on the way, and a body can be sent as slowly as somebody
+ * likes. So it is looked up again when all of that has come, right before the passcode is tried, once more
+ * before the try is counted, and last of all before the route begins.
+ *
  * `enough`: what this token may do without it.
  */
 export async function proven(
@@ -162,13 +189,15 @@ export async function proven(
   const auth = await authenticate(req, {
     verify: true,
     proof: async (token) => {
-      const sent = await readJson(req);
+      const sent = await inTime(readJson(req));
+      await tokenStands(token.id);
       const { proof, ...others } = (sent ?? {}) as Record<string, unknown>;
       rest = others;
       alone = proof === undefined && enough(token);
-      if (!alone) await checkProof(req, proof);
+      if (!alone) await checkProof(req, proof, () => tokenStands(token.id));
     },
   });
+  if (auth.tokenId) await tokenStands(auth.tokenId);
   return { auth, alone, body: async () => (auth.via === "token" ? rest : readJson(req)) };
 }
 

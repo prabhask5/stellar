@@ -111,6 +111,14 @@ export async function knownToken(
   return { id: data.id, deviceId: data.device_id };
 }
 
+/** Throws for a token that was stopped since its request began. */
+export async function tokenStands(id: string): Promise<void> {
+  const known = await stillKnown([id]).catch(() => {
+    throw new ApiError("upstream_error", "Could not reach Supabase. Try again in a moment.");
+  });
+  if (!known.has(id)) throw new ApiError("unauthorized", "That API token was stopped.");
+}
+
 /** Of these tokens, the ones that have not been revoked. */
 export async function stillKnown(ids: readonly string[]): Promise<Set<string>> {
   const { data, error } = await adminClient()

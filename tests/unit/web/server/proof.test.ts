@@ -5,16 +5,34 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const RIGHT = "917305826417";
 const WRONG = "804217359062";
+const NEXT = "615093728440";
 const rows: unknown[] = [];
-let known = true;
+/** What the database says each time the token is looked up; when that is over, that it is there. */
+let looked: (boolean | (() => Promise<boolean>))[] = [];
+const isThere = async () => {
+  const next = looked.shift() ?? true;
+  return typeof next === "function" ? next() : next;
+};
 
 process.env.STELLAR_DATA_DIR = mkdtempSync(join(tmpdir(), "stellar-proof-"));
 let passcodeHash = "";
+let [first, second] = ["", ""];
 vi.mock("@web/lib/server/config", async (original) => ({
   ...(await original<object>()),
   getConfig: () => ({ passcodeHash, passcodeLength: 12, ownerUserId: "owner" }),
-  requireConfig: () => ({ passcodeHash, passcodeLength: 12, ownerUserId: "owner" }),
+  requireConfig: () => {
+    if (!passcodeHash) throw new Error("no passcode");
+    return { passcodeHash, passcodeLength: 12, ownerUserId: "owner" };
+  },
 }));
+vi.mock("@web/lib/server/api-tokens", async () => {
+  const { ApiError } = await import("@web/lib/server/http");
+  return {
+    tokenStands: async () => {
+      if (!(await isThere())) throw new ApiError("unauthorized", "That API token was stopped.");
+    },
+  };
+});
 vi.mock("@web/lib/server/supabase", async () => {
   const { ApiError } = await import("@web/lib/server/http");
   return {
@@ -28,7 +46,8 @@ vi.mock("@web/lib/server/supabase", async () => {
       }),
     }),
     authenticate: async (_: unknown, opts: { proof: (token: object) => Promise<void> }) => {
-      if (!known) throw new ApiError("unauthorized", "That API token isn't known, or was stopped.");
+      if (!(await isThere()))
+        throw new ApiError("unauthorized", "That API token isn't known, or was stopped.");
       await opts.proof({ id: "token", deviceId: null });
       return { via: "token", tokenId: "token" };
     },
@@ -50,12 +69,13 @@ const route = api(async (req) => {
   if ((rest as { fail?: boolean }).fail) throw new Error("something of the server's broke");
   return json(zApiTokenCreate.strict().parse(rest));
 });
-const ask = async (body: string, address = "10.0.0.1") => {
+const ask = async (body: string | ReadableStream, address = "10.0.0.1") => {
   const res = await route(
     new Request("http://planner.test/api/v1/tokens", {
       method: "POST",
       headers: { authorization: "Bearer sp_x", "x-forwarded-for": address },
       body,
+      ...(typeof body === "string" ? {} : { duplex: "half" }),
     }) as Parameters<typeof route>[0],
     { params: Promise.resolve({}) },
   );
@@ -66,10 +86,12 @@ const sent = (passcode: unknown, rest = {}) =>
 
 describe("the passcode beside an API token", () => {
   beforeAll(async () => {
-    passcodeHash = await hashPasscode(RIGHT);
+    first = await hashPasscode(RIGHT);
+    second = await hashPasscode(NEXT);
   });
   beforeEach(() => {
-    known = true;
+    looked = [];
+    passcodeHash = first;
     seen.length = rows.length = 0;
     clearLockout();
     resetRateLimits();
@@ -130,9 +152,64 @@ describe("the passcode beside an API token", () => {
   });
 
   it("is not looked at for a token that is not known", async () => {
-    known = false;
+    looked = [false, false];
     expect((await sent(RIGHT)).status).toBe(401);
     expect((await sent(WRONG)).status).toBe(401);
+    expect(readLockout().failures).toBe(0);
+  });
+
+  it("does nothing for a token that is stopped meanwhile, and counts nothing", async () => {
+    // One wrong try of somebody's, which such a request must neither add to nor take away.
+    expect((await sent(WRONG)).status).toBe(403);
+    // Found good at first, then: gone when the body had come, before the try, and after it.
+    for (const good of [1, 2, 3])
+      for (const passcode of [RIGHT, WRONG]) {
+        looked = [...Array<boolean>(good).fill(true), false];
+        expect((await sent(passcode)).status, `${good}`).toBe(401);
+        expect(readLockout().failures, `${good}`).toBe(1);
+      }
+    // And last of all before the route begins: the passcode was right, and still nothing is done.
+    looked = [true, true, true, true, false];
+    expect((await sent(RIGHT)).status).toBe(401);
+    expect(looked).toEqual([]);
+    expect(seen).toEqual([]);
+  });
+
+  it("is held against the passcode there is when its turn comes", async () => {
+    let go = () => {};
+    const held = new Promise<boolean>((done) => (go = () => done(true)));
+    // The first one stands at its turn, and the others behind it.
+    looked = [true, true, () => held];
+    const before = sent(WRONG);
+    await vi.waitFor(() => expect(looked).toEqual([]));
+    const [old, next] = [sent(RIGHT), sent(NEXT)];
+    await new Promise((soon) => setTimeout(soon, 50));
+    passcodeHash = second;
+    go();
+    expect((await before).status).toBe(403);
+    expect((await old).status).toBe(403);
+    expect((await next).status).toBe(200);
+  });
+
+  it("counts nothing where there is no passcode", async () => {
+    passcodeHash = "";
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await sent(RIGHT)).status).not.toBe(200);
+    expect(readLockout().failures).toBe(0);
+    expect(seen).toEqual([]);
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it("does not wait for ever for a body", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const never = new ReadableStream({ start: (to) => to.enqueue(new TextEncoder().encode("{")) });
+    let answer: Awaited<ReturnType<typeof ask>> | undefined;
+    void ask(never).then((is) => (answer = is));
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(answer).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2_000);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(answer?.status).toBe(400));
     expect(readLockout().failures).toBe(0);
   });
 

@@ -3,6 +3,7 @@
 // found still gets no further with it.
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { type APIRequestContext, request as requests } from "@playwright/test";
 import { OPERATIONS } from "@stellar/shared/openapi";
@@ -233,6 +234,45 @@ test.describe("an API token with the passcode", () => {
           op.path,
         ).toEqual([401, "unauthorized"]);
     expect(failures()).toBe(0);
+  });
+
+  test("a token that is stopped while its request is on the way does nothing with it", async ({
+    request,
+    baseURL,
+  }) => {
+    for (const passcode of [PASSCODE, WRONG]) {
+      const other = await make(request, "Half a request");
+      const body = JSON.stringify({ name: "Made too late", proof: { passcode } });
+      const sending = http.request(`${baseURL}${V1}/tokens`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${other.token}`,
+          "content-type": "application/json",
+          "content-length": String(Buffer.byteLength(body)),
+        },
+      });
+      const status = new Promise<number | undefined>((answered, broke) => {
+        sending.on("response", (res) => {
+          res.resume();
+          answered(res.statusCode);
+        });
+        sending.on("error", broke);
+      });
+      sending.write(body.slice(0, 1));
+      // The server has looked the token up, found it good, and waits for the rest.
+      await expect
+        .poll(
+          async () =>
+            (await sql("select last_used_at from sp_api_tokens where id = $1", [other.id]))[0]
+              ?.last_used_at,
+        )
+        .not.toBeNull();
+      await program(request, owner).send("DELETE", `/tokens/${other.id}`);
+      sending.end(body.slice(1));
+      expect(await status).toBe(401);
+      expect(await sql("select id from sp_api_tokens where name = 'Made too late'")).toEqual([]);
+      expect(failures()).toBe(0);
+    }
   });
 
   test("many wrong ones at once, from everywhere, are five; the rest goes on", async ({
