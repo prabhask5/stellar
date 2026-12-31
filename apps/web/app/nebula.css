@@ -1572,11 +1572,8 @@ html[data-comes="laid"] body > :not(#sp-over),
 html[data-comes="laid"] body > :not(#sp-over) * {
   visibility: hidden !important;
 }
-.sp-first {
-  display: none;
-}
 html[data-comes] .sp-first {
-  display: block;
+  display: block !important; /* (over its own `style`: without one it is wider than a phone until this is there) */
   position: fixed;
   inset: 0 auto auto 0;
   font-size: 1px;
