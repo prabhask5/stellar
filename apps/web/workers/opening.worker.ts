@@ -7,6 +7,9 @@ import { OPENING_MS } from "../lib/pictures/opening";
 import { drawsOpening } from "../lib/pictures/opening-gl";
 import { drawWay, WAY } from "../lib/pictures/way";
 
+/** Two pictures of a screen that draws sixty a second or more are no further apart. */
+const EVEN_MS = 25;
+
 declare const self: DedicatedWorkerGlobalScope;
 
 interface Told {
@@ -25,11 +28,13 @@ self.addEventListener("message", ({ data }: MessageEvent<Told | "go">) => {
   const size = kind === "way" ? WAY : data;
   canvas.width = Math.round(size.width * dense);
   canvas.height = Math.round(size.height * dense);
-  let began: number | undefined;
   const film = (picture: (ms: number) => boolean) => {
+    let [began, last, tries] = [0, 0, 0];
     const next = (now: number) => {
-      began ??= now;
-      if (picture(now - began)) requestAnimationFrame(next);
+      // The first pictures of a row can take long to be shown: the clock starts when they come evenly.
+      if (!began && (now - last < EVEN_MS || ++tries > 9)) began = now;
+      last = now;
+      if (picture(began && now - began)) requestAnimationFrame(next);
     };
     requestAnimationFrame(next);
   };
