@@ -28,6 +28,9 @@
   --color-accent-soft: var(--sp-accent-soft);
   --color-accent-line: var(--sp-accent-line);
   --color-accent-glow: var(--sp-accent-glow);
+  --color-ember: var(--sp-ember);
+  --color-ember-soft: var(--sp-ember-soft);
+  --color-ember-line: var(--sp-ember-line);
   --color-champagne: var(--sp-champagne);
   --color-violet: var(--sp-violet);
   --color-lilac: var(--sp-lilac);

@@ -93,12 +93,8 @@ test.describe("browser extension", () => {
     clearLockout();
     await sql(`delete from sp_devices where kind = 'extension'`);
     await sql(`
-      with l as (insert into sp_block_lists (user_id, name, sort_order) values (${OWNER}, 'Social', 1), (${OWNER}, 'News', 2) returning id, name)
-      insert into sp_block_list_sites (user_id, block_list_id, pattern)
-      select ${OWNER}, l.id, s from l, lateral unnest(case l.name when 'Social' then array['${SITE}', 'youtube.com'] else array['example.org'] end) s`);
-    await sql(
-      `update sp_focus_settings set active_block_list_ids = array(select id from sp_block_lists) where user_id = ${OWNER}`,
-    );
+      insert into sp_blocked_sites (user_id, list, pattern)
+      select ${OWNER}, 'focus', s from unnest(array['${SITE}', 'youtube.com', 'example.org']) s`);
   });
 
   test("connects with URL and passcode, mirrors the timer, and hard-blocks sites during focus", async ({
@@ -121,7 +117,7 @@ test.describe("browser extension", () => {
 
       await connect(popup, baseURL!);
       await expect(popup.getByRole("status").filter({ hasText: "Synced" })).toBeVisible();
-      await expect(popup.getByText("Will block")).toBeVisible();
+      await expect(popup.getByText("3 sites, blocked while you focus")).toBeVisible();
       expect(
         (await sql(`select kind from sp_devices where kind = 'extension' and revoked_at is null`))
           .length,
@@ -137,7 +133,7 @@ test.describe("browser extension", () => {
       // Start from the popup: every device follows, and blocking begins.
       await popup.getByRole("button", { name: "Start focus" }).click();
       await expect(popup.getByTestId("timer-clock")).toHaveText(/^24:5\d$/);
-      await expect(popup.getByText("Blocking now")).toBeVisible();
+      await expect(popup.getByText("3 sites, blocked now")).toBeVisible();
       await expect.poll(async () => (await state()).status).toBe("running");
       await expect.poll(() => rules(popup)).toBe(3);
       expect(await toolbar(popup)).toBe("Stellar Focus: focusing, 25 minutes left");
@@ -186,21 +182,20 @@ test.describe("browser extension", () => {
       await expect(fresh).toHaveURL(/blocked\.html/);
 
       // Removing a list's site on another device updates the rules live.
-      await sql(`delete from sp_block_list_sites where pattern = 'example.org'`);
+      await sql(`delete from sp_blocked_sites where pattern = 'example.org'`);
       await expect.poll(() => rules(popup), { timeout: 8000 }).toBe(2);
 
       // Switching a list off (it is kept, with its sites) stops its sites being blocked at
       // once; switching it on again blocks them again.
-      const setActive = (names: string) =>
-        sql(
-          `update sp_focus_settings set active_block_list_ids = array(select id from sp_block_lists where name in (${names})) where user_id = ${OWNER}`,
-        );
-      await setActive("'News'");
+      const switched = (on: boolean) =>
+        sql(`update sp_focus_settings set focus_list_on = ${on} where user_id = ${OWNER}`);
+      await switched(false);
       await expect.poll(() => rules(popup), { timeout: 8000 }).toBe(0);
       await fresh.goto(`http://${SITE}:${PORT}/api/health`).catch(() => undefined);
       await expect(fresh.locator("body")).toContainText('"status":"ok"');
-      expect((await sql(`select count(*)::int as n from sp_block_list_sites`))[0]?.n).toBe(2);
-      await setActive("'Social', 'News'");
+      expect((await sql(`select count(*)::int as n from sp_blocked_sites`))[0]?.n).toBe(2);
+      await expect(popup.getByText("2 sites, switched off")).toBeVisible();
+      await switched(true);
       await expect.poll(() => rules(popup), { timeout: 8000 }).toBe(2);
       await fresh.goto(`http://${SITE}:${PORT}/api/health`).catch(() => undefined);
       await expect(fresh).toHaveURL(/blocked\.html/);
@@ -225,7 +220,7 @@ test.describe("browser extension", () => {
       await popup.getByRole("button", { name: "Start short break" }).click();
       await expect.poll(() => toolbar(popup)).toBe("Stellar Focus: on a break, 5 minutes left");
       await expect(popup.getByText("Everything is open")).toBeVisible();
-      await expect(popup.getByText("Open for now")).toBeVisible();
+      await expect(popup.getByText("2 sites, open for now")).toBeVisible();
       expect(await rules(popup)).toBe(0);
 
       // Disconnect clears the session and any rules.
@@ -239,6 +234,93 @@ test.describe("browser extension", () => {
           chrome.storage.local.get(null).then((all) => Object.keys(all).length),
         ),
       ).toBe(0);
+    } finally {
+      await context.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("the nuclear list is blocked with no timer, through breaks and signed out, until it is taken off", async ({
+    baseURL,
+  }) => {
+    const { context, id, dir } = await launch(baseURL!);
+    try {
+      const popup = await context.newPage();
+      await popup.setViewportSize({ width: 360, height: 600 });
+      await popup.goto(`chrome-extension://${id}/popup.html`);
+      await connect(popup, baseURL!);
+      await expect(popup.getByRole("region", { name: "Nuclear block list" })).toContainText(
+        "No sites yet",
+      );
+      expect(await rules(popup)).toBe(0);
+
+      // A tab that is open already goes as soon as its site is put on the list, on any device.
+      const tab = await context.newPage();
+      await tab.goto(`http://${SITE}:${PORT}/api/health`);
+      await expect(tab.locator("body")).toContainText('"status":"ok"');
+      await sql(
+        `insert into sp_blocked_sites (user_id, list, pattern) values (${OWNER}, 'nuclear', '${SITE}')`,
+      );
+      await expect(tab).toHaveURL(/blocked\.html/, { timeout: 8000 });
+      await expect(tab.getByRole("heading", { name: "This orbit stays closed." })).toBeVisible();
+      await expect(tab.getByText(`${SITE} is on your Nuclear block list.`)).toBeVisible();
+      await expect(tab.getByTestId("timer-clock")).toHaveCount(0);
+      await expect(tab.getByRole("link")).toHaveCount(0);
+      await expect(tab.getByRole("button")).toHaveCount(0);
+      expect(await rules(popup)).toBe(1);
+      await expect(popup.getByText("1 site, blocked all the time")).toBeVisible();
+      await tab.screenshot({ path: `${SHOTS_DIR}/desktop/extension-nuclear.png` });
+
+      // It is on the focus list as well: a phase that ends does not open it.
+      await popup.getByRole("button", { name: "Start focus" }).click();
+      await expect.poll(() => rules(popup)).toBe(3);
+      await expect(tab.getByRole("heading", { name: "This orbit stays closed." })).toBeVisible();
+      await popup.getByRole("button", { name: "Skip phase" }).click();
+      await expect.poll(() => rules(popup)).toBe(1);
+      await popup.getByRole("button", { name: "Start short break" }).click();
+      await expect(popup.getByText("Focus sites are open")).toBeVisible();
+      expect(await rules(popup)).toBe(1);
+      await expect(tab.getByRole("heading", { name: "This orbit stays closed." })).toBeVisible();
+
+      // Switched off it opens by itself; switched on again it is closed again.
+      const switched = (on: boolean) =>
+        sql(`update sp_focus_settings set nuclear_list_on = ${on} where user_id = ${OWNER}`);
+      await tab.bringToFront();
+      await switched(false);
+      await expect(tab.getByRole("heading", { name: "Open again." })).toBeVisible({
+        timeout: 8000,
+      });
+      await expect(tab.locator("body")).toContainText('"status":"ok"', { timeout: 15_000 });
+      await switched(true);
+      await expect(tab).toHaveURL(/blocked\.html/, { timeout: 8000 });
+
+      // Signed out from another device, the timer is gone and the nuclear list is not.
+      await sql(
+        `delete from auth.sessions where id = (select auth_session_id from sp_devices where kind = 'extension' and revoked_at is null)`,
+      );
+      await popup.evaluate(async () => {
+        const all = (await chrome.storage.local.get(null)) as Record<string, string>;
+        const session = JSON.parse(all["sp.auth"]!) as { expires_at: number };
+        session.expires_at = 1;
+        await chrome.storage.local.set({ "sp.auth": JSON.stringify(session) });
+      });
+      // The browser stops a background when it likes; the next one has only what is stored.
+      const cdp = await context.newCDPSession(popup);
+      await cdp.send("ServiceWorker.enable");
+      await cdp.send("ServiceWorker.stopAllWorkers");
+      await popup.close();
+      const later = await context.newPage();
+      await expect(async () => {
+        await later.goto(`chrome-extension://${id}/popup.html`);
+        await expect(later.getByRole("heading", { name: "Enter your passcode" })).toBeVisible({
+          timeout: 4000,
+        });
+      }).toPass({ timeout: 30_000 });
+      expect(await rules(later)).toBe(1);
+
+      // Disconnecting this browser opens everything.
+      await later.getByRole("button", { name: "Disconnect this browser" }).click();
+      await expect.poll(() => rules(later)).toBe(0);
     } finally {
       await context.close();
       rmSync(dir, { recursive: true, force: true });

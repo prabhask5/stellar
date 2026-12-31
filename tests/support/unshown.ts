@@ -31,7 +31,6 @@ export const UNSEEN: Record<string, string> = {
   "Asks for your passcode every time you come back.": VALUE,
   "Asks for your passcode when you come back": VALUE,
   "Sign in to go on.": VALUE,
-  "A block list": VALUE,
   "A blocked site": VALUE,
   "A change": VALUE,
   "A goal": VALUE,

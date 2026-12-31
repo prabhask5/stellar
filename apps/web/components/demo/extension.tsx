@@ -48,17 +48,18 @@ declare global {
 function snapshot() {
   const focus = queryClient.getQueryData<FocusCache>(keys.focus);
   if (!focus) return undefined;
-  const on = new Set(focus.settings.active_block_list_ids);
+  const { focus_list_on, nuclear_list_on } = focus.settings;
+  const sites = getRows("sp_blocked_sites");
+  const [focusing, always] = (["focus", "nuclear"] as const).map((list) =>
+    sites.filter((s) => s.list === list).map((s) => s.pattern),
+  ) as [string[], string[]];
   return {
     ...focus,
     blocking: {
       active: isBlockingActive(focus.state),
-      lists: getRows("sp_block_lists")
-        .filter((l) => on.has(l.id))
-        .map(({ id, name, emoji }) => ({ id, name, emoji })),
-      patterns: getRows("sp_block_list_sites")
-        .filter((s) => on.has(s.block_list_id))
-        .map((s) => s.pattern),
+      patterns: focus_list_on ? focusing : [],
+      always: nuclear_list_on ? always : [],
+      counts: { focus: focusing.length, nuclear: always.length },
     },
     skewMs: 0,
     fetchedAt: Date.now(),
@@ -196,7 +197,9 @@ export function BrowserView({ how }: { how: Browser }) {
     setReady(true);
     play(bar.current, [{ transform: "translateY(-100%)" }, {}], { duration: 420, easing: SPRING });
     const off = queryClient.getQueryCache().subscribe((event) => {
-      if (event.type !== "updated" || event.query.queryKey[0] !== keys.focus[0]) return;
+      if (event.type !== "updated") return;
+      const [table] = event.query.queryKey;
+      if (table !== keys.focus[0] && table !== "sp_blocked_sites") return;
       if (owner.storage["sp.snapshot"]) owner.store({ "sp.snapshot": snapshot() });
     });
     return () => {

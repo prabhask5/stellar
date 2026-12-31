@@ -1,158 +1,245 @@
 "use client";
 
-import type { BlockList, BlockListSite, FocusSettings, FocusState } from "@stellar/db";
+import type { BlockedSite, FocusSettings, FocusState, SiteList } from "@stellar/db";
 import { isBlockingActive } from "@stellar/shared";
-import { useMemo, useState } from "react";
-import { applyMove, ListFormSheet, rebalance } from "@/components/tasks/lists";
-import { Button, IconButton } from "@/components/ui/button";
-import { Chip } from "@/components/ui/chip";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { inputClass } from "@/components/ui/field";
 import { GlassCard } from "@/components/ui/glass-card";
-import { ChevronDownIcon, DragIcon, EditIcon, PlusIcon, XIcon } from "@/components/ui/icons";
+import { FocusIcon, XIcon } from "@/components/ui/icons";
+import { NuclearIcon } from "@/components/ui/icons-more";
 import { Sheet } from "@/components/ui/sheet";
-import { Sortable, SortableItem } from "@/components/ui/sortable";
 import { Switch } from "@/components/ui/switch";
-import {
-  addSites,
-  createBlockList,
-  deleteBlockList,
-  removeSite,
-  toggleBlockList,
-  updateBlockList,
-} from "@/lib/client/data/focus";
-import { updateRow } from "@/lib/client/data/core";
-import { rankBetween } from "@stellar/shared";
+import { addSites, removeSite, updateFocusSettings } from "@/lib/client/data/focus";
+
+/** What each list is, in words. */
+const LISTS = {
+  focus: {
+    name: "Focus block list",
+    Icon: FocusIcon,
+    on: "focus_list_on",
+    empty: "Sites you put here are blocked while you focus.",
+    about: "Blocked in every browser with Stellar Focus while you focus, and while you pause.",
+    off: "Off. These sites stay open.",
+    example: "youtube.com, x.com",
+  },
+  nuclear: {
+    name: "Nuclear block list",
+    Icon: NuclearIcon,
+    on: "nuclear_list_on",
+    empty: "Sites you put here are blocked all the time, timer or not.",
+    about: "Blocked in every browser with Stellar Focus, all the time.",
+    off: "Off. These sites are open.",
+    example: "tiktok.com, reddit.com",
+  },
+} as const;
 
 export interface BlockingProps {
   state: FocusState;
   settings: FocusSettings;
-  lists: BlockList[];
-  sites: BlockListSite[];
+  sites: readonly BlockedSite[];
 }
 
-function siteCounts(sites: readonly BlockListSite[]): Map<string, number> {
-  const map = new Map<string, number>();
-  for (const s of sites) map.set(s.block_list_id, (map.get(s.block_list_id) ?? 0) + 1);
-  return map;
-}
-
-/**
- * Which lists are blocked. During focus (running or paused) it reads "Blocking
- * now"; during breaks "Sites open during break". Chips toggle lists at any time.
- */
-export function BlockingCard({ state, settings, lists, sites }: BlockingProps) {
-  const [managing, setManaging] = useState(false);
-  const sorted = useMemo(() => [...lists].sort((a, b) => a.sort_order - b.sort_order), [lists]);
-  const counts = useMemo(() => siteCounts(sites), [sites]);
-  const active = new Set(settings.active_block_list_ids);
-  const blocking = isBlockingActive(state);
+/** The two block lists, a card each: what is blocked while you focus, and what always is. */
+export function BlockLists({ state, settings, sites }: BlockingProps) {
+  const focusing = isBlockingActive(state);
   const onBreak = state.phase !== "focus" && state.status !== "idle";
-  const anyActive = sorted.some((l) => active.has(l.id));
-  const title = blocking
-    ? anyActive
-      ? "Blocking now"
-      : "Nothing is blocked"
-    : onBreak
-      ? "Sites open during break"
-      : "Will block";
+  return (
+    <div className="flex flex-col gap-3" data-testid="block-lists">
+      <ListCard
+        list="focus"
+        settings={settings}
+        sites={sites}
+        tone={onBreak ? "break" : "focus"}
+        line={
+          focusing
+            ? "Blocking now, paused or not."
+            : onBreak
+              ? "Open during your break."
+              : "Blocked while you focus."
+        }
+      />
+      <ListCard
+        list="nuclear"
+        settings={settings}
+        sites={sites}
+        tone="nuclear"
+        line="Blocked all the time."
+      />
+    </div>
+  );
+}
 
+function ListCard({
+  list,
+  settings,
+  sites,
+  tone,
+  line,
+}: {
+  list: SiteList;
+  settings: FocusSettings;
+  sites: readonly BlockedSite[];
+  tone: "focus" | "break" | "nuclear";
+  /** What is true of its sites now. */
+  line: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const { name, Icon, on: column, empty, off } = LISTS[list];
+  // Kept from before there was a switch, it is not there yet: then it is on, as in the database.
+  const on = settings[column] !== false;
+  const mine = useMemo(
+    () =>
+      sites
+        .filter((s) => s.list === list)
+        .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0)),
+    [sites, list],
+  );
+  const patterns = useMemo(() => mine.map((s) => s.pattern), [mine]);
   return (
     <GlassCard
       radius="card"
       as="section"
-      aria-labelledby="blocking-title"
-      className="wash-gold px-5 py-[18px]"
-      data-testid="blocking-card"
-      data-blocking={blocking && anyActive}
+      aria-labelledby={`list-${list}`}
+      className="wash-tone px-5 py-[18px]"
+      data-testid={`${list}-list`}
+      data-tone={on ? tone : "off"}
     >
       <div className="sp-ink">
-        <div className="mb-3 flex min-h-9 items-center justify-between gap-4">
-          <h2 id="blocking-title" className="text-title3">
-            {title}
+        <div className="mb-3 flex min-h-9 items-center justify-between gap-3">
+          <h2 id={`list-${list}`} className="flex min-w-0 items-center gap-2.5 text-title3">
+            <Icon
+              size={24}
+              className="shrink-0 text-[var(--tone)] transition-[color] duration-300"
+            />
+            <span>{name}</span>
           </h2>
+          <Switch
+            checked={on}
+            onChange={(checked) => updateFocusSettings({ [column]: checked })}
+            label={name}
+          />
+        </div>
+        {patterns.length > 0 ? (
+          <SomeSites key={patterns.join()} patterns={patterns} label={`Sites in ${name}`} />
+        ) : (
+          <p className="text-subhead text-fg-2">{empty}</p>
+        )}
+        <div className="mt-2.5 flex items-center justify-between gap-3">
+          <p className="text-footnote text-fg-2">
+            {patterns.length === 0 ? "No sites yet" : on ? line : off}
+          </p>
           <button
             type="button"
-            onClick={() => setManaging(true)}
-            className="-mr-2.5 flex h-9 items-center rounded-chip px-2.5 font-medium text-accent hover:bg-fill-selected"
+            onClick={() => setEditing(true)}
+            aria-label={`${patterns.length ? "Edit" : "Add"} sites, ${name}`}
+            className="-mr-2.5 flex h-9 shrink-0 items-center rounded-chip px-2.5 font-medium text-accent hover:bg-fill-selected touch:-my-1 touch:h-11"
           >
-            Edit lists
+            {patterns.length ? "Edit sites" : "Add sites"}
           </button>
         </div>
-        {sorted.length === 0 ? (
-          <p className="text-subhead text-fg-2">
-            No block lists yet. Create one to keep distracting sites closed while you focus.
-          </p>
-        ) : (
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Block lists">
-            {sorted.map((l) => {
-              const n = counts.get(l.id) ?? 0;
-              const on = active.has(l.id);
-              return (
-                <Chip
-                  key={l.id}
-                  active={on}
-                  onClick={() => toggleBlockList(l.id)}
-                  aria-label={`${l.name}, ${n} ${n === 1 ? "site" : "sites"}, ${on ? "on" : "off"}`}
-                  className={cx(
-                    "!h-[34px] max-w-full !gap-1 !rounded-full",
-                    on && "!text-[#fbd793]",
-                  )}
-                >
-                  {l.emoji && <span aria-hidden="true">{l.emoji}</span>}
-                  <span className="min-w-0 truncate tnum">
-                    {l.name}
-                    {on && ` · ${n} ${n === 1 ? "site" : "sites"}`}
-                  </span>
-                </Chip>
-              );
-            })}
-          </div>
-        )}
-        {sorted.length > 0 && !onBreak && (
-          <p className="mt-3 text-[13px] leading-[18px] text-fg-2">
-            Blocking stays on while paused. It lifts when the focus phase ends, on every device.
-          </p>
-        )}
       </div>
-      <BlockListsSheet
-        open={managing}
-        onOpenChange={setManaging}
-        lists={sorted}
-        sites={sites}
-        active={active}
-      />
+      <SitesSheet open={editing} onOpenChange={setEditing} list={list} sites={mine} />
     </GlassCard>
   );
 }
 
-function ListEditor({
+const SITE = "sp-site flex h-[34px] items-center rounded-full px-[13px] text-[14px] font-medium";
+const GAP = 8;
+/** More than this are never on one line. */
+const MOST = 12;
+
+/** As many of the sites as one line has room for, the newest first, and how many more there are. */
+function SomeSites({ patterns, label }: { patterns: readonly string[]; label: string }) {
+  const row = useRef<HTMLUListElement>(null);
+  const widths = useRef<number[]>([]);
+  const [shown, setShown] = useState(MOST);
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    // All of them are there once, before anything is painted, to be measured.
+    if (!widths.current.length)
+      widths.current = [...el.children].map((c) => c.getBoundingClientRect().width);
+    const fit = () => {
+      const all = widths.current.slice(0, Math.min(MOST, patterns.length));
+      const more = 34 + 8 * String(patterns.length).length;
+      let used = 0;
+      let n = 0;
+      for (const width of all) {
+        const rest = n + 1 < patterns.length ? GAP + more : 0;
+        if (n > 0 && used + width + rest > el.clientWidth) break;
+        used += width + GAP;
+        n++;
+      }
+      setShown(n);
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [patterns]);
+  const more = patterns.length - Math.min(shown, patterns.length);
+  return (
+    <ul ref={row} aria-label={label} className="flex gap-2 overflow-hidden">
+      {patterns.slice(0, shown).map((pattern) => (
+        <li key={pattern} className={cx(SITE, shown === 1 ? "min-w-0" : "shrink-0")}>
+          <span className="truncate">{pattern}</span>
+        </li>
+      ))}
+      {more > 0 && (
+        <li className={cx(SITE, "shrink-0 tnum")} aria-label={`and ${more} more`}>
+          +{more}
+        </li>
+      )}
+    </ul>
+  );
+}
+
+/** The websites of one list: put some in, take some out. */
+function SitesSheet({
+  open,
+  onOpenChange,
   list,
   sites,
-  handle,
-  on,
 }: {
-  /** Switched on: its sites are blocked during focus. Off keeps the list and its sites. */
-  on: boolean;
-  list: BlockList;
-  sites: BlockListSite[];
-  handle: React.HTMLAttributes<HTMLElement>;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  list: SiteList;
+  sites: readonly BlockedSite[];
 }) {
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const { name, about, example } = LISTS[list];
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange} title={name} description={about} width={520}>
+      <SitesEditor list={list} name={name} example={example} sites={sites} />
+    </Sheet>
+  );
+}
+
+function SitesEditor({
+  list,
+  name,
+  example,
+  sites,
+}: {
+  list: SiteList;
+  name: string;
+  example: string;
+  sites: readonly BlockedSite[];
+}) {
   const [text, setText] = useState("");
   const [message, setMessage] = useState<{ tone: "error" | "info"; text: string } | null>(null);
-  const mine = useMemo(
-    () =>
-      sites
-        .filter((s) => s.block_list_id === list.id)
-        .sort((a, b) => a.pattern.localeCompare(b.pattern)),
-    [sites, list.id],
+  /** Put in while this sheet is open. */
+  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
+  const sorted = useMemo(
+    () => [...sites].sort((a, b) => a.pattern.localeCompare(b.pattern)),
+    [sites],
   );
 
   const add = (value: string) => {
     if (!value.trim()) return;
-    const r = addSites(list.id, value);
+    const r = addSites(list, value);
+    setAdded((before) => new Set([...before, ...r.added]));
     const notes: string[] = [];
     if (r.invalid.length)
       notes.push(
@@ -174,248 +261,97 @@ function ListEditor({
   };
 
   return (
-    <div data-testid="block-list" data-list={list.name}>
-      <div className="flex min-h-[56px] items-center gap-1 pl-3 pr-1">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-left sm:gap-3"
-        >
-          <span
-            className={cx(
-              "flex size-9 shrink-0 items-center justify-center rounded-chip bg-fill-subtle text-[18px] transition-opacity duration-200",
-              !on && "opacity-45 grayscale",
-            )}
-            aria-hidden="true"
-          >
-            {list.emoji ?? "🚫"}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span dir="auto" className={cx("block truncate", on ? "text-fg" : "text-fg-2")}>
-              {list.name}
-            </span>
-            <span className="block truncate text-footnote text-fg-2 tnum">
-              {mine.length === 1 ? "1 site" : `${mine.length} sites`} · {on ? "On" : "Off"}
-            </span>
-          </span>
-          <ChevronDownIcon
-            size={16}
-            className={cx(
-              "shrink-0 text-fg-2 transition-transform duration-200 max-[429px]:hidden",
-              open && "rotate-180",
-            )}
-          />
-        </button>
-        <span className="flex h-11 shrink-0 items-center px-1 sm:px-1.5">
-          <Switch
-            checked={on}
-            onChange={() => toggleBlockList(list.id)}
-            label={`Block ${list.name} during focus`}
-          />
-        </span>
-        <IconButton
-          label={`Edit ${list.name}`}
-          variant="plain"
-          size={40}
-          className="max-[359px]:!w-8"
-          onClick={() => setEditing(true)}
-        >
-          <EditIcon size={18} />
-        </IconButton>
-        <button
-          type="button"
-          {...handle}
-          aria-label={`Reorder ${list.name}`}
-          className="sp-quiet flex size-9 cursor-grab touch-none items-center justify-center rounded-chip text-fg-2/70 hover:bg-fill-selected active:cursor-grabbing touch:size-11 max-[359px]:!w-8"
-        >
-          <DragIcon size={18} />
-        </button>
-      </div>
-      {open && (
-        <div className="border-t border-separator px-3 pb-3 pt-3">
-          <form
-            onSubmit={(e) => {
+    <div className="soft rounded-list p-3" data-testid="sites-editor">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          add(text);
+        }}
+        className="flex items-start gap-2"
+      >
+        <label htmlFor={`sites-${list}`} className="sr-only">
+          Websites for {name}
+        </label>
+        <textarea
+          autoComplete="off"
+          enterKeyHint="enter"
+          id={`sites-${list}`}
+          rows={text.includes("\n") ? 3 : 1}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (message) setMessage(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               add(text);
-            }}
-            className="flex items-start gap-2"
-          >
-            <label htmlFor={`sites-${list.id}`} className="sr-only">
-              Websites to block in {list.name}
-            </label>
-            <textarea
-              autoComplete="off"
-              enterKeyHint="enter"
-              id={`sites-${list.id}`}
-              rows={text.includes("\n") ? 3 : 1}
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-                if (message) setMessage(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  add(text);
-                }
-              }}
-              onPaste={(e) => {
-                const pasted = e.clipboardData?.getData("text") ?? "";
-                // Several lines pasted at once are added straight away.
-                if (/[\n,]/.test(pasted.trim())) {
-                  e.preventDefault();
-                  add(`${text}\n${pasted}`);
-                }
-              }}
-              placeholder="youtube.com, x.com"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              aria-invalid={message?.tone === "error" || undefined}
-              aria-describedby={message ? `sites-msg-${list.id}` : undefined}
-              className={cx(
-                inputClass,
-                "h-auto min-h-11 min-w-0 flex-1 resize-none py-2.5 leading-snug placeholder:whitespace-nowrap",
-              )}
-            />
-            <Button type="submit" variant="tinted" disabled={!text.trim()}>
-              Add
-            </Button>
-          </form>
-          {message && (
-            <p
-              id={`sites-msg-${list.id}`}
-              role={message.tone === "error" ? "alert" : "status"}
-              className={cx(
-                "mt-2 text-footnote",
-                message.tone === "error" ? "text-danger" : "text-fg-2",
-              )}
-            >
-              {message.text}
-            </p>
+            }
+          }}
+          onPaste={(e) => {
+            const pasted = e.clipboardData?.getData("text") ?? "";
+            // Several lines pasted at once are added straight away.
+            if (/[\n,]/.test(pasted.trim())) {
+              e.preventDefault();
+              add(`${text}\n${pasted}`);
+            }
+          }}
+          placeholder={example}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-invalid={message?.tone === "error" || undefined}
+          aria-describedby={message ? `sites-msg-${list}` : undefined}
+          className={cx(
+            inputClass,
+            "h-auto min-h-11 min-w-0 flex-1 resize-none py-2.5 leading-snug placeholder:whitespace-nowrap",
           )}
-          {mine.length > 0 ? (
-            <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={`Sites in ${list.name}`}>
-              {mine.map((s) => (
-                <li
-                  key={s.id}
-                  className="flex h-9 max-w-full items-center gap-0.5 rounded-full border border-hairline bg-fill-subtle pl-3 pr-0.5 text-[14px] text-fg"
-                >
-                  <span className="min-w-0 truncate" title={s.pattern}>
-                    {s.pattern}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${s.pattern}`}
-                    onClick={() => removeSite(s.id)}
-                    className="flex size-8 shrink-0 items-center justify-center rounded-full text-fg-2 hover:bg-fill-selected hover:text-fg"
-                  >
-                    <XIcon size={14} strokeWidth={2.2} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-3 text-footnote text-fg-2">
-              No sites yet. A domain covers all of its subdomains.
-            </p>
+        />
+        <Button type="submit" variant="tinted" disabled={!text.trim()}>
+          Add
+        </Button>
+      </form>
+      {message && (
+        <p
+          id={`sites-msg-${list}`}
+          role={message.tone === "error" ? "alert" : "status"}
+          className={cx(
+            "mt-2 text-footnote [overflow-wrap:anywhere]",
+            message.tone === "error" ? "text-danger" : "text-fg-2",
           )}
-        </div>
+        >
+          {message.text}
+        </p>
       )}
-      <ListFormSheet
-        open={editing}
-        onOpenChange={setEditing}
-        list={list}
-        noun="block list"
-        table="sp_block_lists"
-        defaultEmoji="🚫"
-        onCreate={() => {}}
-        onUpdate={updateBlockList}
-        onDelete={deleteBlockList}
-        deleteWarning={
-          mine.length
-            ? `Its ${mine.length === 1 ? "site goes" : `${mine.length} sites go`} with it.`
-            : "There is nothing in it."
-        }
-      />
-    </div>
-  );
-}
-
-/** Block list manager: create, switch on and off, rename, pick an emoji, delete, and edit each list's sites. */
-export function BlockListsSheet({
-  open,
-  onOpenChange,
-  lists,
-  sites,
-  active,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  lists: BlockList[];
-  sites: BlockListSite[];
-  /** Ids of the lists that are switched on. */
-  active: ReadonlySet<string>;
-}) {
-  const [creating, setCreating] = useState(false);
-  return (
-    <>
-      <Sheet
-        open={open}
-        onOpenChange={onOpenChange}
-        title="Block lists"
-        description="Sites in the lists you switch on are blocked by the browser extension while a focus phase runs. Switch a list off to keep it without blocking it."
-        width={520}
-      >
-        <div className="flex flex-col gap-3" data-testid="block-lists">
-          {lists.length > 0 && (
-            <Sortable
-              ids={lists.map((l) => l.id)}
-              onMove={(id, b, a) =>
-                applyMove(
-                  lists,
-                  id,
-                  b,
-                  a,
-                  (moved, before, after) =>
-                    updateRow("sp_block_lists", moved, { sort_order: rankBetween(before, after) }),
-                  () => rebalance("sp_block_lists"),
-                )
-              }
+      {sorted.length > 0 ? (
+        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Its sites">
+          {sorted.map((s) => (
+            <li
+              key={s.id}
+              className={cx(
+                "flex h-9 max-w-full items-center gap-0.5 rounded-full border border-hairline bg-fill-subtle pl-3 pr-0.5 text-[14px] text-fg",
+                added.has(s.pattern) && "sp-site-new",
+              )}
             >
-              <div className="soft sp-lines overflow-hidden rounded-list">
-                {lists.map((l) => (
-                  <SortableItem key={l.id} id={l.id}>
-                    {({ handle, dragging }) => (
-                      <div className={dragging ? "bg-[#241e52]" : undefined}>
-                        <ListEditor list={l} sites={sites} handle={handle} on={active.has(l.id)} />
-                      </div>
-                    )}
-                  </SortableItem>
-                ))}
-              </div>
-            </Sortable>
-          )}
-          <Button
-            variant="tinted"
-            block
-            icon={<PlusIcon size={18} />}
-            onClick={() => setCreating(true)}
-          >
-            New block list
-          </Button>
-        </div>
-      </Sheet>
-      <ListFormSheet
-        open={creating}
-        onOpenChange={setCreating}
-        noun="block list"
-        table="sp_block_lists"
-        defaultEmoji="🚫"
-        onCreate={(name, emoji) => createBlockList(name, emoji)}
-        onUpdate={updateBlockList}
-      />
-    </>
+              <span className="min-w-0 truncate" title={s.pattern}>
+                {s.pattern}
+              </span>
+              <button
+                type="button"
+                aria-label={`Remove ${s.pattern}`}
+                onClick={() => removeSite(s.id)}
+                className="flex size-8 shrink-0 items-center justify-center rounded-full text-fg-2 hover:bg-fill-selected hover:text-fg"
+              >
+                <XIcon size={14} strokeWidth={2.2} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 text-footnote text-fg-2">
+          No sites yet. A domain covers all of its subdomains.
+        </p>
+      )}
+    </div>
   );
 }

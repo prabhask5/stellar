@@ -1,6 +1,15 @@
+import { NUCLEAR_BLADES } from "@stellar/ui-tokens/nuclear";
 import { make } from "./icons";
 
 // The icons of single pages: whoever opens another one does not load them.
+export const NuclearIcon = make(
+  "Nuclear",
+  <g fill="currentColor" strokeWidth="1.1">
+    <circle cx="12" cy="12" r="1.7" />
+    <path d={NUCLEAR_BLADES} />
+  </g>,
+);
+
 export const CopyIcon = make(
   "Copy",
   <>

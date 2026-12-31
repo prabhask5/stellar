@@ -251,7 +251,7 @@ test.describe("screens", () => {
       await expect(page.getByRole("dialog")).toBeVisible();
     });
     await step("focus/block-lists", async () => {
-      await page.getByRole("button", { name: "Edit lists" }).click();
+      await page.getByRole("button", { name: "Edit sites, Nuclear block list" }).click();
       await expect(page.getByRole("dialog")).toBeVisible();
     });
     await step("settings", async () => {

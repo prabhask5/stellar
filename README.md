@@ -35,7 +35,7 @@ A self-hosted planner for one person, with a galaxy behind it. Tasks, long-term 
 
 ## Browser extension
 
-**Stellar Focus** puts the same focus timer in your browser toolbar and blocks the sites you choose while a focus phase runs, with no way around it until the phase ends. Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/stellar-focus/bbmpcnffjjmnjedignkaocpifhiaoemf) or [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/stellar-focus/), then connect it with your instance's address and your passcode. Source and details: [`apps/extension`](apps/extension).
+**Stellar Focus** puts the same focus timer in your browser toolbar and blocks the sites you choose, with no way around it: those on your focus list until the phase ends, those on your nuclear list all the time. Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/stellar-focus/bbmpcnffjjmnjedignkaocpifhiaoemf) or [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/stellar-focus/), then connect it with your instance's address and your passcode. Source and details: [`apps/extension`](apps/extension).
 
 ## Self-hosting
 

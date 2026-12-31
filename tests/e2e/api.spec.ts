@@ -68,7 +68,7 @@ test.describe("REST API v1", () => {
       "/goals",
       "/routines",
       "/focus/state",
-      "/block-lists",
+      "/blocked-sites",
       "/quotes",
       "/settings",
       "/export",
@@ -94,7 +94,7 @@ test.describe("REST API v1", () => {
       expect.arrayContaining([
         "/tasks",
         "/focus/actions",
-        "/block-lists/{id}/sites",
+        "/blocked-sites",
         "/routines/{id}/logs/{date}",
       ]),
     );
@@ -422,42 +422,53 @@ test.describe("REST API v1", () => {
     request,
   }) => {
     const api = client(request);
-    const social = await api.post("/block-lists", { name: "Social", emoji: "💬" });
-    expect(social.status).toBe(201);
-    const added = await api.post(`/block-lists/${social.body.id}/sites`, {
-      patterns: ["https://www.YouTube.com/watch?v=1", "reddit.com", "youtube.com"],
-    });
+    const change = (patterns: string[], list = "focus") => ({ list, patterns });
+    const added = await api.post(
+      "/blocked-sites",
+      change(["https://www.YouTube.com/watch?v=1", "reddit.com", "youtube.com"]),
+    );
     expect(added.status).toBe(200);
+    expect(added.body.list).toBe("focus");
     expect(added.body.sites.map((s: Json) => s.pattern)).toEqual(["reddit.com", "youtube.com"]);
-    expect(
-      (await api.post(`/block-lists/${social.body.id}/sites`, { patterns: ["not a site"] })).status,
-    ).toBe(400);
-    expect(
-      (await api.post(`/block-lists/${randomUUID()}/sites`, { patterns: ["a.com"] })).status,
-    ).toBeGreaterThanOrEqual(400);
-    const removed = await api.del(`/block-lists/${social.body.id}/sites`, {
-      patterns: ["reddit.com"],
-    });
+    // Sent again, as after a lost answer, it changes nothing.
+    const again = await api.post("/blocked-sites", change(["reddit.com"]));
+    expect(again.body.sites).toEqual(added.body.sites);
+    expect((await api.post("/blocked-sites", change(["not a site"]))).status).toBe(400);
+    expect((await api.post("/blocked-sites", change(["a.com"], "social"))).status).toBe(400);
+    const nuclear = await api.post("/blocked-sites", change(["reddit.com", "x.com"], "nuclear"));
+    expect(nuclear.body.sites.map((s: Json) => s.pattern)).toEqual(["reddit.com", "x.com"]);
+    const removed = await api.del("/blocked-sites", change(["reddit.com"]));
     expect(removed.body.sites.map((s: Json) => s.pattern)).toEqual(["youtube.com"]);
-    const lists = await api.get("/block-lists");
-    expect(lists.body.data).toHaveLength(1);
-    expect(lists.body.data[0].sites.map((s: Json) => s.pattern)).toEqual(["youtube.com"]);
+    const all = await api.get("/blocked-sites");
+    expect(all.body.data.map((s: Json) => [s.list, s.pattern])).toEqual([
+      ["nuclear", "reddit.com"],
+      ["nuclear", "x.com"],
+      ["focus", "youtube.com"],
+    ]);
+    const since = encodeURIComponent(all.body.server_time as string);
 
     const settings = await api.put("/focus/settings", {
       focus_min: 50,
-      active_block_list_ids: [social.body.id],
+      nuclear_list_on: false,
     });
     expect(settings.body).toMatchObject({
       focus_min: 50,
       short_break_min: 5,
-      active_block_list_ids: [social.body.id],
+      focus_list_on: true,
+      nuclear_list_on: false,
     });
     expect((await api.put("/focus/settings", { focus_min: 0 })).status).toBe(400);
     expect((await api.get("/focus/settings")).body.focus_min).toBe(50);
 
     const idle = await api.get("/focus/state");
     expect(idle.body.state).toMatchObject({ status: "idle", phase: "focus" });
-    expect(idle.body.blocking.active).toBe(false);
+    expect(idle.body.blocking).toMatchObject({ active: false, always: [] });
+    await api.put("/focus/settings", { nuclear_list_on: true });
+    expect((await api.get("/focus/state")).body.blocking).toMatchObject({
+      active: false,
+      always: ["reddit.com", "x.com"],
+      counts: { focus: 1, nuclear: 2 },
+    });
     const version = idle.body.state.version as number;
 
     const started = await api.post("/focus/actions", { action: "start", expectedVersion: version });
@@ -507,8 +518,11 @@ test.describe("REST API v1", () => {
     expect(stats.body.days).toHaveLength(7);
     expect(stats.body).toHaveProperty("streak_days");
 
-    expect((await api.del(`/block-lists/${social.body.id}`)).status).toBe(200);
-    expect((await api.get("/block-lists")).body.data).toHaveLength(0);
+    await api.del("/blocked-sites", change(["youtube.com"]));
+    await api.del("/blocked-sites", change(["reddit.com", "x.com"], "nuclear"));
+    const gone = await api.get(`/blocked-sites?updated_since=${since}`);
+    expect(gone.body.data).toHaveLength(0);
+    expect(gone.body.deleted_ids).toHaveLength(3);
   });
 
   test("events: create, list in date order, update, delete with a tombstone, export", async ({

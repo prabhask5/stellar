@@ -37,8 +37,7 @@ const NAMES: Partial<Record<CollectionTable, string>> = {
   sp_events: "Events",
   sp_quotes: "Quotes",
   sp_focus_sessions: "Focus sessions",
-  sp_block_lists: "Block lists",
-  sp_block_list_sites: "Blocked sites",
+  sp_blocked_sites: "Blocked sites",
 };
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));

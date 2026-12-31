@@ -132,9 +132,6 @@ const made = [];
 const keep = (path) => made.unshift(path);
 async function takeAway() {
   for (const path of made.splice(0)) {
-    // Its sites outlive a block list until it is purged, so they go first.
-    if (path.startsWith("/block-lists/"))
-      await ask("DELETE", `${path}/sites`, { body: { patterns: [SITE] } }).catch(() => null);
     const res = await ask("DELETE", path).catch(() => null);
     if (res?.status !== 200 && res?.status !== 404)
       failures.push(`Left behind after ${res?.status ?? "no answer"}: ${path}`);
@@ -200,17 +197,7 @@ try {
       if (!mine(row)) continue;
       const [table] = key.split("/");
       const path = table.replace("_", "-");
-      if (
-        [
-          "tasks",
-          "goals",
-          "events",
-          "routines",
-          "task-lists",
-          "goal-lists",
-          "block-lists",
-        ].includes(path)
-      )
+      if (["tasks", "goals", "events", "routines", "task-lists", "goal-lists"].includes(path))
         keep(`/${path}/${row.id}`);
       if (path === "quotes") keep(`/quotes?id=${row.id}`);
       delete before.rows[key];
@@ -320,22 +307,12 @@ try {
     );
     const quote = await must("POST", "/quotes", { text: called("quote") });
     keep(`/quotes?id=${quote.id}`);
-    // It is never switched on, so nothing is blocked by it.
-    const list = await must("POST", "/block-lists", { name: called("sites"), emoji: "🧪" });
-    keep(`/block-lists/${list.id}`);
-    await must(
-      "POST",
-      `/block-lists/${list.id}/sites`,
-      { patterns: ["https://www.example.com/a"] },
-      200,
-    );
-    const { data } = await must("GET", "/block-lists");
-    const sites = data.find((l) => l.id === list.id)?.sites ?? [];
-    is(
-      "A site, as it is kept",
-      sites.map((s) => s.pattern ?? s),
-      [SITE],
-    );
+    // An address nobody has, on the list that only counts while a phase runs.
+    const change = (patterns) => ({ list: "focus", patterns });
+    const { sites } = await must("POST", "/blocked-sites", change([`https://www.${SITE}/a`]), 200);
+    is("A site, as it is kept", sites.filter((s) => s.pattern === SITE).length, 1);
+    const left = await ask("DELETE", "/blocked-sites", { body: change([SITE]) });
+    is("And taken off again", left.status, 200);
   });
 
   await part("The live stream", async () => {

@@ -1,6 +1,6 @@
 # Stellar Focus
 
-The browser extension for [Stellar](../../README.md). It puts your focus timer in the toolbar and blocks the sites on your active block lists while a focus phase runs. One codebase ([WXT](https://wxt.dev), Manifest V3) for Chrome and Chromium browsers (Edge, Brave, Arc) and for Firefox.
+The browser extension for [Stellar](../../README.md). It puts your focus timer in the toolbar and blocks the sites on your two block lists: one while a focus phase runs, one all the time. One codebase ([WXT](https://wxt.dev), Manifest V3) for Chrome and Chromium browsers (Edge, Brave, Arc) and for Firefox.
 
 <p>
   <img src="../../.github/assets/screenshots/extension-popup.jpg" alt="The Stellar Focus popup with a running focus timer" width="270">
@@ -18,10 +18,11 @@ Every Stellar instance also serves the packages it was built with under **Settin
 
 - **Timer in the toolbar.** The popup shows the phase and countdown with Start, Pause, Skip and End. It is the same timer as in the app: a change on any device shows everywhere within a second.
 - **An icon that is the timer.** A gold ring that empties with the focus phase, the same ring in lilac during a break, a planet when it is ready, an empty orbit when no planner is connected. Point at it for the minutes.
-- **Blocking.** While a focus phase is running **or paused**, navigating to a domain on an active block list (subdomains included) leads to a block page with the live countdown, over the same galaxy as in the app. Tabs already open on a blocked site are redirected when the phase starts. Breaks do not block.
-- **No bypass.** The block page has no unlock button. The block lifts when the focus phase ends, from any device, and the page you wanted then opens by itself.
+- **Blocking.** While a focus phase is running **or paused**, navigating to a domain on your focus block list (subdomains included) leads to a block page with the live countdown, over the same galaxy as in the app. Tabs already open on a blocked site are redirected when the phase starts. Breaks do not block.
+- **The nuclear block list.** Its sites are blocked all the time: with no timer, during breaks, offline, and also after the browser was signed out. A black hole stands where the countdown would be.
+- **No bypass.** The block page has no unlock button. A site on the focus list opens when the focus phase ends, from any device; one on the nuclear list when you take it off, or switch the list off, in the app. The page you wanted then opens by itself.
 
-Block lists, and which of them are active, are managed on the app's **Focus** page.
+Both lists, and their switches, are on the app's **Focus** page.
 
 ## How it connects
 

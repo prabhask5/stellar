@@ -13,8 +13,12 @@ export interface Connection {
 
 export interface BlockingInfo {
   active: boolean;
-  lists: { id: string; name: string; emoji: string | null }[];
+  /** Blocked while a focus phase runs or is paused. */
   patterns: string[];
+  /** Blocked at any time. A planner from before 1.4 has none of this. */
+  always?: string[];
+  /** What is in each list, switched on or off. */
+  counts?: { focus: number; nuclear: number };
 }
 
 /** The last state fetched from the server, cached so blocking keeps working offline. */

@@ -147,76 +147,32 @@ export type Database = {
         }
         Relationships: []
       }
-      sp_block_list_sites: {
+      sp_blocked_sites: {
         Row: {
-          block_list_id: string
           changed_by: string | null
           created_at: string
           id: string
+          list: string
           pattern: string
           updated_at: string
           user_id: string
         }
         ComputedFields: never
         Insert: {
-          block_list_id: string
           changed_by?: string | null
           created_at?: string
           id?: string
+          list: string
           pattern: string
           updated_at?: string
           user_id?: string
         }
         Update: {
-          block_list_id?: string
           changed_by?: string | null
           created_at?: string
           id?: string
+          list?: string
           pattern?: string
-          updated_at?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "sp_block_list_sites_block_list_id_fkey"
-            columns: ["block_list_id"]
-            referencedRelation: "sp_block_lists"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      sp_block_lists: {
-        Row: {
-          changed_by: string | null
-          created_at: string
-          deleted_at: string | null
-          emoji: string | null
-          id: string
-          name: string
-          sort_order: number | null
-          updated_at: string
-          user_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          changed_by?: string | null
-          created_at?: string
-          deleted_at?: string | null
-          emoji?: string | null
-          id?: string
-          name: string
-          sort_order?: number | null
-          updated_at?: string
-          user_id?: string
-        }
-        Update: {
-          changed_by?: string | null
-          created_at?: string
-          deleted_at?: string | null
-          emoji?: string | null
-          id?: string
-          name?: string
-          sort_order?: number | null
           updated_at?: string
           user_id?: string
         }
@@ -347,13 +303,14 @@ export type Database = {
       }
       sp_focus_settings: {
         Row: {
-          active_block_list_ids: string[]
           auto_start_breaks: boolean
           auto_start_focus: boolean
           changed_by: string | null
           created_at: string
+          focus_list_on: boolean
           focus_min: number
           long_break_min: number
+          nuclear_list_on: boolean
           rounds_before_long: number
           short_break_min: number
           updated_at: string
@@ -361,26 +318,28 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          active_block_list_ids?: string[]
           auto_start_breaks?: boolean
           auto_start_focus?: boolean
           changed_by?: string | null
           created_at?: string
+          focus_list_on?: boolean
           focus_min?: number
           long_break_min?: number
+          nuclear_list_on?: boolean
           rounds_before_long?: number
           short_break_min?: number
           updated_at?: string
           user_id?: string
         }
         Update: {
-          active_block_list_ids?: string[]
           auto_start_breaks?: boolean
           auto_start_focus?: boolean
           changed_by?: string | null
           created_at?: string
+          focus_list_on?: boolean
           focus_min?: number
           long_break_min?: number
+          nuclear_list_on?: boolean
           rounds_before_long?: number
           short_break_min?: number
           updated_at?: string

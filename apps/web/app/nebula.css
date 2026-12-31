@@ -277,6 +277,10 @@ html[data-frost] :is(.sp-app .glass, .sp-app .sp-ctl, .sp-side) {
 @utility wash-mint {
   --wash: radial-gradient(120% 120% at 0% 100%, rgba(164, 230, 200, 0.13), transparent 56%);
 }
+/* Of the block list it is on: see `data-tone` in eclipse.css. */
+@utility wash-tone {
+  --wash: radial-gradient(120% 130% at 0% 0%, var(--tone-wash), transparent 54%);
+}
 /* Washes do not reach into cards inside a card. */
 .glass .glass:not([class*="wash-"]) {
   --wash: none;
@@ -696,6 +700,32 @@ html[data-frost] :is(.sp-app .glass, .sp-app .sp-ctl, .sp-side) {
 }
 .sp-switch[aria-checked="true"] > span {
   transform: translateX(20px);
+}
+
+/* ── the block lists ────────────────────────────────────────────────────── */
+.sp-site {
+  color: var(--tone-text);
+  background: var(--tone-soft);
+  box-shadow: inset 0 0 0 1px var(--tone-line);
+  transition:
+    color 0.3s,
+    background-color 0.3s,
+    box-shadow 0.3s;
+}
+/* A site that has just been added comes in where it stands. */
+.sp-site-new {
+  animation: sp-site-new 0.42s var(--spring) backwards;
+}
+@keyframes sp-site-new {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-site-new {
+    animation-name: sp-fade;
+  }
 }
 
 /* ── progress: a comet runs at the head of every bar ────────────────────── */

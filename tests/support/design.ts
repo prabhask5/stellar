@@ -208,28 +208,16 @@ export async function seedDesign(db: pg.Client, owner: string): Promise<void> {
   await session(-1, 11, 5, 63, true);
   await session(-1, 16, 40, 12, false);
   for (const [i, minutes] of WEEK.slice(0, 5).entries()) await session(i - 6, 9, 0, minutes, true);
-  const active: string[] = [];
-  for (const [i, [emoji, name, n]] of (
-    [
-      ["💬", "Social", 4],
-      ["📰", "News", 6],
-    ] as const
-  ).entries()) {
-    const list = await q(
-      "insert into sp_block_lists (user_id, name, emoji, sort_order) values ($1, $2, $3, $4) returning id",
-      [owner, name, emoji, i + 1],
-    );
-    active.push(list);
+  for (const [list, name, n] of [
+    ["focus", "a", 4],
+    ["nuclear", "c", 5],
+  ] as const)
     for (let s = 0; s < n; s++)
-      await q(
-        "insert into sp_block_list_sites (user_id, block_list_id, pattern) values ($1, $2, $3)",
-        [owner, list, `${name.toLowerCase()}${s}.example.com`],
-      );
-  }
-  await q("update sp_focus_settings set active_block_list_ids = $2 where user_id = $1", [
-    owner,
-    active,
-  ]);
+      await q("insert into sp_blocked_sites (user_id, list, pattern) values ($1, $2, $3)", [
+        owner,
+        list,
+        `${name}${s}.example`,
+      ]);
   const life = new Date(now);
   life.setDate(life.getDate() - Math.round(0.36 * 85 * 365.25));
   await q(

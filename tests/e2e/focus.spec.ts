@@ -30,21 +30,16 @@ const state = async () =>
   )[0]!;
 const blocking = async () =>
   (
-    await sql<{ b: { active: boolean; patterns: string[] } }>(`select sp__blocking(${OWNER}) as b`)
+    await sql<{ b: { active: boolean; patterns: string[]; always: string[] } }>(
+      `select sp__blocking(${OWNER}) as b`,
+    )
   )[0]!.b;
 
 async function seedBlockLists(): Promise<void> {
   await sql(`
-    with l as (
-      insert into sp_block_lists (user_id, name, sort_order) values (${OWNER}, 'Social', 1), (${OWNER}, 'News', 2), (${OWNER}, 'Video', 3) returning id, name)
-    insert into sp_block_list_sites (user_id, block_list_id, pattern)
-    select ${OWNER}, l.id, s from l, lateral unnest(case l.name
-      when 'Social' then array['twitter.com','facebook.com','instagram.com','reddit.com','tiktok.com','linkedin.com']
-      when 'News' then array['nytimes.com','bbc.com','theguardian.com','news.ycombinator.com']
-      else array['youtube.com','netflix.com'] end) s`);
-  await sql(
-    `update sp_focus_settings set active_block_list_ids = array(select id from sp_block_lists where name in ('Social', 'News')) where user_id = ${OWNER}`,
-  );
+    insert into sp_blocked_sites (user_id, list, pattern)
+    select ${OWNER}, 'focus', s from unnest(array['twitter.com','facebook.com','instagram.com','reddit.com']) s
+    union all select ${OWNER}, 'nuclear', s from unnest(array['tiktok.com','youtube.com']) s`);
 }
 
 const focus = (page: Page) => page.getByTestId("focus");
@@ -85,21 +80,26 @@ test.describe("focus", () => {
       /Focus\s*25.*Short break\s*5.*Long break\s*15/s,
     );
     await expect(page.getByTestId("timer-clock")).toHaveText("25:00");
-    await expect(page.getByTestId("blocking-card")).toContainText("Will block");
-    expect((await blocking()).active).toBe(false);
+    const forFocus = page.getByTestId("focus-list");
+    const always = page.getByTestId("nuclear-list");
+    await expect(forFocus).toContainText("Blocked while you focus.");
+    await expect(always).toContainText("Blocked all the time.");
+    expect(await blocking()).toMatchObject({
+      active: false,
+      always: ["tiktok.com", "youtube.com"],
+    });
 
     // Start: optimistic within a frame, then confirmed by the server.
     await page.getByRole("button", { name: "Start focus" }).click();
     await expect(focus(page)).toHaveAttribute("data-status", "running");
     await expect(page.getByTestId("timer-clock")).toHaveText(/^24:5\d$/);
     await expect(page.getByTestId("timer-caption")).toHaveText("Round 1 of 4");
-    await expect(page.getByTestId("blocking-card")).toContainText("Blocking now");
-    await expect(page.getByTestId("blocking-card")).toContainText("Social · 6 sites");
-    await expect(page.getByTestId("blocking-card")).toContainText("News · 4 sites");
+    await expect(forFocus).toContainText("Blocking now, paused or not.");
+    await expect(always).toContainText("Blocked all the time.");
     await expect.poll(async () => (await state()).status).toBe("running");
     const b = await blocking();
     expect(b.active).toBe(true);
-    expect(b.patterns).toHaveLength(10);
+    expect(b.patterns).toHaveLength(4);
     expect(b.patterns).not.toContain("youtube.com");
     await shot("focus-running");
 
@@ -116,9 +116,14 @@ test.describe("focus", () => {
     await expect.poll(async () => (await state()).status).toBe("paused");
     expect((await blocking()).active).toBe(true);
 
-    // Toggle a list mid-session.
-    await page.getByRole("button", { name: /^Video/ }).click();
-    await expect.poll(async () => (await blocking()).patterns.includes("youtube.com")).toBe(true);
+    // Switch the list off mid-session, and on again.
+    const toggle = page.getByRole("switch", { name: "Focus block list" });
+    await toggle.click();
+    await expect(forFocus).toContainText("Off. These sites stay open.");
+    await expect.poll(async () => (await blocking()).patterns).toEqual([]);
+    expect((await blocking()).always).toHaveLength(2);
+    await toggle.click();
+    await expect.poll(async () => (await blocking()).patterns).toHaveLength(4);
 
     await page.getByRole("button", { name: "Resume" }).click();
     await expect(focus(page)).toHaveAttribute("data-status", "running");
@@ -128,7 +133,8 @@ test.describe("focus", () => {
     await expect(focus(page)).toHaveAttribute("data-status", "awaiting");
     await expect(focus(page)).toHaveAttribute("data-phase", "short_break");
     await expect(page.getByTestId("timer-clock")).toHaveText("05:00");
-    await expect(page.getByTestId("blocking-card")).toContainText("Sites open during break");
+    await expect(forFocus).toContainText("Open during your break.");
+    await expect(always).toContainText("Blocked all the time.");
     await expect.poll(async () => (await blocking()).active).toBe(false);
     await expect
       .poll(async () => sql(`select phase, completed from sp_focus_sessions`))
@@ -301,27 +307,28 @@ test.describe("focus", () => {
     await expect(full).toBeHidden();
   });
 
-  test("block lists: create, validate sites, paste many, remove, delete", async ({ page }) => {
+  test("block lists: add, validate, paste many, remove, switch off", async ({ page }) => {
+    const inDb = async () =>
+      (await sql(`select list, pattern from sp_blocked_sites order by list, pattern`)).map(
+        (r) => `${r.list} ${r.pattern}`,
+      );
     await page.goto("/focus");
-    await expect(page.getByTestId("blocking-card")).toContainText("No block lists yet.");
-    await page.getByRole("button", { name: "Edit lists" }).click();
+    const card = page.getByTestId("focus-list");
+    await expect(card).toContainText("No sites yet");
+    await page.getByRole("button", { name: "Add sites, Focus block list" }).click();
     await asAHand(page);
-    await page.getByRole("button", { name: "New block list" }).click();
-    await page.getByRole("textbox", { name: "Name", exact: true }).fill("Social");
-    await page.getByRole("button", { name: "Add block list" }).click();
-
-    const list = page.getByTestId("block-list").filter({ hasText: "Social" });
-    await list.getByRole("button", { name: /Social 0 sites?/ }).click();
-    const box = list.getByLabel("Websites to block in Social");
+    const sheet = page.getByRole("dialog", { name: "Focus block list" });
+    const box = sheet.getByLabel("Websites for Focus block list");
+    const sites = sheet.getByRole("list", { name: "Its sites" });
 
     await box.fill("bad_domain.com");
     await box.press("Enter");
-    await expect(list.getByRole("alert")).toContainText("isn't a valid website");
+    await expect(sheet.getByRole("alert")).toContainText("isn't a valid website");
     await expect(box).toHaveValue("bad_domain.com");
 
     await box.fill("https://www.YouTube.com/watch?v=abc");
     await box.press("Enter");
-    await expect(list.getByRole("list", { name: "Sites in Social" })).toContainText("youtube.com");
+    await expect(sites).toContainText("youtube.com");
 
     // Paste several lines at once: valid ones are added, duplicates and bad ones are reported.
     await box.focus();
@@ -341,71 +348,54 @@ test.describe("focus", () => {
         Object.defineProperty(event, "clipboardData", { value: data });
       document.activeElement?.dispatchEvent(event);
     });
-    await expect(
-      list.getByRole("list", { name: "Sites in Social" }).getByRole("listitem"),
-    ).toHaveText([/news\.ycombinator\.com/, /reddit\.com/, /twitter\.com/, /youtube\.com/]);
-    await expect(list.getByRole("alert")).toContainText("localhost");
-    await expect(list.getByRole("alert")).toContainText("youtube.com is already in this list.");
+    await expect(sites.getByRole("listitem")).toHaveText([
+      /news\.ycombinator\.com/,
+      /reddit\.com/,
+      /twitter\.com/,
+      /youtube\.com/,
+    ]);
+    await expect(sheet.getByRole("alert")).toContainText("localhost");
+    await expect(sheet.getByRole("alert")).toContainText("youtube.com is already in this list.");
     await expect
-      .poll(async () =>
-        (await sql(`select pattern from sp_block_list_sites order by pattern`)).map(
-          (r) => r.pattern,
-        ),
-      )
-      .toEqual(["news.ycombinator.com", "reddit.com", "twitter.com", "youtube.com"]);
+      .poll(inDb)
+      .toEqual([
+        "focus news.ycombinator.com",
+        "focus reddit.com",
+        "focus twitter.com",
+        "focus youtube.com",
+      ]);
 
-    await list.getByRole("button", { name: "Remove reddit.com" }).click();
-    await expect
-      .poll(async () => (await sql(`select count(*)::int as n from sp_block_list_sites`))[0]?.n)
-      .toBe(3);
-
+    await sheet.getByRole("button", { name: "Remove reddit.com" }).click();
+    await expect.poll(async () => (await inDb()).length).toBe(3);
     await page.getByRole("button", { name: "Close" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page
-      .getByTestId("blocking-card")
-      .getByRole("button", { name: /^Social/ })
-      .click();
-    await expect(page.getByTestId("blocking-card")).toContainText("Social · 3 sites");
-    await expect
-      .poll(
-        async () =>
-          (await sql(`select cardinality(active_block_list_ids) as n from sp_focus_settings`))[0]
-            ?.n,
-      )
-      .toBe(1);
 
-    // In the editor every list has a switch: off keeps the list and its sites, on blocks again.
-    await page.getByRole("button", { name: "Edit lists" }).click();
-    const toggle = page.getByRole("switch", { name: "Block Social during focus" });
-    const activeCount = async () =>
-      (await sql(`select cardinality(active_block_list_ids) as n from sp_focus_settings`))[0]?.n;
+    // The card has as many of them as one line takes, and says how many more there are.
+    const line = card.getByRole("list", { name: "Sites in Focus block list" });
+    const items = await line.getByRole("listitem").allInnerTexts();
+    const more = /^\+(\d+)$/.exec(items.at(-1)!);
+    expect(items.length + (more ? Number(more[1]) - 1 : 0)).toBe(3);
+    expect(await line.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+
+    // The other list is one of its own: the same site can be in both.
+    await expect(page.getByTestId("nuclear-list")).toContainText("No sites yet");
+    await page.getByRole("button", { name: "Add sites, Nuclear block list" }).click();
+    await asAHand(page);
+    await page.getByLabel("Websites for Nuclear block list").fill("youtube.com");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect.poll(inDb).toContain("nuclear youtube.com");
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // Off keeps the list and its sites.
+    const toggle = page.getByRole("switch", { name: "Nuclear block list" });
     await expect(toggle).toHaveAttribute("aria-checked", "true");
     await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-checked", "false");
-    await expect(page.getByTestId("block-list").filter({ hasText: "Social" })).toContainText(
-      "3 sites · Off",
-    );
-    await expect.poll(activeCount).toBe(0);
-    expect((await sql(`select count(*)::int as n from sp_block_list_sites`))[0]?.n).toBe(3);
+    await expect(page.getByTestId("nuclear-list")).toContainText("Off. These sites are open.");
+    await expect.poll(async () => (await blocking()).always).toEqual([]);
+    expect(await inDb()).toContain("nuclear youtube.com");
     await toggle.click();
-    await expect(page.getByTestId("block-list").filter({ hasText: "Social" })).toContainText(
-      "3 sites · On",
-    );
-    await expect.poll(activeCount).toBe(1);
-
-    // Deleting an active list also switches it off.
-    await page.getByRole("button", { name: "Edit Social" }).click();
-    await page.getByRole("button", { name: "Delete" }).click();
-    await expect(page.getByText("Its 3 sites go with it.")).toBeVisible();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Delete the list" }).click();
-    await expect(page.getByTestId("block-list")).toHaveCount(0);
-    await expect
-      .poll(
-        async () =>
-          (await sql(`select cardinality(active_block_list_ids) as n from sp_focus_settings`))[0]
-            ?.n,
-      )
-      .toBe(0);
+    await expect.poll(async () => (await blocking()).always).toEqual(["youtube.com"]);
   });
 
   test("push subscriptions can be registered and removed", async ({ page }) => {

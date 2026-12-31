@@ -76,7 +76,7 @@ export async function wipeData(): Promise<void> {
       delete from public.sp_goals where user_id = uid;
       delete from public.sp_goal_lists where user_id = uid;
       delete from public.sp_routines where user_id = uid;
-      delete from public.sp_block_lists where user_id = uid;
+      delete from public.sp_blocked_sites where user_id = uid;
       delete from public.sp_focus_sessions where user_id = uid;
       delete from public.sp_quotes where user_id = uid;
       delete from public.sp_events where user_id = uid;
@@ -86,7 +86,8 @@ export async function wipeData(): Promise<void> {
         phase_ends_at = null, paused_remaining_ms = null, phase_total_ms = null, session_id = null,
         last_completed_at = null, last_completed_phase = null, notified_phase_end_at = null, version = 0 where user_id = uid;
       update public.sp_focus_settings set focus_min = 25, short_break_min = 5, long_break_min = 15,
-        rounds_before_long = 4, auto_start_breaks = false, auto_start_focus = false, active_block_list_ids = '{}'
+        rounds_before_long = 4, auto_start_breaks = false, auto_start_focus = false, focus_list_on = true,
+        nuclear_list_on = true
         where user_id = uid;
       update public.sp_settings set timezone = 'UTC', week_start = 1, birthdate = null, lifespan_years = 85,
         quality_tier = 'auto', show_completed = false, lock_after_minutes = null,

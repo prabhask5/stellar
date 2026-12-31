@@ -53,6 +53,8 @@ export function fullMigrationSql(): string {
     "-- Stellar: full database setup.",
     "-- Paste into your Supabase Studio SQL editor and run. Safe to run more than once.",
     "begin;",
+    // Older steps write functions about tables and columns that a later one has taken away.
+    "set local check_function_bodies = off;",
     VERSION_TABLE_SQL,
     LOG_ASIDE_SQL,
   ];

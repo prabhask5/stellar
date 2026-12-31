@@ -34,7 +34,7 @@ type Row = Record<string, unknown>;
 const HARD_DELETE_TABLES: readonly RealtimeTable[] = [
   "sp_routines",
   "sp_routine_logs",
-  "sp_block_list_sites",
+  "sp_blocked_sites",
   "sp_quotes",
   "sp_events",
 ];

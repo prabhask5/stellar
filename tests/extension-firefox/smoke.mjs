@@ -26,7 +26,7 @@ const passcode = "246810";
 const DATA_DIR = path.join(here, ".tmp/data");
 const GECKO_ID = "stellar-focus@stellar.local";
 const UUID = "5e1a7000-0000-4000-8000-000000000001";
-// On the seeded "Social" block list (tests/support/seed.ts). The request is redirected before it leaves the browser.
+// On the seeded focus block list (tests/support/seed.ts). The request is redirected before it leaves the browser.
 const SITE = "reddit.com";
 if (!existsSync(XPI)) throw new Error(`Build the Firefox package first (pnpm build): ${XPI}`);
 

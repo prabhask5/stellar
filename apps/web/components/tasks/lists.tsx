@@ -232,8 +232,7 @@ export function applyMove<T extends { id: string; sort_order: number }>(
 }
 
 export function rebalance(
-  table:
-    "sp_task_lists" | "sp_goal_lists" | "sp_routines" | "sp_block_lists" | "sp_tasks" | "sp_goals",
+  table: "sp_task_lists" | "sp_goal_lists" | "sp_routines" | "sp_tasks" | "sp_goals",
   scope: string | null = null,
 ): void {
   enqueue({ kind: "rpc", fn: "sp_rebalance", args: { p_table: table, p_scope: scope } });

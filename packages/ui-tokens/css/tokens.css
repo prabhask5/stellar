@@ -23,6 +23,9 @@
   --sp-accent-soft: rgba(246,199,110,0.13);
   --sp-accent-line: rgba(246,199,110,0.36);
   --sp-accent-glow: rgba(246,199,110,0.45);
+  --sp-ember: #FF9A78;
+  --sp-ember-soft: rgba(255,122,85,0.13);
+  --sp-ember-line: rgba(255,122,85,0.38);
   --sp-champagne: #FFE6B8;
   --sp-violet: #9D8CFF;
   --sp-lilac: #B9ADFF;

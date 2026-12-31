@@ -602,23 +602,45 @@ export const focus: Journey = {
     },
     {
       part: "Kept away",
-      says: "What stays away while you focus.",
+      says: "Two lists: for while you focus, and for always.",
       does: async (h) => {
-        await h.tap("Edit lists");
-        await h.wait(1200);
-        await h.tap({ css: '[data-testid="block-list"] button' });
+        await lookAt(h, '[data-testid="nuclear-list"]');
         await h.wait(1300);
+        await h.tap("Edit sites, Nuclear block list");
+        await sheetOpen(h);
+        await h.wait(1500);
+        await h.type({ css: '[data-testid="sites-editor"] textarea' }, "games.example.com");
+        await h.leave();
+        await h.tap("Add");
+        await h.wait(1300);
+        await h.tap("Remove games.example.com");
+        await h.wait(900);
+        await shut(h);
       },
-      hold: 700,
+      passed: nothing,
+      hold: 500,
+    },
+    {
+      says: "Switched off, it keeps its sites and blocks none.",
+      does: async (h) => {
+        await h.tap("Nuclear block list");
+        await h.wait(1900);
+        await h.tap("Nuclear block list");
+      },
+      passed: nothing,
+      hold: 900,
     },
     {
       says: "Not every word is a site.",
       does: async (h) => {
-        await h.type({ css: '[data-testid="block-list"] textarea' }, "not a site");
+        await h.tap("Edit sites, Focus block list");
+        await sheetOpen(h);
+        await h.wait(700);
+        await h.type({ css: '[data-testid="sites-editor"] textarea' }, "not a site");
         await h.leave();
         await h.tap("Add");
         await h.wait(2000);
-        await h.type({ css: '[data-testid="block-list"] textarea' }, "news.example.com");
+        await h.type({ css: '[data-testid="sites-editor"] textarea' }, "news.example.com");
         await h.leave();
         await h.tap("Add");
         await h.wait(1300);
@@ -662,16 +684,13 @@ export const focus: Journey = {
       hold: 700,
     },
     {
-      says: "With no list switched on, nothing stays away.",
+      says: "The focus list switched off, its sites stay open.",
       does: async (h) => {
-        const on = '[data-testid="blocking-card"] [aria-label$=", on"]';
-        await lookAt(h, '[data-testid="blocking-card"]');
-        const names = [...document.querySelectorAll(on)].map((each) =>
-          each.getAttribute("aria-label")!.replace(/, on$/, ""),
-        );
-        for (const name of names) await h.tap(`${name}, on`);
+        await lookAt(h, '[data-testid="focus-list"]');
+        await h.wait(900);
+        await h.tap("Focus block list");
         await h.wait(2200);
-        for (const name of names) await h.tap(`${name}, off`);
+        await h.tap("Focus block list");
       },
       passed: nothing,
       hold: 1400,

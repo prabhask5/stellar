@@ -197,18 +197,10 @@ test.describe("screenshots", () => {
     await sql(`delete from sp_devices where kind = 'extension'`);
     // Invented block lists on reserved example domains: nothing real appears in the images.
     await sql(`
-      with l as (
-        insert into sp_block_lists (user_id, name, emoji, sort_order) values
-          (${OWNER}, 'Social', '💬', 1), (${OWNER}, 'News', '📰', 2), (${OWNER}, 'Video', '🎬', 3)
-        returning id, name)
-      insert into sp_block_list_sites (user_id, block_list_id, pattern)
-      select ${OWNER}, l.id, s from l, lateral unnest(case l.name
-        when 'Social' then array['example.com', 'social.example.com']
-        when 'News' then array['example.org', 'news.example.org']
-        else array['example.net'] end) s`);
-    await sql(
-      `update sp_focus_settings set active_block_list_ids = array(select id from sp_block_lists where name in ('Social', 'News')) where user_id = ${OWNER}`,
-    );
+      insert into sp_blocked_sites (user_id, list, pattern)
+      select ${OWNER}, l, s from (values
+        ('focus', 'example.com'), ('focus', 'social.example.com'), ('focus', 'example.org'),
+        ('nuclear', 'example.net'), ('nuclear', 'news.example.org')) as x(l, s)`);
     await sql(`update sp_settings set quality_tier = 'balanced' where user_id = ${OWNER}`);
 
     const dir = mkdtempSync(path.join(tmpdir(), "stellar-shots-"));
@@ -234,16 +226,13 @@ test.describe("screenshots", () => {
       await signIn(context);
       const app = await context.newPage();
       await app.goto("/focus");
-      await expect(app.getByTestId("blocking-card")).toBeVisible();
+      await expect(app.getByTestId("block-lists")).toBeVisible();
       await skyDrawn(app);
       const idleApp = await app.screenshot({ scale: "css" });
 
       // Where the lists come from, with the editor open. (Once the timer runs, the page steps aside.)
-      await app.getByRole("button", { name: "Edit lists" }).click();
-      const lists = app.getByRole("dialog", { name: "Block lists" });
-      await expect(lists).toBeVisible();
-      const social = app.getByTestId("block-list").filter({ hasText: "Social" });
-      await social.getByRole("button").first().click();
+      await app.getByRole("button", { name: "Edit sites, Focus block list" }).click();
+      await expect(app.getByRole("dialog", { name: "Focus block list" })).toBeVisible();
       await app.waitForTimeout(1500);
       await app.screenshot({ path: path.join(STORE, "4-block-lists.png"), scale: "css" });
       await app.keyboard.press("Escape");
@@ -278,7 +267,7 @@ test.describe("screenshots", () => {
       await expect(popup.getByTestId("timer-clock")).toHaveText(/^18:\d\d$/, { timeout: 15_000 });
 
       await app.reload();
-      await expect(app.getByTestId("blocking-card")).toContainText("Blocking now");
+      await expect(app.getByTestId("block-lists")).toContainText("Blocking now");
       await skyDrawn(app);
       const runningApp = await app.screenshot({ scale: "css" });
       await digitsAtRest(popup);
