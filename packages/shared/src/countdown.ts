@@ -18,6 +18,8 @@ export interface EventLike {
 export interface Countdown {
   /** The moment has come (or gone). Every unit is then 0. */
   past: boolean;
+  /** It is a whole day, and that day is today: it is here, and not over. Every unit is 0. */
+  today: boolean;
   /** Milliseconds left; negative once past. */
   ms: number;
   years: number;
@@ -44,9 +46,11 @@ export function countdown(now: number, event: EventLike, tz: string): Countdown 
   const target = eventInstant(event, tz);
   const ms = target - now;
   const zero = { years: 0, months: 0, weeks: 0, days: 0, hours: 0, minutes: 0, seconds: 0 };
-  if (ms <= 0) return { past: true, ms, ...zero };
-
   const here = zonedParts(now, tz);
+  const today = event.time === null && here.date === event.date;
+  if (today) return { past: false, today, ms, ...zero };
+  if (ms <= 0) return { past: true, today, ms, ...zero };
+
   const [h = 0, m = 0, s = 0] = (event.time ?? "00:00:00").split(":").map(Number);
   const targetClock = h * 3600 + m * 60 + s;
   const hereClock = here.hour * 3600 + here.minute * 60 + here.second;
@@ -72,6 +76,7 @@ export function countdown(now: number, event: EventLike, tz: string): Countdown 
 
   return {
     past: false,
+    today: false,
     ms,
     years: Math.floor(wholeMonths / 12),
     months: wholeMonths % 12,

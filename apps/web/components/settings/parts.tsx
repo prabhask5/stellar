@@ -1,9 +1,17 @@
 "use client";
 
+import { Orbiting } from "@stellar/ui-tokens/orbiting";
 import { type ReactNode, useId } from "react";
 import { cx } from "@/components/ui/cx";
 import { ChevronDownIcon, ChevronRightIcon } from "@/components/ui/icons";
 import { keyClass } from "@/components/ui/key";
+
+/** At the end of a row that has no key of its own: something about it is under way. */
+export const Working = () => (
+  <span className="relative block h-11 w-9 shrink-0">
+    <Orbiting />
+  </span>
+);
 
 /** Rows on one card of glass, divided by hairlines. */
 export function Rows({ children, label }: { children: ReactNode; label?: string }) {
@@ -31,9 +39,11 @@ export interface RowProps {
   /** Before the name. */
   leading?: ReactNode;
   item?: boolean;
+  /** Which one it is, for whoever has to find it (`rowGoes`). */
+  id?: string;
 }
 
-export function Row({ name, about, end, onPress, href, htmlFor, leading, item }: RowProps) {
+export function Row({ name, about, end, onPress, href, htmlFor, leading, item, id }: RowProps) {
   const inside = (
     <>
       {leading}
@@ -68,7 +78,7 @@ export function Row({ name, about, end, onPress, href, htmlFor, leading, item }:
       </label>
     );
   return (
-    <div className={shape} role={item ? "listitem" : undefined}>
+    <div className={shape} role={item ? "listitem" : undefined} data-row={id}>
       {inside}
     </div>
   );

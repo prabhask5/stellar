@@ -4,6 +4,7 @@
 // back where you left off.
 import type { Page } from "@playwright/test";
 import {
+  asAHand,
   ensureConfigured,
   expect,
   hydrated,
@@ -241,6 +242,7 @@ test.describe("native feel", () => {
     await page.goto("/routines");
     await hydrated(page);
     await page.getByRole("button", { name: /Manage routines/ }).click();
+    await asAHand(page);
     await page.getByRole("button", { name: "New routine" }).click();
     const sheet = page.getByRole("dialog");
     await expect(sheet).toBeVisible();
@@ -291,6 +293,7 @@ test.describe("native feel", () => {
     await page.goto("/routines");
     await hydrated(page);
     await page.getByRole("button", { name: /Manage routines/ }).click();
+    await asAHand(page);
     await page.getByRole("button", { name: "New routine" }).click();
     const sheet = page.getByRole("dialog");
     await expect(sheet).toBeVisible();

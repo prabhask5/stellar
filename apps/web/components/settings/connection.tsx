@@ -533,20 +533,21 @@ function Hands({ told, report }: { told: Told | undefined; report: () => string 
           ))}
         </ul>
       )}
-      <div className="mt-3.5 grid grid-cols-2 gap-2.5">
-        <Key disabled={busy !== null} onClick={() => void test()}>
+      <div className="mt-3.5 grid grid-cols-2 gap-2.5 max-[359px]:grid-cols-1">
+        <Key waits={busy === "test"} disabled={busy === "tables"} onClick={() => void test()}>
           Test it
         </Key>
         <Key
           main={told ? !told.upToDate : false}
           className="!px-1.5"
-          disabled={busy !== null}
+          waits={busy === "tables" && sql === null}
+          disabled={busy === "test"}
           onClick={() => void update()}
         >
           Update the tables
         </Key>
         <Key
-          className="col-span-2"
+          className="col-span-full"
           onClick={() => copy(report(), () => setSaid("The report is copied."))}
         >
           Copy a report
@@ -591,7 +592,7 @@ function Hands({ told, report }: { told: Told | undefined; report: () => string 
           <Key
             main
             className="min-w-0 flex-1"
-            disabled={busy !== null}
+            waits={busy === "tables"}
             onClick={() => void verify()}
           >
             Check again

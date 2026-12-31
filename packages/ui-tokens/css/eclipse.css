@@ -338,3 +338,107 @@
   transform: scale(0.94);
   transition: none;
 }
+
+/* Under way: what was pressed keeps its size and its place, and a moon goes round a star in it.
+   Only `transform` and `opacity` move, all of it inside the one small drawing: see orbiting.tsx.
+   What takes less than a blink shows nothing of it. */
+.sp-waits {
+  position: relative;
+  cursor: default;
+  color: transparent !important;
+  transition: color 0.14s 0.09s;
+}
+.sp-orbiting {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  /* (Also where it is wider than what it stands in, it stands in the middle.) */
+  grid-template: 100% / 100%;
+  place-items: center;
+  color: var(--sp-orbit, var(--sp-text-primary));
+  pointer-events: none;
+}
+.sp-orbiting svg {
+  display: block;
+  width: var(--sp-orbit-width, 40px);
+  height: auto;
+  overflow: visible;
+}
+.sp-orbit-in {
+  animation: sp-orbit-in 0.2s var(--sp-orbit-after, 0.11s) ease-out backwards;
+}
+.sp-orbit-x {
+  animation: sp-orbit-x 0.62s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+}
+.sp-orbit-y {
+  animation: sp-orbit-y 0.62s -0.31s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+}
+@keyframes sp-orbit-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+@keyframes sp-orbit-x {
+  from {
+    transform: translateX(-12px);
+  }
+  to {
+    transform: translateX(12px);
+  }
+}
+/* At the back it is smaller and dimmer than in front. */
+@keyframes sp-orbit-y {
+  from {
+    opacity: 0.5;
+    transform: translateY(-5px) scale(0.7);
+  }
+  to {
+    transform: translateY(5px) scale(1.15);
+  }
+}
+/* A passcode is being looked at: a wave goes through its dots, until there is an answer. */
+@keyframes sp-dot-wave {
+  0%,
+  45%,
+  100% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  20% {
+    opacity: 0.55;
+    translate: 0 -5px;
+  }
+}
+.sp-passcode-dot[data-looks] {
+  animation: sp-dot-wave 1.15s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-orbit-x,
+  .sp-orbit-y,
+  .sp-passcode-dot[data-looks] {
+    animation: none;
+  }
+  .sp-orbit-x {
+    transform: translateX(12px);
+  }
+  .sp-orbit-in {
+    animation: sp-orbit-glow 1.6s ease-in-out infinite alternate;
+  }
+}
+@keyframes sp-orbit-glow {
+  to {
+    opacity: 0.4;
+  }
+}
+.sp-message button.sp-waits {
+  position: relative;
+  --sp-orbit: var(--sp-bar);
+}
+.sp-switch {
+  --sp-orbit-width: 30px;
+  --sp-orbit: #2a2456;
+}
+.sp-ctl--play {
+  --sp-orbit: var(--sp-accent-ink);
+}

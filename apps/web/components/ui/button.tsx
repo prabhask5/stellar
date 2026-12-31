@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
+import { Orbiting } from "@stellar/ui-tokens/orbiting";
+import type { ButtonHTMLAttributes, CSSProperties, ReactNode, Ref } from "react";
 import { cx } from "./cx";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "tinted";
@@ -45,6 +46,7 @@ export function Button({
   children,
   disabled,
   type = "button",
+  style,
   ...rest
 }: ButtonProps) {
   return (
@@ -61,43 +63,23 @@ export function Button({
         size === "sm" && "min-h-9",
         glow && "glow",
         block && "w-full",
+        loading && "sp-waits !opacity-100",
         className,
       )}
+      style={
+        loading
+          ? ({
+              ...style,
+              "--sp-orbit": variant === "primary" ? "var(--sp-accent-ink)" : "var(--sp-accent)",
+            } as CSSProperties)
+          : style
+      }
       {...rest}
     >
-      {loading ? <Spinner /> : icon}
+      {icon}
       {children}
+      {loading && <Orbiting />}
     </button>
-  );
-}
-
-export function Spinner({ size = 16, className }: { size?: number; className?: string }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      className={cx("animate-spin", className)}
-      role="status"
-      aria-label="Loading"
-    >
-      <circle
-        cx="12"
-        cy="12"
-        r="9"
-        fill="none"
-        stroke="currentColor"
-        strokeOpacity="0.25"
-        strokeWidth="2.5"
-      />
-      <path
-        d="M21 12a9 9 0 0 0-9-9"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
-    </svg>
   );
 }
 

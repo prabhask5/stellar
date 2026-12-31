@@ -20,7 +20,7 @@ import { cx } from "@/components/ui/cx";
 import { DateChip } from "@/components/ui/date-chip";
 import { EmojiPicker } from "@/components/ui/emoji-picker";
 import { FieldShell, inputClass, TextField } from "@/components/ui/field";
-import { InfoIcon } from "@/components/ui/icons";
+import { InfoIcon } from "@/components/ui/icons-more";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
 import { askFirst } from "@/lib/client/ask-first";
@@ -84,6 +84,12 @@ export function RoutineSheet({
     // Seed the form when the sheet opens; `today` changing mid-edit must not reset it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, routine]);
+  // What was missing may be there now: it is said again only when it is asked for again.
+  useEffect(() => setError(null), [name, type, total, start, end, frequency, weekdays, interval]);
+  const anew =
+    routine &&
+    (type !== routine.type ||
+      (type === "progress" && total !== "" && parseAmount(total) !== routine.total_amount));
 
   // A new routine starts "today". If the sheet was opened before the owner's time zone was
   // known, follow the corrected day as long as the date has not been chosen by hand.
@@ -254,6 +260,12 @@ export function RoutineSheet({
               />
             </div>
           )}
+          {anew && (
+            <p className="text-footnote text-warning" role="status">
+              Another {type === routine.type ? "total" : "type"} clears what is recorded so far, and
+              the streak with it.
+            </p>
+          )}
         </div>
 
         <div className="flex flex-col gap-2">
@@ -262,6 +274,7 @@ export function RoutineSheet({
             <DateChip
               beside
               label="Starts"
+              required
               value={{ date: start, time: null }}
               onChange={(v) => v.date && setStart(v.date)}
               today={today}

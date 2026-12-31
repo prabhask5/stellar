@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBack } from "@/lib/client/back";
 import { cx } from "./cx";
@@ -47,7 +40,6 @@ export function ContextMenu({
       left: Math.max(8, Math.min(request.x, window.innerWidth - r.width - 8)),
       top: Math.max(8, Math.min(request.y, window.innerHeight - r.height - 8)),
     });
-    el.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')?.focus();
   }, [request]);
 
   useEffect(() => {
@@ -72,24 +64,41 @@ export function ContextMenu({
     returnTo.current?.focus?.();
   };
 
-  const onKeyDown = (e: KeyboardEvent) => {
-    const items = [
-      ...(ref.current?.querySelectorAll<HTMLElement>(
-        '[role="menuitem"]:not([aria-disabled="true"])',
-      ) ?? []),
-    ];
-    const i = items.indexOf(document.activeElement as HTMLElement);
-    if (e.key === "Escape" || e.key === "Tab") {
-      e.preventDefault();
-      close();
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
-    } else if (e.key === "Home" || e.key === "End") {
-      e.preventDefault();
-      items[e.key === "Home" ? 0 : items.length - 1]?.focus();
-    }
+  // Over a sheet the focus stays in that, so the keys are heard before anybody else hears them.
+  const can = request.items.flatMap((item, i) => (item.disabled ? [] : [i]));
+  const [at, setAt] = useState(can[0] ?? -1);
+  const choose = (i: number) => {
+    const item = request.items[i];
+    if (!item || item.disabled) return;
+    close();
+    item.run();
   };
+  const onKey = (e: KeyboardEvent) => {
+    const n = can.indexOf(at);
+    if (e.key === "Escape" || e.key === "Tab") close();
+    else if (e.key === "ArrowDown") setAt(can[(n + 1) % can.length] ?? -1);
+    else if (e.key === "ArrowUp") setAt(can[(n - 1 + can.length) % can.length] ?? -1);
+    else if (e.key === "Home") setAt(can[0] ?? -1);
+    else if (e.key === "End") setAt(can.at(-1) ?? -1);
+    else if (e.key === "Enter" || e.key === " ") choose(at);
+    // Any other key is for something else: the menu makes room for it.
+    else return /^(Shift|Control|Alt|Meta)$/.test(e.key) ? undefined : close();
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  const latest = useRef(onKey);
+  useLayoutEffect(() => {
+    latest.current = onKey;
+  });
+  useEffect(() => {
+    const hear = (e: KeyboardEvent) => latest.current(e);
+    window.addEventListener("keydown", hear, true);
+    return () => window.removeEventListener("keydown", hear, true);
+  }, []);
+  const placed = pos !== null;
+  useEffect(() => {
+    if (placed) ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]")[at]?.focus();
+  }, [placed, at]);
 
   return createPortal(
     <div
@@ -97,28 +106,26 @@ export function ContextMenu({
       role="menu"
       aria-label="Actions"
       data-testid="context-menu"
-      onKeyDown={onKeyDown}
-      className="glass-strong fixed z-[90] min-w-[200px] animate-fade rounded-[14px] p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.5)]"
+      data-over-sheet=""
+      className="glass-strong pointer-events-auto fixed z-[90] min-w-[200px] animate-fade rounded-[14px] p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.5)]"
       style={{
         left: pos?.left ?? request.x,
         top: pos?.top ?? request.y,
         visibility: pos ? "visible" : "hidden",
       }}
     >
-      {request.items.map((item) => (
+      {request.items.map((item, i) => (
         <button
           key={item.label}
           type="button"
           role="menuitem"
           aria-disabled={item.disabled || undefined}
-          onClick={() => {
-            if (item.disabled) return;
-            close();
-            item.run();
-          }}
+          data-at={i === at || undefined}
+          onClick={() => choose(i)}
+          onPointerMove={() => !item.disabled && setAt(i)}
           className={cx(
             "flex h-9 w-full items-center gap-2.5 rounded-thumb px-2.5 text-left text-[14px] outline-none",
-            "hover:bg-fill-selected focus-visible:bg-fill-selected",
+            "data-at:bg-fill-selected",
             item.danger ? "text-danger" : "text-fg",
             item.disabled && "opacity-40",
           )}

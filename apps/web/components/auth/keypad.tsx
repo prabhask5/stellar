@@ -24,10 +24,13 @@ export function Dots({
   length,
   typed,
   open,
+  looks,
   ref,
 }: {
   length: number;
   typed: number;
+  /** Somebody is asked about it, or for how long it is: a wave goes through them until then. */
+  looks?: boolean;
   /** It was the right one: they hop, one after the other. */
   open?: boolean;
   ref?: Ref<HTMLDivElement>;
@@ -48,7 +51,8 @@ export function Dots({
           className="sp-passcode-dot"
           data-on={i < typed || undefined}
           data-hop={open || undefined}
-          style={{ animationDelay: `${i * 45}ms` }}
+          data-looks={(looks && !open) || undefined}
+          style={{ animationDelay: `${open ? i * 45 : 280 + i * 75}ms` }}
         />
       ))}
     </div>
@@ -200,7 +204,7 @@ export function useCountdown(until: number | undefined, onOver?: () => void): nu
 /** How long to wait: to the second, for as long as somebody would stay for it. */
 export function waitWords(seconds: number): string {
   if (seconds < 60) return seconds === 1 ? "a second" : `${Math.max(1, seconds)} seconds`;
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} minutes`;
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 export const tooMany = (seconds: number): string =>
   `Too many tries. Again in ${waitWords(seconds)}.`;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { PasskeyIcon } from "@/components/ui/icons";
+import { PasskeyIcon } from "@/components/ui/icons-more";
 import { Key } from "@/components/ui/key";
 import { deviceName } from "@/lib/client/device";
 import { addPasskey } from "@/lib/client/passkey";
@@ -31,12 +31,7 @@ export function Offer({ onDone }: { onDone: () => void }) {
           device.
         </p>
       </div>
-      <Key
-        main
-        icon={<PasskeyIcon size={20} />}
-        aria-disabled={busy || undefined}
-        onClick={() => void add()}
-      >
+      <Key main icon={<PasskeyIcon size={20} />} waits={busy} onClick={() => void add()}>
         Add a passkey
       </Key>
       <Key className="mt-2" onClick={onDone}>

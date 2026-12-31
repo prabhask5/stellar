@@ -67,12 +67,18 @@ export function createTask(input: NewTask, origin?: ScreenPoint): Task {
 /**
  * Creates a task due "today". Today is the owner's day, which needs their time zone; in
  * the first moments of the first launch on a device it may not be known yet, and the
- * device's day could be the wrong one. In that case the task is created as soon as the
- * settings arrive, with the right day.
+ * device's day could be the wrong one. In that case the task moves to the right one as
+ * soon as the settings are there.
  */
 export function createTaskForToday(input: Omit<NewTask, "due_date">, origin?: ScreenPoint): void {
-  if (zoneKnown()) createTask({ ...input, due_date: currentToday() }, origin);
-  else void whenZoneKnown().then(() => createTask({ ...input, due_date: currentToday() }, origin));
+  const day = currentToday();
+  const { id } = createTask({ ...input, due_date: day }, origin);
+  if (!zoneKnown())
+    void whenZoneKnown().then(() => {
+      const today = currentToday();
+      if (today !== day && findRow("sp_tasks", id)?.due_date === day)
+        updateTask(id, { due_date: today });
+    });
 }
 
 export type TaskPatch = Partial<
@@ -132,7 +138,9 @@ export function postponeOverdue(origin?: ScreenPoint): number {
   const moved = overdue.map((t) => ({ id: t.id, due_date: t.due_date as string }));
   for (const t of overdue) patchRow("sp_tasks", t.id, { due_date: today, updated_at: nowIso() });
   const rowKeys = moved.map((m) => `sp_tasks:${m.id}`);
-  enqueue({ kind: "rpc", fn: "sp_postpone_overdue_to_today", args: {}, rowKeys });
+  // These, to this day, whenever it is sent: after midnight others are overdue, and today is another.
+  const args = { p_moved: moved.map((m) => ({ id: m.id, due_date: today })) };
+  enqueue({ kind: "rpc", fn: "sp_restore_due_dates", args, rowKeys });
   emitCosmic({ type: "overdue_postponed", count: overdue.length, origin });
   undoable(
     overdue.length === 1 ? "One task moved to today." : `${overdue.length} tasks moved to today.`,

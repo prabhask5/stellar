@@ -1,9 +1,12 @@
 "use client";
 
-import { useRef } from "react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { answerAsked, useAsked } from "@/lib/client/ask-first";
 import { Key } from "./key";
 import { Sheet } from "./sheet";
+
+/** Nobody has read it sooner than this. */
+const READ_MS = 450;
 
 /** The one window that asks first (see lib/client/ask-first.ts): from the bottom of a phone, in the middle of a computer. */
 export function Asking() {
@@ -11,6 +14,18 @@ export function Asking() {
   // What it said stays on it while it goes.
   const last = useRef(asked);
   if (asked) last.current = asked;
+  // A finger that is still pressing what was there before has not answered it.
+  const [read, setRead] = useState<typeof asked>(null);
+  const early = asked !== null && read !== asked;
+  useEffect(() => {
+    const timer = setTimeout(() => setRead(asked), READ_MS);
+    return () => clearTimeout(timer);
+  }, [asked]);
+  const yes = (event: MouseEvent) => {
+    const { isTrusted, detail } = event.nativeEvent;
+    if (isTrusted && detail > 0 && early) return;
+    answerAsked(true);
+  };
   const shown = asked ?? last.current;
   return (
     <Sheet
@@ -26,13 +41,14 @@ export function Asking() {
         <Key
           danger={!shown?.harmless}
           main={shown?.harmless}
-          className="min-w-0 flex-1"
-          onClick={() => answerAsked(true)}
+          className="min-w-0 flex-1 !opacity-100"
+          aria-disabled={early || undefined}
+          onClick={yes}
         >
           {shown?.verb}
         </Key>
         <Key className="min-w-0 flex-1" onClick={() => answerAsked(false)}>
-          Stay
+          {shown?.harmless ? "Not now" : "Stay"}
         </Key>
       </div>
     </Sheet>

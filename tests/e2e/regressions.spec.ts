@@ -1,6 +1,7 @@
 // Regression tests. Each began as a failing adversarial test: rapid input, offline replay,
 // two tabs, lock isolation, time zones, gestures and two server behaviours.
 import {
+  asAHand,
   ensureConfigured,
   expect,
   hydrated,
@@ -220,6 +221,7 @@ test.describe("regressions", () => {
     }
     for (const task of ["Seed 1", "Seed 2", "Seed 3", "Offline 1", "Offline 2", "Offline 3"]) {
       const box = page.getByRole("checkbox", { name: `Complete “${task}”` });
+      await asAHand(page);
       await box.click();
       await expect(box, `${task} is ticked off`).toHaveCount(0);
     }

@@ -41,6 +41,7 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 - Tokens only from `packages/ui-tokens/tokens.json` (`pnpm tokens`; the generated CSS is committed and tested). Dark only, one accent (Starlight Gold), **one glow per view**, no emoji as icons. The approved design is `tests/approved`; `approved.spec.ts` compares the app with it.
 - **Safe areas**: never hardcode an inset; use `--sat/--sar/--sab/--sal` (only `env(safe-area-inset-*)`), `dvh`/`svh`, never bare `100vh`. Targets at least 44×44, inputs at least 16px on phones.
 - Motion is quick and springy. A new page takes input from its first frame; what is seen of it arrives within about half a second. Everything that moves is in `lib/client/light` (a lazy chunk) or `nebula.css`, never in the way of a tap. The page steps aside only for a reached goal and a timer left alone for 5 s, and any touch brings it back. With `prefers-reduced-motion` loops stop, events become a glow, transitions become fades.
+- **Nothing waits in silence.** What asks a server shows it where it was pressed, until there is an answer: `waits` on a `Key` or a `Switch` (`useWaits`, `lib/client/waits.ts`), `useGoing` for what leads to another page; a list only the server has shows its shape (`RowsSkeleton`). It keeps its size and takes no second press (`waits.spec.ts`). What the outbox sends needs none of it: it is done at once.
 - Copy: warm, calm, second person, sentence case; no exclamation marks, no space puns in errors.
 
 **Demo** (hard requirements; "Demo mode" in ARCHITECTURE.md has them in full)

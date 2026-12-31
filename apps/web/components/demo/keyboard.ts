@@ -10,6 +10,9 @@ const ROWS = [10, 9, 9, 3];
 const TALL = 336;
 let board: HTMLElement | undefined;
 
+/** How much of the page it lies over. */
+export const boardTall = () => (board ? TALL : 0);
+
 /** The app asks this how much of the page can be seen. */
 function covers(px: number): void {
   const view = window.visualViewport;
@@ -34,6 +37,8 @@ export async function boardUp(): Promise<boolean> {
     board.append(row);
   }
   document.body.append(board);
+  // The phone pushes a page up as far as it takes. Here there has to be enough of it.
+  document.body.style.paddingBottom = `${TALL}px`;
   covers(TALL);
   return true;
 }
@@ -42,6 +47,7 @@ export function boardDown(): void {
   const down = board;
   if (!down) return;
   board = undefined;
+  document.body.style.paddingBottom = "";
   down.dataset.down = "";
   covers(0);
   setTimeout(() => down.remove(), 320 * quick());

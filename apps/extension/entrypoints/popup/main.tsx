@@ -1,6 +1,7 @@
 import { normalizeAppUrl } from "@stellar/shared/normalize";
 import { isBlockingActive, phaseLabel } from "@stellar/shared/timer";
 import { play, SPRING } from "@stellar/ui-tokens/motion";
+import { Orbiting } from "@stellar/ui-tokens/orbiting";
 import {
   type FormEvent,
   type ReactNode,
@@ -65,8 +66,13 @@ const ICON = {
 };
 
 // ── connect ─────────────────────────────────────────────────────────────────
+/** What was typed, for whoever looks at the settings in between. */
+let typed = "";
+const cxWaits = (className: string, waits: boolean) =>
+  waits ? `${className} sp-waits` : className;
 function Connect({ reconnect }: { reconnect: Connection | null }) {
-  const [url, setUrl] = useState(reconnect?.appUrl ?? "");
+  const [url, setUrl] = useState(reconnect?.appUrl ?? typed);
+  useEffect(() => void (typed = url), [url]);
   const [found, setFound] = useState<{ appUrl: string; instance: InstanceInfo } | null>(null);
   const [passcode, setPasscode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -142,7 +148,7 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
   if (!found) {
     const submit = (e: FormEvent) => {
       e.preventDefault();
-      void find(url);
+      if (!busy) void find(url);
     };
     return (
       <form className="find" onSubmit={submit}>
@@ -166,10 +172,12 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
         />
         <button
           type="submit"
-          className="btn btn--primary btn--block find__go"
-          disabled={busy || !url.trim()}
+          className={cxWaits("btn btn--primary btn--block find__go", busy)}
+          aria-busy={busy || undefined}
+          disabled={!url.trim()}
         >
-          {busy ? "Looking for it" : "Connect"}
+          Connect
+          {busy && <Orbiting />}
         </button>
         <p className="error" role="alert">
           {error}
@@ -204,7 +212,7 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
           <i
             key={i}
             className="sp-passcode-dot"
-            data-hop={busy || undefined}
+            data-looks={busy || undefined}
             data-on={i < passcode.length || undefined}
             style={{ animationDelay: `${i * 45}ms` }}
           />
@@ -219,11 +227,13 @@ function Connect({ reconnect }: { reconnect: Connection | null }) {
       {length === null && (
         <button
           type="button"
-          className="btn btn--primary btn--block"
-          disabled={busy || passcode.length < 6}
+          className={cxWaits("btn btn--primary btn--block", busy)}
+          aria-busy={busy || undefined}
+          disabled={passcode.length < 6}
           onClick={() => void connect(passcode)}
         >
-          {busy ? "Connecting" : "Connect"}
+          Connect
+          {busy && <Orbiting />}
         </button>
       )}
       {reconnect ? (
@@ -266,14 +276,23 @@ function Beacon() {
 
 /** A way out when the passcode cannot be entered (wrong instance, passcode forgotten): unlink and start over. */
 function DisconnectButton({ disabled }: { disabled?: boolean }) {
+  const [busy, setBusy] = useState(false);
   return (
     <button
       type="button"
-      className="quiet"
+      className={busy ? "quiet sp-waits" : "quiet"}
       disabled={disabled}
-      onClick={() => void send({ type: "disconnect" }).catch(() => undefined)}
+      aria-busy={busy || undefined}
+      onClick={() => {
+        if (busy) return;
+        setBusy(true);
+        void send({ type: "disconnect" })
+          .catch(() => undefined)
+          .then(() => setBusy(false));
+      }}
     >
       Disconnect this browser
+      {busy && <Orbiting />}
     </button>
   );
 }
@@ -334,6 +353,10 @@ const STATUS_TEXT: Record<LinkStatus, string> = {
   disconnected: "Not connected",
 };
 
+/** So many of the lists are named: there is room for two lines of them. */
+const CHIPS = 5;
+type Action = "start" | "pause" | "resume" | "skip" | "end";
+
 function Timer({
   snapshot,
   connection,
@@ -344,12 +367,20 @@ function Timer({
   status: LinkStatus;
 }) {
   const now = useNow(250, localEndsAt(snapshot));
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { state, settings, blocking } = snapshot;
+  // The signal is back, or the timer went on anyway: what was said is over.
+  useEffect(() => {
+    const over = () => setError(null);
+    over();
+    window.addEventListener("online", over);
+    return () => window.removeEventListener("online", over);
+  }, [state.version, status]);
 
-  const act = async (action: "start" | "pause" | "resume" | "skip" | "end") => {
-    setBusy(true);
+  const act = async (action: Action) => {
+    if (busy) return;
+    setBusy(action);
     setError(null);
     const result = await send<{ ok: boolean; error: string | null }>({
       type: "timer",
@@ -358,12 +389,12 @@ function Timer({
     if (!result.ok)
       setError(
         result.error === "offline"
-          ? "You're offline. The timer will catch up when you reconnect."
+          ? "You're offline, so your planner didn't hear that. Try again when you're back."
           : result.error === "version_conflict"
             ? null
             : "That didn't go through. Try again.",
       );
-    setBusy(false);
+    setBusy(null);
   };
 
   const main =
@@ -377,7 +408,9 @@ function Timer({
           ? `Start ${phaseLabel(state.phase).toLowerCase()}`
           : "Start focus";
   const idle = state.status === "idle";
-  const active = isBlockingActive(state);
+  // With no connection it can be over before anybody has said so.
+  const over = state.status === "running" && (localEndsAt(snapshot) ?? Infinity) <= now;
+  const active = isBlockingActive(state) && !over;
   const onBreak = state.phase !== "focus";
   const caption =
     state.status === "paused"
@@ -398,13 +431,23 @@ function Timer({
         caption={caption}
       />
       <div className="controls">
-        <Control label="End session" disabled={busy || idle} onClick={() => void act("end")}>
+        <Control
+          label="End session"
+          waits={busy === "end"}
+          disabled={idle}
+          onClick={() => void act("end")}
+        >
           <Icon d={ICON.stop} fill size={21} />
         </Control>
-        <Control label={mainLabel} main disabled={busy} onClick={() => void act(main)}>
+        <Control label={mainLabel} main waits={busy === main} onClick={() => void act(main)}>
           <Icon d={main === "pause" ? ICON.pause : ICON.play} fill size={30} />
         </Control>
-        <Control label="Skip phase" disabled={busy || idle} onClick={() => void act("skip")}>
+        <Control
+          label="Skip phase"
+          waits={busy === "skip"}
+          disabled={idle}
+          onClick={() => void act("skip")}
+        >
           <Icon d={ICON.skip} fill size={21} />
         </Control>
       </div>
@@ -415,7 +458,7 @@ function Timer({
       )}
       <section className="card glass" aria-label="Blocking">
         <h2>
-          {onBreak && !idle
+          {(onBreak && !idle) || over
             ? "Open for now"
             : active
               ? blocking.lists.length
@@ -425,12 +468,15 @@ function Timer({
         </h2>
         {blocking.lists.length > 0 ? (
           <div className="chips">
-            {blocking.lists.map((l) => (
+            {blocking.lists.slice(0, CHIPS).map((l) => (
               <span key={l.id} className="chip" title={l.name}>
                 {l.emoji ? `${l.emoji} ` : ""}
                 {l.name}
               </span>
             ))}
+            {blocking.lists.length > CHIPS && (
+              <span className="chip">+{blocking.lists.length - CHIPS}</span>
+            )}
           </div>
         ) : (
           <p className="small">Choose what to block on the Focus page of your planner.</p>
@@ -462,13 +508,16 @@ function Timer({
 function Control({
   label,
   main,
+  waits,
   disabled,
   onClick,
   children,
 }: {
   label: string;
   main?: boolean;
-  disabled: boolean;
+  /** It was pressed, and the answer is not there yet. */
+  waits: boolean;
+  disabled?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -486,13 +535,15 @@ function Control({
     <button
       ref={ref}
       type="button"
-      className={main ? "sp-ctl sp-ctl--play" : "sp-ctl"}
+      className={`sp-ctl${main ? " sp-ctl--play" : ""}${waits ? " sp-waits" : ""}`}
+      aria-busy={waits || undefined}
       aria-label={label}
       title={label}
       disabled={disabled}
       onClick={onClick}
     >
       {children}
+      {waits && <Orbiting />}
     </button>
   );
 }
@@ -542,15 +593,17 @@ function Settings({
       {connection && (
         <button
           type="button"
-          className="btn btn--danger btn--block"
-          disabled={busy}
+          className={`btn btn--danger btn--block${busy ? " sp-waits" : ""}`}
+          aria-busy={busy || undefined}
           onClick={async () => {
+            if (busy) return;
             setBusy(true);
             await send({ type: "disconnect" }).catch(() => undefined);
             onBack();
           }}
         >
           Disconnect
+          {busy && <Orbiting />}
         </button>
       )}
     </div>

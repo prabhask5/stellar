@@ -1,5 +1,7 @@
 "use client";
 
+import { GivesBack } from "@/components/ui/came-from";
+import { here } from "@/lib/client/demo";
 import { useUi } from "@/lib/client/ui-store";
 import { isBlockingActive } from "@stellar/shared";
 import { viewAt } from "@stellar/universe/modes";
@@ -7,10 +9,14 @@ import { setUniverseState } from "@stellar/universe/state";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { usePush } from "@/components/settings/notifications";
 import { Button, IconButton } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
-import { BellIcon, ExitFullscreenIcon, FullscreenIcon, SlidersIcon } from "@/components/ui/icons";
+import {
+  BellIcon,
+  ExitFullscreenIcon,
+  FullscreenIcon,
+  SlidersIcon,
+} from "@/components/ui/icons-more";
 import { Page, PageHeader } from "@/components/ui/page";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { useBack } from "@/lib/client/back";
@@ -19,6 +25,7 @@ import { timerAction } from "@/lib/client/data/focus";
 import { focusStats } from "@/lib/client/data/focus-stats";
 import { SAMPLE_BLOCKING, SAMPLE_FOCUS } from "@/lib/client/data/sample";
 import { useCollection, useFocus, useWaiting } from "@/lib/client/data/hooks";
+import { usePush } from "@/lib/client/use-push";
 import { BlockingCard } from "./blocking";
 import { FocusSettingsSheet } from "./settings-sheet";
 import { FocusStats } from "./stats";
@@ -91,7 +98,7 @@ export function FocusPage() {
     )
       return;
     shortcutDone.current = true;
-    window.history.replaceState(null, "", "/focus");
+    window.history.replaceState(null, "", here("/focus"));
     if (loaded.state.status === "idle" || loaded.state.status === "awaiting") timerAction("start");
     else if (loaded.state.status === "paused") timerAction("resume");
   }, [loaded]);
@@ -105,8 +112,9 @@ export function FocusPage() {
 
   const enterFullscreen = useCallback(() => {
     setFullscreen(true);
-    // The Fullscreen API is a bonus (not on iPhone); the overlay alone already hides everything else.
-    requestAnimationFrame(() => void overlay.current?.requestFullscreen?.().catch(() => {}));
+    // The Fullscreen API is a bonus (not on iPhone); the overlay alone already hides everything else. The
+    // whole page goes into it: the galaxy is not in the overlay, but behind it.
+    void document.documentElement.requestFullscreen?.().catch(() => {});
   }, []);
 
   // The page, the navigation and the glass go; the galaxy moves behind the ring.
@@ -127,7 +135,16 @@ export function FocusPage() {
     const onChange = () => {
       if (!document.fullscreenElement) setFullscreen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && exitFullscreen();
+    overlay.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return exitFullscreen();
+      // What is not to be seen is not to be reached either.
+      if (e.key !== "Tab" || document.querySelector('[role="alertdialog"]')) return;
+      const all = [...(overlay.current?.querySelectorAll<HTMLElement>("button:enabled") ?? [])];
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      e.preventDefault();
+      all[(at + (e.shiftKey ? (at < 0 ? 0 : -1) : 1) + all.length) % all.length]?.focus();
+    };
     document.addEventListener("fullscreenchange", onChange);
     window.addEventListener("keydown", onKey);
     return () => {
@@ -234,9 +251,10 @@ export function FocusPage() {
             aria-modal="true"
             aria-label="Fullscreen timer"
             data-focus-fullscreen=""
+            tabIndex={-1}
             data-break={state.phase !== "focus" || undefined}
             // Just the ring over the sky: the page steps out of the way (see `data-fullscreen`).
-            className="sp-focus fixed inset-0 z-[55] flex flex-col items-center justify-center gap-10 animate-fade"
+            className="sp-focus outline-none fixed inset-0 z-[55] flex flex-col items-center justify-center gap-10 animate-fade"
             style={{
               paddingTop: "var(--sat)",
               paddingBottom: "var(--sab)",
@@ -245,6 +263,7 @@ export function FocusPage() {
             }}
             data-testid="focus-fullscreen"
           >
+            <GivesBack />
             <IconButton
               label="Exit fullscreen"
               onClick={exitFullscreen}

@@ -14,6 +14,8 @@ export interface SyncState {
   /** Changes the server refused, and words changed on two devices: both kept (kept.ts). */
   refused: number;
   twice: number;
+  /** Presses of the timer that no longer counted, since the server was last heard. */
+  unheard: number;
   /** Offline: the rows those mutations touch ("sp_tasks:<id>"), marked in the lists. */
   waiting: ReadonlySet<string>;
   /** True while the outbox is being sent. */
@@ -40,6 +42,7 @@ export const useSync = create<SyncState>(() => ({
   pending: 0,
   refused: 0,
   twice: 0,
+  unheard: 0,
   waiting: NONE,
   syncing: false,
   realtime: "idle",
@@ -54,7 +57,7 @@ export type SyncLabel = { tone: "live" | "offline" | "busy"; text: string };
 /** How it stands in a few words: the small sign on the page and the sidebar say the same. */
 export const waitingWords = (s: Pick<SyncState, "pending" | "signal">): string => {
   const away = s.signal ? "No answer" : "No signal";
-  return s.pending > 0 ? `${away}, ${s.pending} waiting` : away;
+  return s.pending > 0 ? `${away}, ${s.pending > 99 ? "99+" : s.pending} waiting` : away;
 };
 
 /** What the sidebar says: everything is sent, or why it is not. */

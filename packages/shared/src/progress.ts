@@ -175,8 +175,14 @@ export function formatDuration(totalMinutes: number): string {
   return rest === 0 ? `${h}h` : `${h}h ${rest}m`;
 }
 
-/** Trims float noise for amounts shown next to a unit ("12", "2.5"). */
+/** An amount next to its unit, without the noise of a float: "12", "2.5", "12,000", "0.004", "1.2T". */
 export function formatAmount(n: number): string {
-  const rounded = Math.round(n * 100) / 100;
-  return Number.isInteger(rounded) ? String(rounded) : String(rounded);
+  const size = Math.abs(n);
+  if (size >= 1e12 && size < 1e15)
+    return n.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 2 });
+  if (size >= 1e15) return n.toExponential(1).replace(".0", "").replace("e+", "e");
+  return n.toLocaleString(
+    "en-US",
+    size > 0 && size < 0.1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 2 },
+  );
 }

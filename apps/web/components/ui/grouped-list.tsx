@@ -5,7 +5,7 @@ import { cx } from "./cx";
 export function GroupedList({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div className={cx("glass rounded-list", className)} {...rest}>
-      <div className="sp-lines overflow-hidden rounded-[inherit]">{children}</div>
+      <div className="sp-lines overflow-clip rounded-[inherit]">{children}</div>
     </div>
   );
 }

@@ -64,6 +64,7 @@ export function FocusSettingsSheet({
                   label={n.label}
                   value={settings[n.key]}
                   min={n.min}
+                  max={n.max}
                   step={
                     n.key === "focus_min" || n.key === "long_break_min"
                       ? settings[n.key] % 5 === 0

@@ -3,6 +3,9 @@
 html,
 body {
   width: 360px;
+  /* A browser gives it 600 px at most: what is longer scrolls down, and never sideways as well. */
+  overflow-x: clip;
+  scrollbar-width: none;
 }
 
 .popup {

@@ -2,15 +2,18 @@
 
 import type { Passkey } from "@stellar/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PlusIcon } from "@/components/ui/icons";
 import { Key } from "@/components/ui/key";
+import { RowsSkeleton } from "@/components/ui/skeleton";
 import { askFirst } from "@/lib/client/ask-first";
+import { isAway } from "@/lib/client/data/away";
 import { useReady, useSettings } from "@/lib/client/data/hooks";
 import { updateSettings } from "@/lib/client/data/settings";
 import { deviceName } from "@/lib/client/device";
 import { updateLock } from "@/lib/client/lock";
 import { addPasskey, canHavePasskeys, readPasskeys, removePasskey } from "@/lib/client/passkey";
+import { rowGoes, useWaits } from "@/lib/client/waits";
 import { AFTER } from "./lock-times";
 import { dayInWords, Heading, InlineSelect, Note, Row, Rows, Say } from "./parts";
 import { openPage } from "./where";
@@ -61,24 +64,28 @@ export function Passcode() {
 function Passkeys() {
   const client = useQueryClient();
   const ready = useReady((s) => s.ready);
-  const { data, isError } = useQuery({
+  const passkeys = useQuery({
     queryKey: KEY,
     queryFn: readPasskeys,
     enabled: ready,
     staleTime: 15_000,
   });
-  const [busy, setBusy] = useState(false);
+  const { data } = passkeys;
+  const away = isAway(passkeys);
+  const [waits, under] = useWaits();
+  const rows = useRef<HTMLDivElement>(null);
   const [said, setSaid] = useState("");
   const read = () => client.invalidateQueries({ queryKey: KEY });
 
   const add = async () => {
-    if (busy) return;
-    setBusy(true);
+    if (waits("add")) return;
     setSaid("");
-    const outcome = await addPasskey(deviceName());
-    setBusy(false);
-    if (outcome === "failed") return setSaid("It could not be added. Try again.");
-    if (outcome === "added") await read();
+    const outcome = await under("add", async () => {
+      const how = await addPasskey(deviceName());
+      if (how === "added") await read();
+      return how;
+    });
+    if (outcome === "failed") setSaid("It could not be added. Try again.");
   };
   const remove = async (passkey: Passkey) => {
     const sure = await askFirst({
@@ -88,8 +95,13 @@ function Passkeys() {
     });
     if (!sure) return;
     try {
-      await removePasskey(passkey.id);
-      setSaid("");
+      await under(passkey.id, async () => {
+        await removePasskey(passkey.id);
+        setSaid("");
+        await rowGoes(rows.current?.querySelector(`[data-row="${passkey.id}"]`), () =>
+          client.setQueryData<Passkey[]>(KEY, (was) => was?.filter((p) => p.id !== passkey.id)),
+        );
+      });
     } catch {
       setSaid("It could not be removed.");
     }
@@ -99,41 +111,46 @@ function Passkeys() {
   return (
     <>
       <Heading>Passkeys</Heading>
+      {!data && !away && <RowsSkeleton rows={1} />}
       {data && data.length > 0 && (
-        <Rows label="Passkeys">
-          {data.map((passkey) => (
-            <Row
-              key={passkey.id}
-              item
-              name={passkey.name}
-              about={
-                <>
-                  Added {dayInWords(passkey.created_at)},{" "}
-                  {passkey.last_used_at
-                    ? `used ${dayInWords(passkey.last_used_at)}`
-                    : "not used yet"}
-                  {/* One of another address opens nothing here. */}
-                  {passkey.host !== window.location.hostname && `, for ${passkey.host}`}
-                </>
-              }
-              end={
-                <Key
-                  small
-                  aria-label={`Remove: ${passkey.name}`}
-                  onClick={() => void remove(passkey)}
-                >
-                  Remove
-                </Key>
-              }
-            />
-          ))}
-        </Rows>
+        <div ref={rows}>
+          <Rows label="Passkeys">
+            {data.map((passkey) => (
+              <Row
+                key={passkey.id}
+                item
+                id={passkey.id}
+                name={passkey.name}
+                about={
+                  <>
+                    Added {dayInWords(passkey.created_at)},{" "}
+                    {passkey.last_used_at
+                      ? `used ${dayInWords(passkey.last_used_at)}`
+                      : "not used yet"}
+                    {/* One of another address opens nothing here. */}
+                    {passkey.host !== window.location.hostname && `, for ${passkey.host}`}
+                  </>
+                }
+                end={
+                  <Key
+                    small
+                    waits={waits(passkey.id)}
+                    aria-label={`Remove: ${passkey.name}`}
+                    onClick={() => void remove(passkey)}
+                  >
+                    Remove
+                  </Key>
+                }
+              />
+            ))}
+          </Rows>
+        </div>
       )}
       {canHavePasskeys() && (
         <Key
-          className={data?.length ? "mt-3.5" : ""}
+          className={data?.length || (!data && !away) ? "mt-3.5" : ""}
           icon={<PlusIcon size={20} />}
-          aria-disabled={busy || undefined}
+          waits={waits("add")}
           onClick={() => void add()}
         >
           Add a passkey
@@ -141,7 +158,7 @@ function Passkeys() {
       )}
       <Note live>
         {said ||
-          (isError
+          (away
             ? "Your server knows your passkeys, and it can’t be reached just now."
             : canHavePasskeys()
               ? "Face ID, Touch ID or a security key. A passkey is optional: the passcode always works too."

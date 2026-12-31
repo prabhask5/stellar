@@ -47,9 +47,23 @@ export function serverNow(): number {
   return Date.now() + skewMs;
 }
 
-export function setServerSkew(serverTime: string | number, localAt = Date.now()): void {
-  const t = typeof serverTime === "number" ? serverTime : Date.parse(serverTime);
-  if (Number.isFinite(t)) skewMs = t - localAt;
+/** How far the skew may be off, and when it was measured. */
+let measured = { off: Infinity, at: 0 };
+/** After this a clock may have been set, or run away. */
+const SKEW_KEEPS_MS = 10 * 60_000;
+/**
+ * The server's clock, from an answer to a request that was sent at `sentAt`. When on its way the clock was
+ * read nobody knows, so a slow answer tells less than the quick one before it, and does not count.
+ */
+export function setServerSkew(serverTime: string, sentAt: number): void {
+  const now = Date.now();
+  const skew = Date.parse(serverTime) - (sentAt + now) / 2;
+  if (!Number.isFinite(skew)) return;
+  const off = (now - sentAt) / 2;
+  const isWrong = Math.abs(skew - skewMs) > off + measured.off;
+  if (off > measured.off && now - measured.at < SKEW_KEEPS_MS && !isWrong) return;
+  skewMs = skew;
+  measured = { off, at: now };
 }
 
 export function readMeta(): SessionMeta | null {
@@ -118,7 +132,7 @@ function ended(): void {
 async function fetchSession(): Promise<WebSession> {
   const startedAt = Date.now();
   const res = await api<SessionResponse>("/api/v1/auth/session");
-  setServerSkew(res.server_time, (startedAt + Date.now()) / 2);
+  setServerSkew(res.server_time, startedAt);
   const session: WebSession = {
     accessToken: res.access_token,
     expiresAt: res.expires_at,

@@ -1,7 +1,8 @@
 "use client";
 
 import type { Instance } from "@stellar/shared";
-import { isDateStr } from "@stellar/shared";
+import { isDateStr, todayIn } from "@stellar/shared";
+import { Orbiting } from "@stellar/ui-tokens/orbiting";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Choosing, type Refusal } from "@/components/auth/choosing";
@@ -433,11 +434,16 @@ function Connect({
           >
             <span
               className={cx(
-                "grid size-[22px] shrink-0 place-items-center rounded-full border-2",
-                ticks[i] ? "border-fg-2 text-success" : "border-fg-2/60 text-transparent",
+                "relative grid size-[22px] shrink-0 place-items-center rounded-full border-2 [--sp-orbit-after:0s] [--sp-orbit-width:33px]",
+                ticks[i]
+                  ? "border-fg-2 text-success"
+                  : busy && (i === 0 || ticks[i - 1])
+                    ? "border-transparent text-transparent"
+                    : "border-fg-2/60 text-transparent",
               )}
             >
               <CheckIcon size={13} strokeWidth={3} />
+              {busy && !ticks[i] && (i === 0 || ticks[i - 1]) && <Orbiting />}
             </span>
             {ticks[i] === "skipped"
               ? "No live updates; Stellar asks instead"
@@ -456,7 +462,7 @@ function Connect({
         {said}
       </p>
       {sql === null && (
-        <Key main type="submit" aria-disabled={busy || undefined}>
+        <Key main type="submit" waits={busy}>
           Connect
         </Key>
       )}
@@ -480,6 +486,7 @@ interface FieldProps {
 function Field({ name, label, value, typed, onChange, fixed, secret, placeholder }: FieldProps) {
   const [found, setFound] = useState<{ ok: boolean | null; message: string }>();
   const looked = useRef("");
+  const [asks, setAsks] = useState(false);
   const look = async () => {
     const now = value.trim();
     if (name === "databaseUrl") {
@@ -490,6 +497,7 @@ function Field({ name, label, value, typed, onChange, fixed, secret, placeholder
     looked.current = now;
     setFound(undefined);
     if (now === "") return;
+    setAsks(true);
     try {
       const answer = await api<{ ok: boolean | null; message: string }>("/api/setup/check", {
         body: { ...typed, field: name },
@@ -501,6 +509,8 @@ function Field({ name, label, value, typed, onChange, fixed, secret, placeholder
       if (answer.ok === null) looked.current = "";
     } catch {
       looked.current = "";
+    } finally {
+      if (looked.current === now || looked.current === "") setAsks(false);
     }
   };
   const id = `setup-${name}`;
@@ -546,6 +556,11 @@ function Field({ name, label, value, typed, onChange, fixed, secret, placeholder
             className="pointer-events-none absolute inset-y-0 left-[15px] right-11 grid items-center overflow-hidden whitespace-nowrap text-[17px] peer-focus:hidden"
           >
             {"•".repeat(Math.min(value.length, 80))}
+          </span>
+        )}
+        {asks && !found && (
+          <span className="absolute inset-y-0 right-1.5 w-9">
+            <Orbiting />
           </span>
         )}
         {found?.ok && (
@@ -669,7 +684,7 @@ function ByHand({ sql, onDone }: { sql: string; onDone: () => void }) {
       />
       <div className="mt-3.5 grid grid-cols-2 gap-2.5">
         <Key onClick={() => void copy()}>{copied ? "Copied" : "Copy it"}</Key>
-        <Key main disabled={busy} onClick={() => void verify()}>
+        <Key main waits={busy} onClick={() => void verify()}>
           Check again
         </Key>
       </div>
@@ -694,7 +709,7 @@ function AboutYourDays({
 }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIn(days.timezone, Date.now());
   const save = async () => {
     if (busy) return;
     const { timezone, weekStart, birthdate } = days;
@@ -787,7 +802,7 @@ function AboutYourDays({
       </p>
       <div className="mt-auto flex gap-2.5">
         {onBack && <Back onPress={onBack} />}
-        <Key main type="submit" className="min-w-0 flex-1" aria-disabled={busy || undefined}>
+        <Key main type="submit" className="min-w-0 flex-1" waits={busy}>
           Enter your universe
         </Key>
       </div>

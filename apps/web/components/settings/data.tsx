@@ -2,10 +2,11 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { DownloadIcon, UploadIcon } from "@/components/ui/icons";
+import { DownloadIcon, UploadIcon } from "@/components/ui/icons-more";
 import { Key } from "@/components/ui/key";
 import { api, ApiRequestError } from "@/lib/client/api";
 import { askFirst } from "@/lib/client/ask-first";
+import { currentToday } from "@/lib/client/data/core";
 import { ask } from "@/lib/client/demo";
 import { failed, said } from "@/lib/client/messages";
 import { Row, Rows, Say } from "./parts";
@@ -26,7 +27,7 @@ export function Data() {
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement("a");
       a.href = url;
-      a.download = `stellar-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `stellar-${currentToday()}.json`;
       document.body.append(a);
       a.click();
       a.remove();
@@ -42,11 +43,14 @@ export function Data() {
     if (input.current) input.current.value = "";
     if (!file) return;
     let body: { format?: string } | null = null;
+    // A large one takes a moment to read, too.
+    setBusy("in");
     try {
       body = JSON.parse(await file.text()) as { format?: string };
     } catch {
       // Not even JSON.
     }
+    setBusy(null);
     if (body?.format !== FORMAT) return failed("That file is not a Stellar export.");
     const sure = await askFirst({
       question: "Bring this file in?",
@@ -72,15 +76,21 @@ export function Data() {
   return (
     <>
       <Say>
-        Your planner lives in your own database. The file has everything: tasks, goals, routines and
-        their history, focus sessions, block lists and quotes.
+        Your planner lives in your own database. The file has everything: tasks, goals, events,
+        routines and their history, focus sessions, block lists, quotes and your settings.
       </Say>
       <Rows>
         <Row
           name="Take it out"
           about="Everything, as one JSON file"
           end={
-            <Key small icon={<DownloadIcon size={17} />} disabled={busy !== null} onClick={takeOut}>
+            <Key
+              small
+              icon={<DownloadIcon size={17} />}
+              waits={busy === "out"}
+              disabled={busy === "in"}
+              onClick={takeOut}
+            >
               Export
             </Key>
           }
@@ -102,7 +112,8 @@ export function Data() {
               <Key
                 small
                 icon={<UploadIcon size={17} />}
-                disabled={busy !== null}
+                waits={busy === "in"}
+                disabled={busy === "out"}
                 onClick={() => input.current?.click()}
               >
                 Import

@@ -814,4 +814,174 @@ describe.skipIf(!available)("database behaviour", () => {
       ).rejects.toThrow(/not a Stellar export/);
     });
   });
+
+  describe("nothing goes unseen", () => {
+    it("takes nothing into a list that was deleted, and leaves what is in it alone", async () => {
+      const u = await newUser();
+      await asUser(db, u, async (q) => {
+        for (const [lists, rows] of [
+          ["sp_task_lists", "sp_tasks"],
+          ["sp_goal_lists", "sp_goals"],
+        ]) {
+          const [list] = await q<{ id: string }>(
+            `insert into ${lists} (name) values ('Gone') returning id`,
+          );
+          await q(`insert into ${rows} (name, list_id) values ('In it', $1)`, [list!.id]);
+          await q(`update ${lists} set deleted_at = now() where id = $1`, [list!.id]);
+          await q("savepoint before");
+          await expect(
+            q(`insert into ${rows} (name, list_id) values ('Late', $1)`, [list!.id]),
+          ).rejects.toThrow(/list not found/);
+          await q("rollback to savepoint before");
+          // Undo brings the list and all that was in it back.
+          await q(`update ${lists} set deleted_at = null where id = $1`, [list!.id]);
+          expect(
+            await q(`select name from ${rows} where list_id = $1 and deleted_at is null`, [
+              list!.id,
+            ]),
+          ).toEqual([{ name: "In it" }]);
+        }
+      });
+    });
+
+    it("lets a timer that was pressed with no signal run from when it was pressed", async () => {
+      const u = await newUser();
+      await asUser(db, u, async (q) => {
+        const act = async (action: string, version: number, ago: number) =>
+          (
+            await q<{ r: { ok: boolean; state: Record<string, unknown> } }>(
+              "select sp_timer_action($1, $2, clock_timestamp() - make_interval(secs => $3)) as r",
+              [action, version, ago],
+            )
+          )[0]!.r;
+        await q("select sp_focus_get()");
+        const [{ version }] = (await q<{ version: string }>(
+          "select version from sp_focus_state",
+        )) as [{ version: string }];
+        await q("update sp_focus_settings set focus_min = 1, auto_start_breaks = false");
+        const begun = await act("start", Number(version), 300);
+        expect(begun).toMatchObject({ ok: true, state: { status: "running" } });
+        const over = await act("advance", Number(begun.state.version), 238);
+        expect(over).toMatchObject({ ok: true, state: { status: "awaiting" } });
+        const [session] = await q<{ actual_seconds: number; ago: number }>(
+          "select actual_seconds, extract(epoch from now() - ended_at)::int as ago from sp_focus_sessions",
+        );
+        expect(session!.actual_seconds).toBe(60);
+        expect(session!.ago).toBeGreaterThan(230);
+        // A press from before that can't undo it, and one from the future is now.
+        const next = await act("start", Number(over.state.version), 10_000);
+        expect(Date.parse(String(next.state.phase_started_at))).toBeGreaterThanOrEqual(
+          Date.parse(String(over.state.last_completed_at)),
+        );
+      });
+    });
+
+    it("takes presses that waited in one go, and gives back a phase that was paused before it ran out", async () => {
+      const u = await newUser();
+      const seconds = (ago: number) => new Date(Date.now() - ago * 1000).toISOString();
+      const press = (action: string, version: number, ago: number) => ({
+        action,
+        version,
+        at: seconds(ago),
+      });
+      type Row = { status: string; phase: string; paused_remaining_ms: number; version: string };
+      await asUser(db, u, async (q) => {
+        await q("select sp_focus_get()");
+        await q("update sp_focus_settings set focus_min = 1, auto_start_breaks = false");
+        const state = async () => (await q<Row>("select * from sp_focus_state"))[0]!;
+        const replay = async (...presses: object[]) =>
+          (
+            await q<{ r: { ok: boolean } }>("select sp_timer_replay($1::jsonb) as r", [
+              JSON.stringify(presses),
+            ])
+          )[0]!.r;
+        const v = Number((await state()).version);
+        // Paused 20 seconds in, an hour ago.
+        expect(await replay(press("start", v, 3600), press("pause", v + 1, 3580))).toMatchObject({
+          ok: true,
+        });
+        expect((await state()).status).toBe("paused");
+        expect(Math.round((await state()).paused_remaining_ms / 1000)).toBe(40);
+        await replay(press("end", v + 2, 3500));
+        const sessions = async () => (await q("select 1 from sp_focus_sessions")).length;
+        const before = await sessions();
+
+        // Begun here and paused with no signal; the server saw it run out.
+        await replay(press("start", v + 3, 300));
+        await q("select sp_timer_action('advance', $1)", [v + 4]);
+        expect(await state()).toMatchObject({ status: "awaiting", phase: "short_break" });
+        const late = await replay(press("pause", v + 4, 290), press("resume", v + 5, 100));
+        expect(late.ok).toBe(true);
+        expect(await state()).toMatchObject({ status: "running", phase: "focus" });
+        expect(Number((await state()).version)).toBeGreaterThan(v + 5);
+        expect(await sessions()).toBe(before);
+
+        // Of what another device has gone on with, nothing is taken.
+        expect((await replay(press("pause", v, 60))).ok).toBe(false);
+      });
+    });
+
+    it("counts a tick from when it was made, and an older number not over a newer one", async () => {
+      const u = await newUser();
+      await asUser(db, u, async (q) => {
+        const [task] = await q<{ id: string }>(
+          "insert into sp_tasks (name) values ('Read') returning id",
+        );
+        const done = async (at: string) => {
+          await q("update sp_tasks set completed = false where id = $1", [task!.id]);
+          const [row] = await q<{ ago: number }>(
+            `update sp_tasks set completed = true, completed_at = ${at} where id = $1
+             returning extract(epoch from now() - completed_at)::int as ago`,
+            [task!.id],
+          );
+          return row!.ago;
+        };
+        expect(await done("now() - interval '3 hours'")).toBe(3 * 3600);
+        expect(await done("now() + interval '3 hours'")).toBe(0);
+        expect(await done("null")).toBe(0);
+
+        const [routine] = await q<{ id: string }>(
+          "insert into sp_routines (name, type, total_amount, start_date, frequency) values ('Water', 'progress', 8, '2026-01-01', 'daily') returning id",
+        );
+        const log = async (amount: number, at: string) =>
+          Number(
+            (
+              await q<{ amount: string }>(
+                `select amount from sp_routine_log_set($1, '2026-03-01', null, $2, ${at})`,
+                [routine!.id, amount],
+              )
+            )[0]!.amount,
+          );
+        expect(await log(6, "null")).toBe(6);
+        expect(await log(3, "now() - interval '1 minute'")).toBe(6);
+        expect(await log(7, "now() + interval '1 second'")).toBe(7);
+      });
+    });
+
+    it("counts only what an import has changed", async () => {
+      const u = await newUser();
+      await asUser(db, u, async (q) => {
+        const [list] = await q<{ id: string }>(
+          "insert into sp_goal_lists (name) values ('Goals') returning id",
+        );
+        await q("insert into sp_goals (name, list_id, completed) values ('Done', $1, true)", [
+          list!.id,
+        ]);
+        await q("insert into sp_tasks (name, due_date) values ('Dated', '2026-01-01')");
+        const [{ dump }] = (await q<{ dump: Record<string, unknown> }>(
+          "select sp_export() as dump",
+        )) as [{ dump: Record<string, unknown> }];
+        const bring = async () => {
+          const [{ r }] = (await q<{ r: { imported: Record<string, number> } }>(
+            "select sp_import($1::jsonb) as r",
+            [JSON.stringify(dump)],
+          )) as [{ r: { imported: Record<string, number> } }];
+          return Object.values(r.imported).reduce((a, b) => a + b, 0);
+        };
+        expect(await bring()).toBe(0);
+        await q("update sp_tasks set name = 'Another'");
+        expect(await bring()).toBe(1);
+      });
+    });
+  });
 });

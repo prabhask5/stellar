@@ -1,13 +1,23 @@
 "use client";
 
 import type { Routine, RoutineLog } from "@stellar/db";
-import { type DateStr, formatShortDate, scheduleSummary, type WeekStart } from "@stellar/shared";
+import {
+  type DateStr,
+  formatAmount,
+  formatShortDate,
+  scheduleSummary,
+  type WeekStart,
+} from "@stellar/shared";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { ChevronRightIcon, PlusIcon } from "@/components/ui/icons";
 import { EmptyState } from "@/components/ui/page";
-import { isActive, streakFor } from "./model";
+import { logsSince } from "@/lib/client/data/core";
+import { doneBefore } from "@/lib/client/data/older";
+import { useReady } from "@/lib/client/data/hooks";
+import { isActive, longStreaks, streakFor } from "./model";
 import { RoutineSheet } from "./routine-sheet";
 
 export interface ManageRoutinesProps {
@@ -20,13 +30,32 @@ export interface ManageRoutinesProps {
 function detail(routine: Routine, today: DateStr): string {
   const parts = [scheduleSummary(routine)];
   if (routine.type === "progress" && routine.total_amount)
-    parts.push(`${routine.total_amount}${routine.unit ? ` ${routine.unit}` : ""} a day`);
+    parts.push(
+      `${formatAmount(routine.total_amount)}${routine.unit ? ` ${routine.unit}` : ""} a day`,
+    );
   if (routine.start_date > today)
     parts.push(`starts ${formatShortDate(routine.start_date, today)}`);
   else if (routine.end_date && routine.end_date < today)
     parts.push(`ended ${formatShortDate(routine.end_date, today)}`);
   else if (routine.end_date) parts.push(`until ${formatShortDate(routine.end_date, today)}`);
   return parts.join(" · ");
+}
+
+/** The days before those that are kept here, for a streak that goes back that far. Mostly there is none. */
+function useOlderDays(routines: Routine[], logs: RoutineLog[], today: DateStr) {
+  const ready = useReady((s) => s.ready);
+  const since = logsSince(today);
+  const long = useMemo(
+    () => longStreaks(routines, logs, today, since),
+    [routines, logs, today, since],
+  );
+  const { data } = useQuery({
+    queryKey: ["days_before", long.join()],
+    queryFn: () => doneBefore(long, since),
+    enabled: ready && long.length > 0,
+    staleTime: 60 * 60_000,
+  });
+  return { older: data, longer: data ? [] : long };
 }
 
 /** Manage routines: each with its schedule summary and current streak; add and edit from here. */
@@ -38,6 +67,7 @@ export function ManageRoutines({ routines, logs, today, weekStart }: ManageRouti
     () => [...routines].sort((a, b) => a.sort_order - b.sort_order),
     [routines],
   );
+  const { older, longer } = useOlderDays(sorted, logs, today);
   const active = sorted.filter((r) => isActive(r, today)).length;
   const editing = sorted.find((r) => r.id === editingId) ?? null;
 
@@ -71,7 +101,7 @@ export function ManageRoutines({ routines, logs, today, weekStart }: ManageRouti
               ) : (
                 <ul className="[&>*+*]:border-t [&>*+*]:border-separator" aria-label="Routines">
                   {sorted.map((r) => {
-                    const streak = streakFor(r, logs, today);
+                    const streak = streakFor(r, logs, today, older);
                     return (
                       <li key={r.id}>
                         <button
@@ -103,7 +133,9 @@ export function ManageRoutines({ routines, logs, today, weekStart }: ManageRouti
                             )}
                             data-testid="streak"
                           >
-                            {streak > 0 ? `${streak}-day streak` : "No streak"}
+                            {streak > 0
+                              ? `${streak}${longer.includes(r.id) ? "+" : ""}-day streak`
+                              : "No streak"}
                           </span>
                         </button>
                       </li>

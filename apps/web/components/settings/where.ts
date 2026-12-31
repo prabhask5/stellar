@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { goBack } from "@/lib/client/back";
 import { SETTINGS_PAGE } from "@/lib/client/settings-list";
 import { isPage, type SettingsPage } from "./pages";
 
@@ -39,8 +40,7 @@ export function openPage(page: SettingsPage | null): void {
 
 /** Back to where one came from: with the browser's own step when the page was opened from there. */
 export function leavePage(up: SettingsPage | null): void {
-  if ((window.history.state as { inSettings?: boolean } | null)?.inSettings)
-    return window.history.back();
+  if ((window.history.state as { inSettings?: boolean } | null)?.inSettings) return goBack();
   const { pathname, search } = window.location;
   window.history.replaceState(
     window.history.state,

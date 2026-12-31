@@ -18,7 +18,8 @@ import { haptic } from "@/lib/client/haptics";
 import { motionFeatures, preloadAnimate, withAnimate } from "@/lib/client/motion-animate";
 import { useUi } from "@/lib/client/ui-store";
 
-const ACTIONS_WIDTH = 148;
+/** One of the two actions. */
+const ACTION = 74;
 const COMPLETE_AT = 84;
 /** Dragging this far to the left on release deletes, like a full swipe in Mail. */
 const FULL_SWIPE = 232;
@@ -36,6 +37,9 @@ export interface SwipeRowProps {
 export function SwipeRow({ task, done, checkbox, onReschedule, children }: SwipeRowProps) {
   const x = useMotionValue(0);
   const [dragging, setDragging] = useState(false);
+  // A task of a list has no date, so there is nothing to change about it.
+  const dated = task.list_id === null && onReschedule !== undefined;
+  const actions = dated ? 2 * ACTION : ACTION;
   const open = useUi((s) => s.openRow === task.id);
   const setOpenRow = useUi((s) => s.setOpenRow);
   // The row is clear glass at rest; it gets a ground of its own while something is behind it.
@@ -44,8 +48,9 @@ export function SwipeRow({ task, done, checkbox, onReschedule, children }: Swipe
   const shown = open || dragging || moving;
   // The actions tray grows with the drag so nothing bare shows behind the row; past the
   // full-swipe point the Delete side takes over, which is the cue that letting go deletes.
-  const trayWidth = useTransform(x, (v) => Math.max(ACTIONS_WIDTH, -v));
+  const trayWidth = useTransform(x, (v) => Math.max(actions, -v));
   const rescheduleOpacity = useTransform(x, [-FULL_SWIPE, -FULL_SWIPE + 40], [0, 1]);
+  const rescheduleWidth = useTransform(x, [-FULL_SWIPE, -FULL_SWIPE + 40], [0, ACTION]);
   const completeOpacity = useTransform(x, [0, 28, COMPLETE_AT], [0, 0.5, 1]);
   const completeScale = useTransform(x, [0, COMPLETE_AT], [0.6, 1]);
 
@@ -90,7 +95,7 @@ export function SwipeRow({ task, done, checkbox, onReschedule, children }: Swipe
       settle(0);
       toggleTask(task, checkbox.current);
     } else if (at < -64 && (open || info.offset.x < 0)) {
-      settle(-ACTIONS_WIDTH);
+      settle(-actions);
     } else {
       settle(0);
     }
@@ -114,28 +119,28 @@ export function SwipeRow({ task, done, checkbox, onReschedule, children }: Swipe
           className={cx("absolute inset-y-0 right-0 flex", !shown && "invisible")}
           style={{ width: trayWidth }}
         >
-          <button
-            type="button"
-            tabIndex={open ? 0 : -1}
-            aria-hidden={!open}
-            aria-label={`Reschedule “${task.name}”`}
-            // Where rescheduling makes no sense (a list task, a view without the sheet) it is
-            // shown as unavailable instead of being a button that does nothing.
-            disabled={task.list_id !== null || !onReschedule}
-            onClick={() => {
-              settle(0);
-              onReschedule?.(task);
-            }}
-            className="flex w-[74px] shrink-0 flex-col items-center justify-center gap-1 bg-[color-mix(in_srgb,var(--sp-accent)_22%,transparent)] text-[11px] font-medium text-accent disabled:opacity-40"
-          >
-            <m.span
-              style={{ opacity: rescheduleOpacity }}
-              className="flex flex-col items-center gap-1"
+          {dated && (
+            <m.button
+              type="button"
+              tabIndex={open ? 0 : -1}
+              aria-hidden={!open}
+              style={{ width: rescheduleWidth }}
+              aria-label={`Reschedule “${task.name}”`}
+              onClick={() => {
+                settle(0);
+                onReschedule(task);
+              }}
+              className="flex shrink-0 flex-col items-center justify-center gap-1 bg-[color-mix(in_srgb,var(--sp-accent)_22%,transparent)] text-[11px] font-medium overflow-clip text-accent"
             >
-              <CalendarIcon size={20} />
-              Reschedule
-            </m.span>
-          </button>
+              <m.span
+                style={{ opacity: rescheduleOpacity }}
+                className="flex flex-col items-center gap-1"
+              >
+                <CalendarIcon size={20} />
+                Reschedule
+              </m.span>
+            </m.button>
+          )}
           <button
             type="button"
             tabIndex={open ? 0 : -1}

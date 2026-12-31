@@ -8,7 +8,7 @@ import { fromRoot } from "./paths.ts";
 /** Where the app's own words are. (The demo's are not the app's.) */
 const PLACES = ["apps/web/components", "apps/web/app", "apps/web/lib/client", "apps/web/lib/light"];
 const NOT_THE_APPS =
-  /\/(demo|api)\/|\/icons\.tsx$|\/(demo|demo-data|demo-server|supabase|session)\.tsx?$/;
+  /\/(demo|api)\/|\/icons(-more)?\.tsx$|\/(demo|demo-data|demo-server|supabase|session)\.tsx?$/;
 
 export interface Text {
   /** As it is in the source, with `…` for what is put in. */

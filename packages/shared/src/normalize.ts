@@ -4,6 +4,16 @@ export type Normalized<T> = { ok: true; value: T } | { ok: false; message: strin
 
 const LABEL_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
+/** As browsers send it: "müller.de" is "xn--mller-kva.de". (The database is given it like that.) */
+function inAscii(host: string): string {
+  if (!/[^ -~]/.test(host)) return host;
+  try {
+    return new URL(`http://${host}`).hostname;
+  } catch {
+    return host;
+  }
+}
+
 /**
  * Normalises a blocked-site entry to a bare domain: lowercase, no scheme,
  * no "www.", no path, query, port or credentials. "https://www.YouTube.com/watch?v=1" → "youtube.com".
@@ -18,6 +28,7 @@ export function normalizeSitePattern(input: string): Normalized<string> {
   s = s.replace(/^\*\./, "");
   s = s.replace(/^www\./, "");
   s = s.replace(/\.$/, "");
+  s = inAscii(s);
   if (!s) return { ok: false, message: "Enter a website, like youtube.com." };
   if (/\s/.test(s)) return { ok: false, message: "A website can't contain spaces." };
   if (s.length > 253) return { ok: false, message: "That address is too long." };

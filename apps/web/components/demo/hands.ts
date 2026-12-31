@@ -28,7 +28,7 @@ import { type SyncState, useSync } from "@/lib/client/sync-store";
 import { isRushed, real } from "./clock";
 import { type Ghost, glide, quick, scrollerOf } from "./ghost";
 import { goTo } from "./stand";
-import { boardDown, boardUp, keyDown } from "./keyboard";
+import { boardDown, boardTall, boardUp, keyDown } from "./keyboard";
 import { isTool } from "./tool";
 
 /** It was stopped, or taken elsewhere, in the middle of something. */
@@ -216,23 +216,25 @@ export function makeHands(signal: AbortSignal, ghost: Ghost, stage: Stage) {
   /** In the middle of the screen, unless it can be reached where it is. */
   const bring = async (what: What): Promise<HTMLElement> => {
     let el = await find(what);
+    // A keyboard that goes takes what stood over it along.
+    await comes(() => !document.querySelector(".demo-board[data-down]"), 1500);
     await stands(el);
     // (What was there first may be another one by now.)
     if (!el.isConnected) el = await find(what);
     const r = el.getBoundingClientRect();
     const middle = r.top + Math.min(r.height, innerHeight) / 2;
-    if (middle > innerHeight * 0.2 && middle < innerHeight * 0.8) return el;
+    const free = innerHeight - boardTall();
+    if (middle > free * 0.2 && middle < free * 0.8) return el;
     // Further down, too, when nothing lies over it: the page need not move for it.
     const there = document
       .elementsFromPoint(r.left + r.width / 2, middle)
       .find((e) => !e.closest(TOOLS));
-    if (middle > innerHeight / 2 && middle < innerHeight - 24 && el.contains(there ?? null))
-      return el;
+    if (middle > free / 2 && middle < free - 24 && el.contains(there ?? null)) return el;
     const scroller = scrollerOf(el);
     // What stays where it is (the tab bar) does not come nearer by scrolling.
     if (scroller === document.scrollingElement && isFixed(el)) return el;
     const was = scroller.scrollTop;
-    await glide(scroller, was + middle - innerHeight * 0.45, signal);
+    await glide(scroller, was + middle - free * 0.45, signal);
     alive();
     if (Math.abs(scroller.scrollTop - was) > 3) await wait(260);
     return el;

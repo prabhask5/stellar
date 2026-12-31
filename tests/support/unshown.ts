@@ -5,6 +5,7 @@ const SERVER = "The same line with another sentence, and it is shown with one.";
 const DEVICE = "What the device it is played on is called, or can do: another one says it.";
 const REPORT = "Only in the report that Connection copies: it is never on the page.";
 const REAL = "Only the app itself has it, and not its demo.";
+const TWO = "Only when two devices press the timer, and one of them has no signal: a demo has one.";
 const CODE = "A name in the code, which nobody reads.";
 
 /** Texts, as they are in the source. */
@@ -44,7 +45,11 @@ export const UNSEEN: Record<string, string> = {
   "The settings": VALUE,
   "What changed": VALUE,
 
-  "The key could not be saved.": SERVER,
+  "That was not done. Try again.": SERVER,
+  "It was deleted meanwhile. The words stay here.": TWO,
+  "Your server knows your devices, and it can’t be reached just now.": SERVER,
+  "Your timer was used elsewhere meanwhile.": TWO,
+  "That one counts.": TWO,
   "It could not be added. Try again.": SERVER,
   "It could not be added. Try again, or do it later.": SERVER,
   "It could not be removed.": SERVER,
@@ -126,7 +131,7 @@ export const COMPUTER: Record<string, string> = {
   "Unblocks sites": SEARCH,
   "Calendar view": "A phone's calendar has the month alone.",
   "Previous week": "A phone's calendar has the month alone.",
-  "Week of … …": "A phone's calendar has the month alone.",
+  "Week of …": "A phone's calendar has the month alone.",
   Actions: "The menu of the other mouse button.",
   "Drag a task to another day to reschedule it.": "With a mouse.",
   Reconnecting: "Under the sidebar.",

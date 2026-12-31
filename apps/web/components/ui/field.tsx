@@ -84,6 +84,7 @@ export function TextField({
         autoComplete="off"
         enterKeyHint="done"
         dir="auto"
+        data-first={rest.autoFocus || undefined}
         aria-invalid={error ? true : undefined}
         aria-describedby={error || hint ? `${fieldId}-msg` : undefined}
         className={cx(inputClass, mono && "font-mono text-[14px]", className)}

@@ -79,7 +79,7 @@ The `@stellar/*` packages are dev dependencies of the root package, so they reso
 
 ## Other tools here
 
-- `node tests/live/check.mjs` looks at a planner that is in use, through its API, with `STELLAR_URL` and an API token in `STELLAR_TOKEN`. It changes only what it makes, takes that away, and compares the rest before and after. `e2e/live-check.spec.ts` holds it to that, to the last column.
+- `node tests/live/check.mjs` looks at a planner that is in use, through its API, with `STELLAR_URL` and an API token in `STELLAR_TOKEN`. It changes only what it makes, takes that away, and compares the rest before and after. `e2e/live-check.spec.ts` holds it to that, to the last column. Beside it, `as-an-iphone.mjs` goes through `docs/iphone-app.md` from the first line to the last, and `the-rest.mjs` asks for every operation the other two leave out.
 - `pnpm dev:seed` (`support/seed.ts`) fills the local instance with a realistic data set. It is also used by `e2e/screens.spec.ts` and the Firefox smoke test, and refuses any database that is not on this machine.
 - `e2e/demo-shown.spec.ts` plays every journey of the demo, which is every screen of the app. `support/unshown.ts` lists what no journey shows, with the reason. After changing a journey, `pnpm demo:lengths` measures how long its parts take.
 - `pnpm screenshots` (`support/screenshots.ts`) regenerates the README images from demo mode into `.github/assets/screenshots/`, and the extension's store images into `tests/.tmp/store/` (git-ignored). It is not a test and never runs in CI.

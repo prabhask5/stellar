@@ -12,6 +12,7 @@ import {
   weekdayOrder,
 } from "@stellar/shared";
 import { type CSSProperties, useMemo } from "react";
+import { Coming } from "@/components/ui/coming";
 import { fractionFor, indexLogs } from "./model";
 
 export interface MonthCalendarProps {
@@ -21,6 +22,9 @@ export interface MonthCalendarProps {
   weekStart: WeekStart;
   routines: Routine[];
   logs: RoutineLog[];
+  /** Its days are still on their way: none of them is said to be empty. */
+  missing?: boolean;
+  coming?: boolean;
   selected: DateStr | null;
   onSelect: (date: DateStr) => void;
 }
@@ -89,6 +93,8 @@ export function MonthCalendar({
   weekStart,
   routines,
   logs,
+  missing,
+  coming,
   selected,
   onSelect,
 }: MonthCalendarProps) {
@@ -98,9 +104,10 @@ export function MonthCalendar({
     const map = new Map<DateStr, number | null>();
     for (const week of weeks)
       for (const cell of week)
-        if (cell.inMonth) map.set(cell.date, fractionFor(routines, index, cell.date));
+        if (cell.inMonth)
+          map.set(cell.date, missing ? null : fractionFor(routines, index, cell.date));
     return map;
-  }, [weeks, routines, index]);
+  }, [weeks, routines, index, missing]);
 
   const full = (date: DateStr | undefined) =>
     date !== undefined && date <= today && (fractions.get(date) ?? 0) >= 0.999;
@@ -108,8 +115,9 @@ export function MonthCalendar({
 
   return (
     <div data-testid="month-calendar">
-      <h2 className="text-title3" aria-live="polite">
+      <h2 className="flex items-center gap-2 text-title3" aria-live="polite">
         {title}
+        {coming && <Coming />}
       </h2>
       <div role="grid" aria-label={title} className="sp-ink sp-month mt-3.5">
         <div role="row" className="grid grid-cols-7">

@@ -16,6 +16,7 @@ import {
   calendarView,
   type DateStr,
   formatLongDate,
+  formatShortDate,
   monthGrid,
   monthName,
   parts,
@@ -35,12 +36,13 @@ import { EmptyState } from "@/components/ui/page";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { useIsDesktop } from "@/components/ui/use-media";
 import { withLingering } from "@/lib/client/complete";
+import { completedBetween } from "@/lib/client/data/older";
 import { useReady } from "@/lib/client/data/hooks";
 import { updateTask } from "@/lib/client/data/tasks";
 import { useLocalPref, useShowCompleted } from "@/lib/client/prefs";
-import { getSupabase } from "@/lib/client/supabase";
 import { useUi } from "@/lib/client/ui-store";
 import { TaskGroup } from "./task-group";
+import { Coming } from "@/components/ui/coming";
 import { ShowCompletedToggle } from "./views";
 
 export interface CalendarTabProps {
@@ -53,30 +55,21 @@ export interface CalendarTabProps {
   onReschedule: (task: Task) => void;
 }
 
+const NONE: Task[] = [];
 /** Completed tasks older than the cache window, loaded only for the visible range when "Show completed" is on. */
-function useOlderCompleted(from: DateStr, to: DateStr, enabled: boolean): Task[] {
+function useOlderCompleted(
+  from: DateStr,
+  to: DateStr,
+  enabled: boolean,
+): { older: Task[]; coming: boolean } {
   const ready = useReady((s) => s.ready);
   const q = useQuery({
     queryKey: ["tasks_range", from, to],
     enabled: enabled && ready,
     staleTime: 60_000,
-    queryFn: async () => {
-      const { data, error } = await (
-        await getSupabase()
-      )
-        .from("sp_tasks")
-        .select("*")
-        .is("deleted_at", null)
-        .is("list_id", null)
-        .eq("completed", true)
-        .gte("due_date", from)
-        .lte("due_date", to)
-        .limit(2000);
-      if (error) throw Object.assign(new Error(error.message), error);
-      return data as Task[];
-    },
+    queryFn: () => completedBetween(from, to),
   });
-  return enabled ? (q.data ?? []) : [];
+  return { older: (enabled && q.data) || NONE, coming: !q.data && q.isFetching };
 }
 
 function Pill({
@@ -114,9 +107,11 @@ function Pill({
         "block w-full truncate rounded-[6px] px-1.5 text-left text-[12px] leading-[20px]",
         task.completed ? "bg-fill-subtle text-fg-2 line-through" : "bg-accent-soft text-accent",
         draggable && "cursor-grab active:cursor-grabbing",
-        isDragging && "shadow-[0_8px_20px_rgba(0,0,0,0.5)]",
+        isDragging &&
+          "bg-[linear-gradient(var(--sp-accent-soft),var(--sp-accent-soft)),linear-gradient(#241e52,#241e52)] shadow-[0_8px_20px_rgba(0,0,0,0.5)]",
       )}
       dir="auto"
+      data-carried={isDragging || undefined}
       data-testid="calendar-pill"
     >
       {task.name}
@@ -204,7 +199,13 @@ function DayCell({
           {tasks.length > max && (
             <button
               type="button"
-              onClick={() => onSelect(date)}
+              onClick={() => {
+                onSelect(date);
+                // All of them are below, under the day.
+                document
+                  .getElementById("agenda")
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
               className="px-1.5 text-left text-[11px] text-fg-2 hover:text-fg"
             >
               +{tasks.length - max} more
@@ -253,7 +254,7 @@ export function CalendarTab({
 
   const from = weeks[0]?.[0]?.date ?? selected;
   const to = weeks[weeks.length - 1]?.[6]?.date ?? selected;
-  const older = useOlderCompleted(from, to, showCompleted);
+  const { older, coming } = useOlderCompleted(from, to, showCompleted);
   const merged = useMemo(() => {
     if (older.length === 0) return tasks;
     const known = new Set(tasks.map((t) => t.id));
@@ -296,14 +297,15 @@ export function CalendarTab({
 
   const title =
     view === "week"
-      ? `Week of ${monthName(parts(from).month, true)} ${parts(from).day}`
+      ? `Week of ${formatShortDate(from, today)}`
       : `${monthName(cursor.month)} ${cursor.year}`;
 
   return (
     <div className="mt-6" data-testid="calendar-tab">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-title3" aria-live="polite">
+        <h2 className="flex items-center gap-2 text-title3" aria-live="polite">
           {title}
+          {coming && <Coming />}
         </h2>
         <div className="flex items-center gap-2">
           {desktop && (
@@ -343,7 +345,11 @@ export function CalendarTab({
 
       <DndContext sensors={sensors} onDragEnd={onDragEnd}>
         <div className="glass rounded-list">
-          <div role="grid" aria-label={title} className="overflow-hidden rounded-[inherit]">
+          <div
+            role="grid"
+            aria-label={title}
+            className="rounded-[inherit] [&:not(:has([data-carried]))]:overflow-clip"
+          >
             <div role="row" className="grid grid-cols-7 border-b border-separator">
               {weekdayOrder(weekStart).map((d) => (
                 <span
@@ -388,9 +394,10 @@ export function CalendarTab({
         </p>
       )}
 
-      <section aria-label="Agenda" className="mt-6">
+      <section id="agenda" aria-label="Agenda" className="mt-6 scroll-mt-6">
         <SectionHeader>
           {formatLongDate(selected)}
+          {parts(selected).year !== parts(today).year && `, ${parts(selected).year}`}
           <span className="sp-known tnum"> · {agenda.length}</span>
         </SectionHeader>
         {agenda.length === 0 ? (

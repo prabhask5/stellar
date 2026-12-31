@@ -5,10 +5,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { inputClass } from "@/components/ui/field";
 import { Key } from "@/components/ui/key";
+import { RowsSkeleton } from "@/components/ui/skeleton";
 import { api, ApiRequestError } from "@/lib/client/api";
 import { askFirst } from "@/lib/client/ask-first";
 import { keys } from "@/lib/client/cache";
+import { isAway } from "@/lib/client/data/away";
 import { useReady } from "@/lib/client/data/hooks";
+import { rowGoes, useWaits } from "@/lib/client/waits";
 import { Copies } from "./copies";
 import { dayInWords, Note, Row, Rows, Say } from "./parts";
 
@@ -60,22 +63,26 @@ function Made({ made }: { made: ApiTokenCreated }) {
 /** What an iPhone app, a Shortcut or another program of the owner's calls the API with. */
 export function Tokens() {
   const client = useQueryClient();
-  const { data, isError } = useTokens();
+  const tokens = useTokens();
+  const { data } = tokens;
+  const away = isAway(tokens);
   const [name, setName] = useState("");
   const [made, setMade] = useState<ApiTokenCreated | null>(null);
-  const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
+  const [waits, under] = useWaits();
+  const rows = useRef<HTMLDivElement>(null);
 
   const put = (change: (tokens: ApiToken[]) => ApiToken[]) =>
     client.setQueryData<TokenList>(keys.apiTokens, (was) => ({ data: change(was?.data ?? []) }));
 
   const make = async (e: FormEvent) => {
     e.preventDefault();
-    if (busy) return;
-    setBusy(true);
+    if (waits("make")) return;
     setSaid("");
     try {
-      const created = await api<ApiTokenCreated>(PATH, { body: { name: name.trim() || APP } });
+      const created = await under("make", () =>
+        api<ApiTokenCreated>(PATH, { body: { name: name.trim() || APP } }),
+      );
       // The list is kept on this device, and the token itself must not be.
       const { token: _, ...row } = created;
       put((tokens) => [...tokens.filter((t) => t.id !== row.id), row]);
@@ -84,7 +91,6 @@ export function Tokens() {
     } catch (error) {
       setSaid(error instanceof ApiRequestError ? error.message : "The token could not be made.");
     }
-    setBusy(false);
   };
 
   const stop = async (token: ApiToken) => {
@@ -94,18 +100,22 @@ export function Tokens() {
       verb: "Stop it",
     });
     if (!sure) return;
-    try {
-      await api(`${PATH}/${token.id}`, { method: "DELETE" });
-    } catch (error) {
-      // Stopped on another device already: that is what was wanted.
-      if (!(error instanceof ApiRequestError && error.code === "not_found"))
-        return setSaid(
-          error instanceof ApiRequestError ? error.message : "The token could not be stopped.",
-        );
-    }
-    setSaid("");
-    put((tokens) => tokens.filter((t) => t.id !== token.id));
-    if (made?.id === token.id) setMade(null);
+    await under(token.id, async () => {
+      try {
+        await api(`${PATH}/${token.id}`, { method: "DELETE" });
+      } catch (error) {
+        // Stopped on another device already: that is what was wanted.
+        if (!(error instanceof ApiRequestError && error.code === "not_found"))
+          return setSaid(
+            error instanceof ApiRequestError ? error.message : "The token could not be stopped.",
+          );
+      }
+      setSaid("");
+      await rowGoes(rows.current?.querySelector(`[data-row="${token.id}"]`), () => {
+        put((tokens) => tokens.filter((t) => t.id !== token.id));
+        if (made?.id === token.id) setMade(null);
+      });
+    });
   };
 
   return (
@@ -115,17 +125,24 @@ export function Tokens() {
         in your planner.
       </Say>
       {made && <Made key={made.id} made={made} />}
+      {!data && !away && <RowsSkeleton rows={2} />}
       {data && data.data.length > 0 && (
-        <div data-testid="api-tokens">
+        <div ref={rows} data-testid="api-tokens">
           <Rows label="API tokens">
             {data.data.map((t) => (
               <Row
                 key={t.id}
                 item
+                id={t.id}
                 name={t.name}
                 about={`${t.hint}…, ${t.last_used_at ? `used ${dayInWords(t.last_used_at)}` : "never used"}`}
                 end={
-                  <Key small aria-label={`Stop it: ${t.name}`} onClick={() => void stop(t)}>
+                  <Key
+                    small
+                    waits={waits(t.id)}
+                    aria-label={`Stop it: ${t.name}`}
+                    onClick={() => void stop(t)}
+                  >
                     Stop it
                   </Key>
                 }
@@ -148,12 +165,12 @@ export function Tokens() {
           placeholder={APP}
           className={`${inputClass} mb-3 mt-1.5 !h-[50px]`}
         />
-        <Key main type="submit" aria-disabled={busy || undefined}>
+        <Key main type="submit" waits={waits("make")}>
           Make a token
         </Key>
       </form>
       <Note live>
-        {said || (isError ? "Your server keeps the tokens, and it can’t be reached just now." : "")}
+        {said || (away ? "Your server keeps the tokens, and it can’t be reached just now." : "")}
       </Note>
     </>
   );

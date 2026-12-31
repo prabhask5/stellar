@@ -216,12 +216,13 @@ export function TaskSheet({ task: current, onClose, lists, today, weekStart }: T
             variant="secondary"
             size="lg"
             className="flex-1 max-md:!px-2"
+            aria-label={task.completed ? "Mark as not done" : undefined}
             onClick={() => {
               toggleTask(task);
               close();
             }}
           >
-            {task.completed ? "Mark as not done" : "Complete"}
+            {task.completed ? "Not done" : "Complete"}
           </Button>
           <Button variant="primary" size="lg" className="flex-1 max-md:!px-2" onClick={close}>
             Save

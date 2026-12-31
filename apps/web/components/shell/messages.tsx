@@ -1,5 +1,6 @@
 "use client";
 
+import { Orbiting } from "@stellar/ui-tokens/orbiting";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { XIcon } from "@/components/ui/icons";
@@ -8,6 +9,10 @@ import { OUT, play, SPRING } from "@/lib/client/motion";
 import { usePath } from "@/lib/client/path";
 import { useSync, waitingWords } from "@/lib/client/sync-store";
 import { useUi } from "@/lib/client/ui-store";
+
+/** After so long a page that was to come has not. */
+const GOES_MS = 8000;
+const rest = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /**
  * What the app says by itself: a solid box above the tab bar, one at a time, which moves nothing
@@ -79,6 +84,8 @@ function Box({
   onFold: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  /** What its button leads to is under way. */
+  const [asked, setAsked] = useState(false);
   const latest = useRef({ message, folds, onFold });
   useLayoutEffect(() => {
     latest.current = { message, folds, onFold };
@@ -146,13 +153,25 @@ function Box({
       {action && (
         <button
           type="button"
+          className={asked ? "sp-waits" : undefined}
+          aria-busy={asked || undefined}
           onClick={() => {
-            action.run();
+            if (asked) return;
+            const under = action.run();
+            if (action.goes || under instanceof Promise) {
+              setAsked(true);
+              // Should the other page never come, it can be pressed again.
+              void (action.goes ? rest(GOES_MS) : Promise.allSettled([under, rest(400)])).then(() =>
+                setAsked(false),
+              );
+              return;
+            }
             // How things are stays said until they are otherwise.
             if (!state) void leave();
           }}
         >
           {action.name}
+          {asked && <Orbiting />}
         </button>
       )}
       {stays === undefined && !state && (

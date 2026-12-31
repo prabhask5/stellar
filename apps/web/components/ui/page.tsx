@@ -159,8 +159,12 @@ export function PageTitle({ children, className }: { children: string; className
   return (
     <h1 className={cx("sp-title", className)} aria-label={children}>
       {children.split(/( )/).map((part, at) => (
-        <span key={at} aria-hidden="true" className="whitespace-nowrap">
-          {letters(part)}
+        <span
+          key={at}
+          aria-hidden="true"
+          className={part === " " ? undefined : "whitespace-nowrap"}
+        >
+          {part === " " ? part : letters(part)}
         </span>
       ))}
     </h1>
@@ -181,7 +185,11 @@ export function PageHeader({
   return (
     <header
       data-page-head
-      className={cx("mb-[18px] flex items-start justify-between gap-5 md:mb-[22px]", className)}
+      tabIndex={-1}
+      className={cx(
+        "mb-[18px] flex items-start justify-between gap-5 outline-none md:mb-[22px]",
+        className,
+      )}
     >
       <div className="min-w-0">
         {eyebrow && <p className="eyebrow text-fg-2">{eyebrow}</p>}

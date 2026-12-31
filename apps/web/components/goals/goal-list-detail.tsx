@@ -1,7 +1,7 @@
 "use client";
 
 import type { Goal, GoalList } from "@stellar/db";
-import { goalOver, listProgress } from "@stellar/shared";
+import { formatAmount, goalOver, listProgress } from "@stellar/shared";
 import { originOf } from "@stellar/universe/bus";
 import { type HTMLAttributes, useMemo, useState } from "react";
 import { Slide } from "@/components/light/slide";
@@ -128,7 +128,7 @@ function GoalRow({
         value={goalOver(goal)}
         color={color}
         label={`${goal.name} progress`}
-        valueText={`${goal.current_amount} of ${goal.total_amount ?? 0}${goal.unit ? ` ${goal.unit}` : ""}`}
+        valueText={`${formatAmount(goal.current_amount)} of ${formatAmount(goal.total_amount ?? 0)}${goal.unit ? ` ${goal.unit}` : ""}`}
         className="mb-1 mt-0.5 basis-full"
       />
     </div>

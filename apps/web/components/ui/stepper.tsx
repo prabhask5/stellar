@@ -3,6 +3,7 @@
 import { parseAmount } from "@/lib/client/amount";
 import { haptic } from "@/lib/client/haptics";
 import { formatAmount } from "@stellar/shared";
+import { ownEscape } from "./came-from";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cx } from "./cx";
 
@@ -14,6 +15,7 @@ export interface StepperProps {
   label: string;
   step?: number;
   min?: number;
+  max?: number;
   unit?: string | null;
   /** Show the editable number between − and +. */
   showValue?: boolean;
@@ -28,12 +30,15 @@ export function Stepper({
   label,
   step = 1,
   min = 0,
+  max = Infinity,
   unit,
   showValue = false,
   className,
 }: StepperProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  /** Done by the keyboard: it stays where the number is. */
+  const back = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const hold = useRef<{
     timer: ReturnType<typeof setTimeout> | null;
@@ -44,9 +49,9 @@ export function Stepper({
     interval: null,
     fired: false,
   });
-  const latest = useRef({ onStep, step, value, min });
+  const latest = useRef({ onStep, step, value, min, max });
   useEffect(() => {
-    latest.current = { onStep, step, value, min };
+    latest.current = { onStep, step, value, min, max };
   });
 
   const stop = useCallback(() => {
@@ -66,7 +71,7 @@ export function Stepper({
         const now = latest.current;
         // At the floor the button disables itself, and a disabled button never reports the
         // finger lifting: stop here, or the repeat would run on unseen.
-        if (dir < 0 && now.value <= now.min) return stop();
+        if (dir < 0 ? now.value <= now.min : now.value >= now.max) return stop();
         haptic();
         now.onStep(dir * now.step, el);
       }, 90);
@@ -84,9 +89,10 @@ export function Stepper({
   };
 
   const commit = () => {
-    const n = parseAmount(draft);
+    // Beyond an end it is that end: what was typed is not ignored in silence.
+    const n = Math.min(max, Math.max(min, parseAmount(draft)));
     setEditing(false);
-    if (draft.trim() !== "" && Number.isFinite(n) && n >= min && n !== value && inputRef.current)
+    if (draft.trim() !== "" && Number.isFinite(n) && n !== value && inputRef.current)
       onSet?.(n, inputRef.current);
   };
 
@@ -94,7 +100,7 @@ export function Stepper({
     <button
       type="button"
       aria-label={`${dir > 0 ? "Increase" : "Decrease"} ${label}`}
-      disabled={dir < 0 && value <= min}
+      disabled={dir < 0 ? value <= min : value >= max}
       onClick={(e) => click(dir, e.currentTarget)}
       onPointerDown={(e) => start(dir, e.currentTarget)}
       onPointerUp={stop}
@@ -129,20 +135,30 @@ export function Stepper({
               enterKeyHint="done"
               ref={inputRef}
               autoFocus
+              {...ownEscape}
               inputMode="decimal"
               aria-label={`${label} amount`}
               value={draft}
               onChange={(e) => setDraft(e.target.value.replace(/[^\d.,]/g, ""))}
+              onFocus={(e) => e.currentTarget.select()}
               onBlur={commit}
               onKeyDown={(e) => {
                 if (e.key === "Enter") commit();
                 if (e.key === "Escape") setEditing(false);
+                if (e.key !== "Enter" && e.key !== "Escape") return;
+                back.current = true;
+                // The number has the focus by then, and would be pressed by the same Enter.
+                e.preventDefault();
               }}
               className="w-16 bg-transparent px-1 text-center text-fg outline-none tnum"
             />
           ) : (
             <button
               type="button"
+              ref={(el) => {
+                if (el && back.current) el.focus({ preventScroll: true });
+                back.current = false;
+              }}
               aria-label={`${label}: ${formatAmount(value)}${unit ? ` ${unit}` : ""}. Tap to type a value`}
               disabled={!onSet}
               onClick={() => {

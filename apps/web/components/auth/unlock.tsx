@@ -16,7 +16,8 @@ import { type PadHands, PasscodePad } from "./passcode-pad";
  */
 export function Unlock({ onSuccess }: { onSuccess: () => void }) {
   const [state] = useState(readLock);
-  const [busy, setBusy] = useState(false);
+  /** What is being looked at: a passcode, or a passkey. */
+  const [busy, setBusy] = useState<false | "passcode" | "passkey">(false);
   const [said, setSaid] = useState("");
   const [until, setUntil] = useState(state?.until);
   const pad = useRef<PadHands>(null);
@@ -36,7 +37,7 @@ export function Unlock({ onSuccess }: { onSuccess: () => void }) {
   };
   const submit = async (passcode: string) => {
     if (!state || busy) return;
-    setBusy(true);
+    setBusy("passcode");
     setSaid("");
     if (!state.stale)
       return (await checkVerifier(passcode, state.verifier)) ? opened() : refuse(NOT_THAT);
@@ -60,7 +61,7 @@ export function Unlock({ onSuccess }: { onSuccess: () => void }) {
     return opened();
   };
   const withPasskey = async () => {
-    setBusy(true);
+    setBusy("passkey");
     setSaid("");
     if (await hasPasskey(state?.passkeys ?? [])) return opened();
     setBusy(false);
@@ -73,7 +74,8 @@ export function Unlock({ onSuccess }: { onSuccess: () => void }) {
       said={said}
       until={until}
       onWaited={() => setUntil(undefined)}
-      resting={busy}
+      resting={busy !== false}
+      passkeyWaits={busy === "passkey"}
       onDone={(passcode) => void submit(passcode)}
       onPasskey={state?.passkeys.length ? () => void withPasskey() : undefined}
     />

@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
+import { Orbiting } from "@stellar/ui-tokens/orbiting";
+import type { ButtonHTMLAttributes, CSSProperties, ReactNode, Ref } from "react";
 import { cx } from "./cx";
 
 export interface KeyProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -9,6 +10,8 @@ export interface KeyProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** At the end of a row. */
   small?: boolean;
   icon?: ReactNode;
+  /** It was pressed, and the answer is not there yet: it shows that, and takes no second press. */
+  waits?: boolean;
   ref?: Ref<HTMLButtonElement>;
 }
 
@@ -28,20 +31,35 @@ export const keyClass = ({ main, danger, small }: Pick<KeyProps, "main" | "dange
         : "bg-key text-fg shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]",
   );
 
+const inkOf = ({ main, danger }: Pick<KeyProps, "main" | "danger">) =>
+  main ? "var(--sp-accent-ink)" : danger ? "#fff" : "var(--sp-text-primary)";
+
 export function Key({
   main,
   danger,
   small,
   icon,
+  waits,
   className,
   children,
   type = "button",
+  onClick,
+  style,
   ...rest
 }: KeyProps) {
   return (
-    <button type={type} className={cx(keyClass({ main, danger, small }), className)} {...rest}>
+    <button
+      type={type}
+      className={cx(keyClass({ main, danger, small }), waits && "sp-waits !opacity-100", className)}
+      style={waits ? ({ ...style, "--sp-orbit": inkOf({ main, danger }) } as CSSProperties) : style}
+      aria-busy={waits || undefined}
+      aria-disabled={waits || undefined}
+      onClick={waits ? (e) => e.preventDefault() : onClick}
+      {...rest}
+    >
       {icon}
       {children}
+      {waits && <Orbiting />}
     </button>
   );
 }

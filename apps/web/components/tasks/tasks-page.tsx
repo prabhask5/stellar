@@ -3,15 +3,14 @@
 import type { Task, TaskList } from "@stellar/db";
 import { type DateStr, formatLongDate } from "@stellar/shared";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { DateSheet } from "@/components/ui/date-chip";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Page, PageTitle } from "@/components/ui/page";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { useIsDesktop, useMounted } from "@/components/ui/use-media";
 import { closedList, openedList } from "@/lib/client/back";
 import { useCollection, useToday, useWaiting, useWeekStart } from "@/lib/client/data/hooks";
 import { sampleTasks } from "@/lib/client/data/sample";
-import { updateTask } from "@/lib/client/data/tasks";
+import { Reschedule } from "./reschedule";
 import { useUi } from "@/lib/client/ui-store";
 import { CalendarTab } from "./calendar-tab";
 import { ListSheet } from "./list-detail";
@@ -95,6 +94,17 @@ export function TasksPage() {
     return () => clearTimeout(t);
   }, [wantsNew, mounted]);
 
+  // N on the lists, where there is no quick add: on Today there is.
+  const asked = useUi((s) => s.quickAddNonce);
+  const was = useRef(asked);
+  useEffect(() => {
+    if (was.current === asked) return;
+    was.current = asked;
+    if (tab !== "lists") return;
+    navigate({ tab: "today" });
+    setTimeout(() => useUi.getState().focusQuickAdd(), 60);
+  }, [asked, tab, navigate]);
+
   const openTask = tasks.find((t) => t.id === openId) ?? null;
   const rescheduleTask = tasks.find((t) => t.id === rescheduleId) ?? null;
   const onOpen = useCallback((t: Task) => setOpenId(t.id), []);
@@ -177,20 +187,7 @@ export function TasksPage() {
         today={today}
         weekStart={weekStart}
       />
-      <DateSheet
-        open={rescheduleTask !== null}
-        onOpenChange={(o) => !o && setRescheduleId(null)}
-        title="Reschedule"
-        value={{
-          date: rescheduleTask?.due_date ?? null,
-          time: rescheduleTask?.due_time ? rescheduleTask.due_time.slice(0, 5) : null,
-        }}
-        onChange={(v) =>
-          rescheduleTask && updateTask(rescheduleTask.id, { due_date: v.date, due_time: v.time })
-        }
-        today={today}
-        weekStart={weekStart}
-      />
+      <Reschedule task={rescheduleTask} today={today} onClose={() => setRescheduleId(null)} />
     </Page>
   );
 }

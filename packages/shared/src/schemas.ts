@@ -558,6 +558,8 @@ export const zFocusSnapshot = z.object({
 export const zFocusActionRequest = z.object({
   action: zTimerAction,
   expectedVersion: z.number().int().min(0),
+  /** When it was pressed, for one that is sent later. */
+  at: zTimestamp.refine((at) => !Number.isNaN(Date.parse(at)), "It is no time.").optional(),
 });
 export const zFocusActionResponse = z.object({
   ok: z.boolean(),

@@ -6,6 +6,7 @@ import {
   type Collections,
   type CollectionTable,
   type FocusCache,
+  findRow,
   getRows,
   keys,
   patchRow,
@@ -21,6 +22,7 @@ import { configureOutbox, enqueue, hasPending, opRowKeys, type QueuedOp } from "
 import { pressed } from "../pressed";
 import { readMeta, serverNow, setServerSkew } from "../session";
 import { describeError, getSupabase } from "../supabase";
+import { useSync } from "../sync-store";
 
 const ZONE_KEY = "sp-timezone";
 
@@ -107,6 +109,7 @@ function check<T>(res: { data: T | null; error: { message: string } | null }): T
 }
 
 const PAGE = 1000;
+const LOG_DAYS = 400;
 
 interface Pageable {
   order(column: string, opts?: { ascending?: boolean }): Pageable;
@@ -130,7 +133,11 @@ const COUNT: OnRows = () => {};
  * Supabase), so one request would silently cut a long list short, in no particular
  * order. Pages are read in a stable order until a short one comes back.
  */
-async function fetchAll<T>(query: unknown, orderBy: string[], onRows?: OnRows): Promise<T[]> {
+export async function fetchAll<T>(
+  query: unknown,
+  orderBy: string[],
+  onRows?: OnRows,
+): Promise<T[]> {
   if (onRows === COUNT) {
     const res = await (query as PromiseLike<Awaited<ReturnType<Pageable["range"]>>>);
     check(res);
@@ -189,7 +196,7 @@ export async function fetchCollection<T extends CollectionTable>(
     case "sp_routines":
       return fetchAll(db.from("sp_routines").select("*", how), ["id"], onRows);
     case "sp_routine_logs": {
-      const from = addDays(currentToday(), -400);
+      const from = logsSince(currentToday());
       return fetchAll(
         db.from("sp_routine_logs").select("*", how).gte("date", from),
         ["routine_id", "date"],
@@ -222,6 +229,9 @@ export async function fetchCollection<T extends CollectionTable>(
       throw new Error(`Unknown collection: ${String(table)}`);
   }
 }
+
+/** From this day on every day of every routine is kept here. */
+export const logsSince = (today: string): string => addDays(today, -LOG_DAYS);
 
 const stamp = (row: unknown): number => {
   const t = Date.parse(String((row as { updated_at?: string | null }).updated_at ?? ""));
@@ -321,13 +331,14 @@ export async function fetchSettings(): Promise<Settings> {
   if (isDemo()) return fromDemo(keys.settings);
   const db = await getSupabase();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const startedAt = Date.now();
   const boot = check(await db.rpc("sp_bootstrap", { p_timezone: zone })) as unknown as {
     settings: Settings;
     focus_settings: FocusSettings;
     focus_state: FocusState;
     server_time: string;
   };
-  setServerSkew(boot.server_time);
+  setServerSkew(boot.server_time, startedAt);
   // Bootstrap returns the timer too; seed it so Focus opens instantly.
   if (!queryClient.getQueryData(keys.focus)) {
     queryClient.setQueryData<FocusCache>(keys.focus, {
@@ -355,7 +366,7 @@ export async function fetchFocus(): Promise<FocusCache> {
     settings: FocusSettings;
     server_time: string;
   };
-  setServerSkew(res.server_time, (startedAt + Date.now()) / 2);
+  setServerSkew(res.server_time, startedAt);
   const cached = queryClient.getQueryData<FocusCache>(keys.focus);
   const authoritative = takeServer.delete("sp_focus_state");
   if (!cached) return { state: res.state, settings: res.settings };
@@ -430,7 +441,7 @@ export function softDeleteRow<T extends CollectionTable>(
 export function restoreRow<T extends CollectionTable>(table: T, row: Collections[T]): void {
   upsertRow(table, { ...row, deleted_at: null } as Collections[T]);
   const id = rowId(table, row as Record<string, unknown>);
-  enqueue({ kind: "update", table, id, patch: { deleted_at: null } });
+  enqueue({ kind: "update", table, id, patch: { deleted_at: null }, always: true });
   noticed(id, touched());
 }
 
@@ -451,16 +462,24 @@ function isRow(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function applyTimerResult(result: unknown): void {
+/** So long ago nobody is waiting for it any more. */
+const LATE_MS = 15_000;
+function applyTimerResult(item: QueuedOp, result: unknown): void {
   if (!isRow(result) || !isRow(result.state)) return;
-  if (typeof result.server_time === "string") setServerSkew(result.server_time);
   const state = result.state as unknown as FocusState;
   queryClient.setQueryData<FocusCache>(keys.focus, (prev) =>
     prev && !hasPending("sp_focus_state") && Number(state.version) >= Number(prev.state.version)
       ? { ...prev, state }
       : prev,
   );
-  if (result.ok === false) reloadFocus();
+  if (result.ok === false) {
+    reloadFocus();
+    // What was done here a while ago is gone from the page: that is said.
+    if (serverNow() - item.at > LATE_MS) {
+      useSync.setState((s) => ({ unheard: s.unheard + 1 }));
+      say(MESSAGES.timerElsewhere());
+    }
+  }
   if (result.session) {
     void queryClient.invalidateQueries({ queryKey: keys.table("sp_focus_sessions") });
   }
@@ -479,7 +498,12 @@ function onSuccess(item: QueuedOp, result: unknown): void {
       return;
     }
     case "log": {
-      if (isRow(result) && !hasPending(`sp_routine_logs:${op.routine_id}:${op.date}`)) {
+      // (An edit of the routine that still waits has changed its days here already.)
+      if (
+        isRow(result) &&
+        !hasPending(`sp_routine_logs:${op.routine_id}:${op.date}`) &&
+        !hasPending(`sp_routines:${op.routine_id}`)
+      ) {
         upsertRow("sp_routine_logs", result as unknown as RoutineLog);
       }
       return;
@@ -495,7 +519,7 @@ function onSuccess(item: QueuedOp, result: unknown): void {
       return;
     }
     case "timer":
-      applyTimerResult(result);
+      applyTimerResult(item, result);
       return;
     case "rpc": {
       // sp_goal_increment answers with the goal as the server now has it.
@@ -603,6 +627,48 @@ export function wroteOver(
   sayKept("both");
 }
 
-configureOutbox({ onSuccess, onError, onConflict, onTwice });
+/** `sp_routine_logs:<routine>:<date>`: the table, and which of its rows. */
+const split = (key: string): [table: CollectionTable, id: string] => {
+  const at = key.indexOf(":");
+  return [key.slice(0, at) as CollectionTable, key.slice(at + 1)];
+};
+function snapshot(rowKeys: string[]): Record<string, unknown> {
+  const focus = queryClient.getQueryData<FocusCache>(keys.focus);
+  return Object.fromEntries(
+    rowKeys.map((key) => {
+      if (key === "sp_settings") return [key, queryClient.getQueryData(keys.settings) ?? null];
+      if (key === "sp_focus_state") return [key, focus?.state ?? null];
+      if (key === "sp_focus_settings") return [key, focus?.settings ?? null];
+      return [key, findRow(...split(key))];
+    }),
+  );
+}
+/** What was never loaded stays so: it is asked for, and put together with what waits, as ever. */
+function replay(rows: Record<string, unknown>): void {
+  for (const [key, row] of Object.entries(rows)) {
+    if (key === "sp_settings") {
+      if (row && queryClient.getQueryData(keys.settings))
+        queryClient.setQueryData(keys.settings, row);
+    } else if (key === "sp_focus_state" || key === "sp_focus_settings") {
+      const part = key === "sp_focus_state" ? "state" : "settings";
+      if (row)
+        queryClient.setQueryData<FocusCache>(
+          keys.focus,
+          (prev) => prev && { ...prev, [part]: row },
+        );
+    } else {
+      const [table, id] = split(key);
+      if (queryClient.getQueryData(keys.table(table)) === undefined) continue;
+      if (row) upsertRow(table, row as Collections[CollectionTable]);
+      else removeRow(table, id);
+    }
+  }
+}
+
+const onStays = (row: Record<string, unknown>): void => {
+  if (row.name) say(MESSAGES.stays(String(row.name)));
+};
+
+configureOutbox({ onSuccess, onError, onConflict, onTwice, onStays, snapshot, replay });
 
 export { getRows };

@@ -7,6 +7,8 @@ import { useEffect, useRef } from "react";
  */
 type Layer = () => void;
 const open: Layer[] = [];
+/** Over all of them, whenever they came. */
+const above: Layer[] = [];
 /** One that the app takes itself: the router is to hear of it, whatever lies over the page. */
 let own = false;
 /** The step that undoes one; it is nobody's either. */
@@ -20,7 +22,7 @@ function onPop(event: PopStateEvent): void {
     event.stopImmediatePropagation();
     return;
   }
-  const top = open.at(-1);
+  const top = above.at(-1) ?? open.at(-1);
   if (!top) return;
   event.stopImmediatePropagation();
   // (Where there is nothing to go forward to, no step comes that could be mistaken for this one.)
@@ -40,7 +42,7 @@ if (typeof window !== "undefined") {
 }
 
 /** While `active`, Back is `close`. */
-export function useBack(active: boolean, close: () => void): void {
+export function useBack(active: boolean, close: () => void, isAbove = false): void {
   const now = useRef(close);
   useEffect(() => {
     now.current = close;
@@ -48,9 +50,16 @@ export function useBack(active: boolean, close: () => void): void {
   useEffect(() => {
     if (!active) return;
     const layer = () => now.current();
-    open.push(layer);
-    return () => void open.splice(open.indexOf(layer), 1);
-  }, [active]);
+    const all = isAbove ? above : open;
+    all.push(layer);
+    return () => void all.splice(all.indexOf(layer), 1);
+  }, [active, isAbove]);
+}
+
+/** The step of a control of the app's own, wherever it leads. */
+export function goBack(): void {
+  own = true;
+  window.history.back();
 }
 
 const LIST_KEY = "sp-list-opened";
@@ -70,7 +79,6 @@ export function closedList(): boolean {
   } catch {
     return false;
   }
-  own = true;
-  window.history.back();
+  goBack();
   return true;
 }
