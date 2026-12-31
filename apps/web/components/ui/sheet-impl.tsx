@@ -519,7 +519,12 @@ function Pane({
         onEscapeKeyDown={(e) => escapeIsTaken() && e.preventDefault()}
         // A right-click menu lies over it, and is not outside it.
         onInteractOutside={(e) => {
-          if ((e.target as Element | null)?.closest?.("[data-over-sheet]")) e.preventDefault();
+          // Only what is under this one is outside of it. Another that is on its way out still lies here
+          // for a moment, with its shade, and takes what is pressed on it.
+          const on = (e.target as Element | null)?.closest?.(
+            "[data-over-sheet], .sp-sheet, .sp-scrim",
+          );
+          if (on && on !== scrim.current) e.preventDefault();
         }}
       >
         <m.div

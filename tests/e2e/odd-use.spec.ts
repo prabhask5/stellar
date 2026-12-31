@@ -76,6 +76,7 @@ test.describe("pressed twice", () => {
     const save = page.getByRole("button", { name: "Save", exact: true });
     await expect(save).toBeVisible();
     await page.waitForTimeout(600);
+    await save.scrollIntoViewIfNeeded();
     const box = (await save.boundingBox())!;
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
     await page.mouse.click(x, y);

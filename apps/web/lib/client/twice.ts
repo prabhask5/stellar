@@ -24,7 +24,7 @@ function begins(event: PointerEvent): void {
   if (!event.isTrusted || !event.isPrimary) return;
   const near =
     first !== null &&
-    performance.now() - first.at < TWICE_MS &&
+    event.timeStamp - first.at < TWICE_MS &&
     Math.abs(event.clientX - first.x) < NEAR_PX &&
     Math.abs(event.clientY - first.y) < NEAR_PX;
   const on = controlOf(event.target);
@@ -43,7 +43,7 @@ function ends(event: MouseEvent): void {
     on: controlOf(event.target),
     x: event.clientX,
     y: event.clientY,
-    at: performance.now(),
+    at: event.timeStamp,
   };
 }
 

@@ -216,6 +216,8 @@ export function makeHands(signal: AbortSignal, ghost: Ghost, stage: Stage) {
   /** In the middle of the screen, unless it can be reached where it is. */
   const bring = async (what: What): Promise<HTMLElement> => {
     let el = await find(what);
+    // A keyboard that goes takes what stood over it along.
+    await comes(() => !document.querySelector(".demo-board[data-down]"), 1500);
     await stands(el);
     // (What was there first may be another one by now.)
     if (!el.isConnected) el = await find(what);
