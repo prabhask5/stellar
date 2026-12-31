@@ -63,7 +63,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <div
           id="sp-over"
           dangerouslySetInnerHTML={{
-            __html: `<i class="sp-first" aria-hidden="true" style="display:none">${FIRST}</i>`,
+            __html: `<i class="sp-first" aria-hidden="true" style="position:fixed;top:0;left:0;font-size:1px;color:transparent;pointer-events:none">${FIRST}</i>`,
           }}
           suppressHydrationWarning
         />

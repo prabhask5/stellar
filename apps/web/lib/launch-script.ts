@@ -17,6 +17,6 @@ const MOST_MS = 400;
  */
 export const LAUNCH_SCRIPT = `(function(){try{var d=document,h=d.documentElement,n=0;if(navigator.standalone!==true||d.visibilityState!=="visible")return;h.dataset.comes="";var comes=function(){if(n===99)return;n=99;h.dataset.comes="on";d.body.animate([{opacity:0},{opacity:1}],{duration:160,easing:"ease-out"}).onfinish=function(){var o,gone=function(){if(!("ready"in h.dataset))return;o.disconnect();delete h.dataset.comes};o=new MutationObserver(gone);o.observe(h,{attributes:true});gone()}},next=function(){if(n===99)return;if(++n===1)setTimeout(comes,${MOST_MS});if(n<4)requestAnimationFrame(next);else comes()};window.spComes=function(){if(h.dataset.comes==="")h.dataset.comes="laid"};requestAnimationFrame(next)}catch(e){}})()`;
 
-/** What makes a page of nothing but its ground a page to Safari (`LAUNCH_SCRIPT`). They are hidden in the page
- * itself: until the styles are there, they would be one word that is wider than a phone. */
+/** What makes a page of nothing but its ground a page to Safari (`LAUNCH_SCRIPT`). They count from the first bytes
+ * on, before the styles are there, and are then one word: small (app/layout.tsx), or it is wider than a phone. */
 export const FIRST = ".".repeat(260);
