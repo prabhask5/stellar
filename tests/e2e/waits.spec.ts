@@ -52,7 +52,7 @@ test("a token that is made, and one that is stopped", async ({ page }) => {
   page.on("request", (r) => r.url().endsWith("/api/v1/tokens") && r.method() === "POST" && asked++);
   await make.click();
   await waiting(make, size);
-  await make.click();
+  await make.click({ force: true });
   made();
   await expect(page.getByRole("group", { name: "The new token" })).toBeVisible();
   expect(asked).toBe(1);

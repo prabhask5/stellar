@@ -52,7 +52,11 @@ test.describe("pressed twice", () => {
     await open(page, "/routines");
     await page.getByRole("button", { name: /^Manage routines/ }).click();
     await page.getByRole("button", { name: "Edit Meditate" }).click();
-    const box = (await page.getByRole("button", { name: "Delete", exact: true }).boundingBox())!;
+    const remove = page.getByRole("button", { name: "Delete", exact: true });
+    await expect(remove).toBeVisible();
+    // It has come to rest.
+    await page.waitForTimeout(700);
+    const box = (await remove.boundingBox())!;
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
     await page.mouse.click(x, y);
     await page.waitForTimeout(250);
