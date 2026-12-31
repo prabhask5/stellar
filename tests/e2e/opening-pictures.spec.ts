@@ -1,5 +1,7 @@
 // The opening is drawn in two ways, with the graphics card and with a pen where there is none: they are
 // the same film. Moment by moment, over a page that would show through.
+import type * as Pen from "@web/lib/pictures/opening";
+import type * as Card from "@web/lib/pictures/opening-gl";
 import { build } from "esbuild";
 import { fromRoot } from "../support/paths.ts";
 import { expect, test } from "./support/helpers";
@@ -32,10 +34,7 @@ test("the graphics card draws the opening as the pen does", async ({ page }) => 
   const { width, height } = page.viewportSize()!;
   const all = await page.evaluate(
     ([W, H]) => {
-      const { Film } = globalThis as unknown as {
-        Film: typeof import("@web/lib/pictures/opening") &
-          typeof import("@web/lib/pictures/opening-gl");
-      };
+      const { Film } = globalThis as unknown as { Film: typeof Pen & typeof Card };
       const canvas = () => Object.assign(document.createElement("canvas"), { width: W, height: H });
       const drawn = canvas();
       const pen = drawn.getContext("2d", { willReadFrequently: true })!;

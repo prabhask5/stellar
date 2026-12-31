@@ -5,9 +5,9 @@ const PATIENT_MS = 700;
 /** Whatever goes wrong with it, the opening is over this long after it began. */
 const MOST_MS = 4000;
 /** The app and its galaxy may start under the empty night for so long at most. */
-const START_MS = 1500;
+const START_MS = 1200;
 /** Pictures in a row that the page was in time for: it is through with starting. */
-const CALM = 8;
+const CALM = 5;
 
 /**
  * Runs before the page is painted, and before any other script is there.
@@ -32,4 +32,4 @@ var over=d.getElementById("sp-over"),on=function(kind,el){var c=d.createElement(
 var way=function(){if("ready"in h.dataset||q)return;var e=d.createElement("div");e.className="sp-way";e.ariaHidden="true";over.append(e);var w=on("way",e);new MutationObserver(function(_,m){if(!("ready"in h.dataset))return;m.disconnect();e.style.opacity="0";setTimeout(function(){w.terminate();e.remove()},360)}).observe(h,{attributes:true})};
 if(!HTMLCanvasElement.prototype.transferControlToOffscreen)return;
 if(b||demo||location.pathname!=="/"||location.search||location.hash||!n||n.type!=="navigate"||d.visibilityState!=="visible"||q)return void setTimeout(way,${PATIENT_MS});
-h.dataset.film="night";var e=d.createElement("div");e.className="sp-opening";e.ariaHidden="true";over.append(e);var w=on("opening",e),k=["keydown","pointerdown"],end=function(){clearTimeout(t);w.terminate();e.remove();delete h.dataset.film;k.forEach(function(x){removeEventListener(x,end,true)});way()},t=setTimeout(end,${START_MS + MOST_MS}),row=0,last=0,from=performance.now(),calm=function(now){row="ready"in h.dataset&&h.dataset.sky&&last&&now-last<34?row+1:0;last=now;if(row<${CALM}&&performance.now()-from<${START_MS})requestAnimationFrame(calm);else{h.dataset.film="on";w.postMessage("go")}};w.onerror=end;w.onmessage=function(m){if(m.data==="set")calm(0);else if(m.data==="drawn")e.style.background="none";else end()};k.forEach(function(x){addEventListener(x,end,true)})}catch(e){}})()`;
+h.dataset.film="night";var e=d.createElement("div");e.className="sp-opening";e.style.setProperty("--far",Math.hypot(innerWidth,innerHeight)/2+"px");e.ariaHidden="true";over.append(e);var w=on("opening",e),k=["keydown","pointerdown"],end=function(){clearTimeout(t);w.terminate();e.remove();delete h.dataset.film;k.forEach(function(x){removeEventListener(x,end,true)});way()},t=setTimeout(end,${START_MS + MOST_MS}),row=0,last=0,from=performance.now(),calm=function(now){row="ready"in h.dataset&&h.dataset.sky&&last&&now-last<34?row+1:0;last=now;if(row<${CALM}&&performance.now()-from<${START_MS})requestAnimationFrame(calm);else{h.dataset.film="on";w.postMessage("go")}};w.onerror=end;w.onmessage=function(m){if(m.data==="set")calm(0);else if(m.data==="drawn")e.style.background="none";else end()};k.forEach(function(x){addEventListener(x,end,true)})}catch(e){}})()`;
