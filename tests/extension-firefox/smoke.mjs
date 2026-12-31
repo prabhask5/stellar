@@ -26,6 +26,8 @@ const passcode = "246810";
 const DATA_DIR = path.join(here, ".tmp/data");
 const GECKO_ID = "stellar-focus@stellar.local";
 const UUID = "5e1a7000-0000-4000-8000-000000000001";
+// How many sites the seeded nuclear block list has: these stay blocked with no timer.
+const NUCLEAR = 6;
 // On the seeded focus block list (tests/support/seed.ts). The request is redirected before it leaves the browser.
 const SITE = "reddit.com";
 if (!existsSync(XPI)) throw new Error(`Build the Firefox package first (pnpm build): ${XPI}`);
@@ -282,7 +284,7 @@ try {
   });
 
   await step(
-    "ending focus lifts the block and the page goes back to where you were going",
+    "ending focus leaves the nuclear list blocked, and the page goes back to where you were going",
     async () => {
       const handles = await driver.getAllWindowHandles();
       await driver.switchTo().window(handles[0]);
@@ -293,10 +295,10 @@ try {
           const n = await api(
             "const done = arguments[0]; browser.declarativeNetRequest.getDynamicRules().then((r) => done(r.length));",
           );
-          return n === 0;
+          return n === NUCLEAR;
         },
         15_000,
-        "the blocking rules are still there",
+        "what is blocked is not the nuclear list alone",
       );
       await driver.switchTo().window(handles[1]);
       await driver.wait(
