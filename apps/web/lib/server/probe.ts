@@ -114,8 +114,8 @@ export async function probeSupabase(input: ProbeInput): Promise<ProbeResult> {
       id: "auth",
       label: "Auth service",
       ok: false,
-      message: `Auth rejected the anon key (HTTP ${health.status}).`,
-      hint: "Copy the anon key again from your Supabase settings (ANON_KEY in a self-hosted .env).",
+      message: `Auth rejected the publishable key (HTTP ${health.status}).`,
+      hint: "Copy it again from your Supabase settings, under API Keys (ANON_KEY in a self-hosted .env).",
     });
   } else {
     checks.push({
@@ -127,30 +127,30 @@ export async function probeSupabase(input: ProbeInput): Promise<ProbeResult> {
     });
   }
 
-  // REST with the anon key
+  // REST with the publishable key, which was called the anon key
   const anonRole = roleOf(anonKey);
   const serviceRole = roleOf(serviceRoleKey);
   if (!anonKey) {
     checks.push({
       id: "rest",
-      label: "Database API (anon key)",
+      label: "Database API (publishable key)",
       ok: false,
-      message: "Enter the anon key.",
+      message: "Enter the publishable key.",
     });
   } else if (anonRole === "service_role") {
     checks.push({
       id: "rest",
-      label: "Database API (anon key)",
+      label: "Database API (publishable key)",
       ok: false,
-      message: "That is a service role key, not the anon key.",
-      hint: "The two keys look alike. The anon key is the public one; they may be swapped.",
+      message: "That is a secret key, not the publishable key.",
+      hint: "The two keys look alike. The publishable key is the public one; they may be swapped.",
     });
   } else {
     const rest = await get(`${url}/rest/v1/`, keyHeaders(anonKey));
     if ("error" in rest) {
       checks.push({
         id: "rest",
-        label: "Database API (anon key)",
+        label: "Database API (publishable key)",
         ok: false,
         message: `Could not reach ${url}/rest/v1/ (${rest.error}).`,
       });
@@ -158,22 +158,22 @@ export async function probeSupabase(input: ProbeInput): Promise<ProbeResult> {
       // Some instances hide the schema root from anon; anything but a key error means the key was accepted.
       checks.push({
         id: "rest",
-        label: "Database API (anon key)",
+        label: "Database API (publishable key)",
         ok: true,
-        message: "The database API accepted the anon key.",
+        message: "The database API accepted the publishable key.",
       });
     } else if (rest.status === 401 || rest.status === 403) {
       checks.push({
         id: "rest",
-        label: "Database API (anon key)",
+        label: "Database API (publishable key)",
         ok: false,
-        message: `The database API rejected the anon key (HTTP ${rest.status}).`,
+        message: `The database API rejected the publishable key (HTTP ${rest.status}).`,
         hint: "Make sure the key belongs to this Supabase instance and was copied in full.",
       });
     } else {
       checks.push({
         id: "rest",
-        label: "Database API (anon key)",
+        label: "Database API (publishable key)",
         ok: false,
         message: `${url}/rest/v1/ answered HTTP ${rest.status}.`,
         hint: "PostgREST may be down, or the URL points somewhere other than the Supabase API.",
@@ -181,21 +181,21 @@ export async function probeSupabase(input: ProbeInput): Promise<ProbeResult> {
     }
   }
 
-  // Service role via the admin API
+  // The secret key, which was called the service role key, via the admin API
   if (!serviceRoleKey) {
     checks.push({
       id: "service",
-      label: "Service role key",
+      label: "Secret key",
       ok: false,
-      message: "Enter the service role key.",
+      message: "Enter the secret key.",
     });
   } else if (serviceRole === "anon") {
     checks.push({
       id: "service",
-      label: "Service role key",
+      label: "Secret key",
       ok: false,
-      message: "That is an anon key, not the service role key.",
-      hint: "Use SERVICE_ROLE_KEY. It is only stored on this server, encrypted.",
+      message: "That is a publishable key, not the secret key.",
+      hint: "It is the one that begins with sb_secret_, or SERVICE_ROLE_KEY in a self-hosted .env. It is only stored on this server, encrypted.",
     });
   } else {
     // Looking up a user that cannot exist: 404 proves the key has admin rights without listing anyone.
@@ -206,24 +206,24 @@ export async function probeSupabase(input: ProbeInput): Promise<ProbeResult> {
     if ("error" in adminRes) {
       checks.push({
         id: "service",
-        label: "Service role key",
+        label: "Secret key",
         ok: false,
         message: `Could not reach the admin API (${adminRes.error}).`,
       });
     } else if (adminRes.status === 404 || adminRes.status === 200) {
       checks.push({
         id: "service",
-        label: "Service role key",
+        label: "Secret key",
         ok: true,
-        message: "The service role key works.",
+        message: "The secret key works.",
       });
     } else {
       checks.push({
         id: "service",
-        label: "Service role key",
+        label: "Secret key",
         ok: false,
-        message: `The admin API rejected the service role key (HTTP ${adminRes.status}).`,
-        hint: "Copy SERVICE_ROLE_KEY again. It must be signed with the same JWT secret as this instance.",
+        message: `The admin API rejected the secret key (HTTP ${adminRes.status}).`,
+        hint: "Copy it again. A SERVICE_ROLE_KEY must be signed with the same JWT secret as this instance.",
       });
     }
   }
@@ -277,7 +277,8 @@ export interface FieldCheck {
   ok: boolean | null;
   message: string;
 }
-const NAMES: Record<string, string> = { anon: "anon", service_role: "service role" };
+/** What Supabase calls the keys now. The names in the code are the roles behind them. */
+const NAMES: Record<string, string> = { anon: "publishable", service_role: "secret" };
 
 /** Looks at one field of the setup as it is left, and says what is wrong with it in words. */
 export async function probeField(field: FieldName, input: ProbeInput): Promise<FieldCheck> {
@@ -304,8 +305,7 @@ export async function probeField(field: FieldName, input: ProbeInput): Promise<F
       `That is the ${NAMES[other!]} key${again}. The ${NAMES[wanted!]} key is the other one.`,
     );
   }
-  if (role !== wanted)
-    return wrong(`That does not look like ${anon ? "an anon" : "a service role"} key.`);
+  if (role !== wanted) return wrong(`That does not look like a ${NAMES[wanted!]} key.`);
   if (!address.ok) return unknown;
   const { url } = address.value;
   const answer = await get(

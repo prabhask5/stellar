@@ -18,15 +18,17 @@ import { Devices, MAX_DEVICES, starPosition } from "./devices.ts";
 import { drawDevices, EffectPlayer, Particles, type Stage } from "./effects.ts";
 import { type Galaxy, generateGalaxy } from "./galaxy.ts";
 import {
+  beginProgram,
   createInstances,
   createPoints,
-  createProgram,
   createTarget,
   deletePoints,
   deleteTarget,
+  finishPrograms,
   type GL,
   type PointBuffer,
   type Program,
+  programsMade,
   type Target,
 } from "./gl.ts";
 import { Frost, STAYS } from "./frost.ts";
@@ -88,6 +90,8 @@ const RESTING_MS = 1000 / 30 - 4;
 const BUSY_MS = 900;
 /** So long a height stands still before the sky is drawn for it. */
 const RESIZE_REST_MS = 140;
+/** Steps of `warmUp`. */
+const WARM = 5;
 const BLACK: Rgb = [0, 0, 0];
 const CENTRE = new Float32Array(3);
 const UPRIGHT = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
@@ -156,6 +160,8 @@ export class Engine {
   private gl: GL;
 
   private programs!: Programs;
+  /** How far it is with getting ready to draw (`warmUp`). */
+  private warm = 0;
   private targets: Targets | null = null;
   /** The outgoing frame of a cross-fade. It outlives a resize, so it is kept apart. */
   private previous: Target | null = null;
@@ -553,18 +559,19 @@ export class Engine {
 
   private build(): void {
     const gl = this.gl;
+    this.warm = 0;
     this.programs = {
-      star: createProgram(gl, STAR_VS, STAR_FS),
-      fx: createProgram(gl, FX_VS, FX_FS),
-      galaxies: createProgram(gl, GAL_VS, GAL_FS),
-      satellite: createProgram(gl, SAT_VS, FX_FS),
-      jet: createProgram(gl, JET_VS, FX_FS),
-      gas: createProgram(gl, QUAD_VS, GAS_FS),
-      down: createProgram(gl, QUAD_VS, DOWN_FS),
-      blur: createProgram(gl, QUAD_VS, BLUR_FS),
-      composite: createProgram(gl, QUAD_VS, COMPOSITE_FS),
-      copy: createProgram(gl, QUAD_VS, COPY_FS),
-      frost: createProgram(gl, QUAD_VS, FROST_FS),
+      star: beginProgram(gl, STAR_VS, STAR_FS),
+      fx: beginProgram(gl, FX_VS, FX_FS),
+      galaxies: beginProgram(gl, GAL_VS, GAL_FS),
+      satellite: beginProgram(gl, SAT_VS, FX_FS),
+      jet: beginProgram(gl, JET_VS, FX_FS),
+      gas: beginProgram(gl, QUAD_VS, GAS_FS),
+      down: beginProgram(gl, QUAD_VS, DOWN_FS),
+      blur: beginProgram(gl, QUAD_VS, BLUR_FS),
+      composite: beginProgram(gl, QUAD_VS, COMPOSITE_FS),
+      copy: beginProgram(gl, QUAD_VS, COPY_FS),
+      frost: beginProgram(gl, QUAD_VS, FROST_FS),
     };
     this.quad = gl.createVertexArray();
     gl.bindVertexArray(this.quad);
@@ -815,6 +822,14 @@ export class Engine {
       return;
     }
     if (!this.targets) return;
+    if (this.warm < WARM) {
+      try {
+        if (!this.warmUp()) return this.wake();
+      } catch (error) {
+        this.post({ type: "failed", reason: String(error) });
+        return;
+      }
+    }
     const began = this.clock();
     const live = this.live;
     const gap = now - this.lastTick;
@@ -937,6 +952,37 @@ export class Engine {
     }
 
     if (live || playing || fading || !this.player.idle) this.wake();
+  }
+
+  /**
+   * Before its first frame a card makes its programs, and makes itself ready for each when that is
+   * first drawn with. All in one go it stops everything else on the screen, so it is a part of the
+   * picture at a time, where none of it is seen. True when that is done.
+   */
+  private warmUp(): boolean {
+    const { targets } = this;
+    if (!targets) return false;
+    if (this.warm === 0) {
+      const programs = Object.values(this.programs) as Program[];
+      if (!programsMade(this.gl, programs)) return false;
+      finishPrograms(this.gl, programs);
+    } else if (this.warm === 1) this.renderGas(targets.gas);
+    else if (this.warm === 2) this.renderScene(0);
+    else if (this.warm === 3) this.bloom(targets.scene, targets.q1);
+    else {
+      // The glass is for later, and is no pause then either.
+      this.composite(targets.small, false);
+      this.pass(this.programs.frost, null, targets.frost.texture);
+      this.gl.enable(this.gl.BLEND);
+      this.gl.blendFunc(this.gl.SRC_ALPHA, this.gl.ONE_MINUS_SRC_ALPHA);
+      this.gl.uniform4f(this.programs.frost.uniforms.uBox ?? null, -9, -9, 0, 0);
+      this.drawQuad();
+      this.gl.disable(this.gl.BLEND);
+      // Not a frame to be seen: the canvas is as clear as before.
+      this.gl.clearColor(0, 0, 0, 0);
+      this.gl.clear(this.gl.COLOR_BUFFER_BIT);
+    }
+    return ++this.warm >= WARM;
   }
 
   /** Tells the interface where the galaxy's centre and the device stars are, when that changed. */

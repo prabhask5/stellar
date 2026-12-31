@@ -1566,10 +1566,11 @@ button.sp-on-sky {
 .sp-way {
   position: fixed;
   inset: 0;
-  background: radial-gradient(circle at 50% 46%, #2a1d6b, #120e33 55%, #070615);
 }
 .sp-opening {
   z-index: 120;
+  /* The night the film begins with, to the shade (drawOpeningSky). */
+  background: radial-gradient(circle var(--far, 60vmax) at 50% 46%, #2a1d6b, #120e33 55%, #070615);
 }
 .sp-opening canvas {
   display: block;

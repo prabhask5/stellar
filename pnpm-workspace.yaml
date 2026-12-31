@@ -4,3 +4,7 @@ packages:
 allowBuilds:
   esbuild: true
   sharp: true
+# Only while WXT and Serwist ask for versions with known faults themselves; both are tools of the build.
+overrides:
+  htmlparser2>domutils: ^4.1.0
+  "@serwist/build>glob": ^15.0.14

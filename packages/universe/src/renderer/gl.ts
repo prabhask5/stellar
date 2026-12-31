@@ -8,7 +8,11 @@ export interface Program {
   uniforms: Record<string, WebGLUniformLocation | null>;
 }
 
-export function createProgram(gl: GL, vertex: string, fragment: string): Program {
+/**
+ * Begins to make a program and does not wait for it: a graphics card makes many side by side. It can
+ * be drawn with after `finishPrograms`.
+ */
+export function beginProgram(gl: GL, vertex: string, fragment: string): Program {
   const program = gl.createProgram();
   for (const [type, source] of [
     [gl.VERTEX_SHADER, vertex],
@@ -23,16 +27,30 @@ export function createProgram(gl: GL, vertex: string, fragment: string): Program
     gl.deleteShader(shader);
   }
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost())
-    throw new Error(`universe: ${gl.getProgramInfoLog(program) ?? "program did not link"}`);
-  const uniforms: Program["uniforms"] = {};
-  const count = Number(gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) ?? 0);
-  for (let i = 0; i < count; i++) {
-    const name = gl.getActiveUniform(program, i)?.name;
-    // An array is reported as `name[0]`; it is set by its plain name.
-    if (name) uniforms[name.replace("[0]", "")] = gl.getUniformLocation(program, name);
+  return { program, uniforms: {} };
+}
+
+/** Whether the card is through with all of them. To ask for more than that would stop it until it is. */
+export function programsMade(gl: GL, programs: readonly Program[]): boolean {
+  const asks = gl.getExtension("KHR_parallel_shader_compile");
+  return (
+    !asks ||
+    gl.isContextLost() ||
+    programs.every((p) => gl.getProgramParameter(p.program, asks.COMPLETION_STATUS_KHR))
+  );
+}
+
+export function finishPrograms(gl: GL, programs: readonly Program[]): void {
+  for (const { program, uniforms } of programs) {
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost())
+      throw new Error(`universe: ${gl.getProgramInfoLog(program) ?? "program did not link"}`);
+    const count = Number(gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) ?? 0);
+    for (let i = 0; i < count; i++) {
+      const name = gl.getActiveUniform(program, i)?.name;
+      // An array is reported as `name[0]`; it is set by its plain name.
+      if (name) uniforms[name.replace("[0]", "")] = gl.getUniformLocation(program, name);
+    }
   }
-  return { program, uniforms };
 }
 
 export interface PointBuffer {

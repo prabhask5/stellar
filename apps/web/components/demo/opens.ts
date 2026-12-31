@@ -1,7 +1,8 @@
 // How Stellar opens, in a journey: drawn on the page itself and by the journey's clock, so that it stands
 // still at a touch like everything else. (Started from its icon it is drawn by a worker: see
 // lib/opening-script.ts.)
-import { drawOpening, OPENING_MS } from "@/lib/pictures/opening";
+import { OPENING_MS } from "@/lib/pictures/opening";
+import { drawsOpening } from "@/lib/pictures/opening-gl";
 import { drawWay, WAY } from "@/lib/pictures/way";
 
 function canvasIn(className: string, width: number, height: number) {
@@ -14,9 +15,7 @@ function canvasIn(className: string, width: number, height: number) {
   Object.assign(canvas, { width: width * dense, height: height * dense });
   box.append(canvas);
   document.body.append(box);
-  const pen = canvas.getContext("2d") as CanvasRenderingContext2D;
-  pen.setTransform(dense, 0, 0, dense, 0, 0);
-  return { box, pen };
+  return { box, canvas, dense };
 }
 
 /** Draws for so long, a frame at a time, unless it is stopped. */
@@ -35,10 +34,10 @@ const film = (ms: number, signal: AbortSignal, draw: (at: number) => void) =>
 
 export async function opens(signal: AbortSignal): Promise<void> {
   const [width, height] = [innerWidth, innerHeight];
-  const { box, pen } = canvasIn("sp-opening", width, height);
+  const { box, canvas, dense } = canvasIn("sp-opening", width, height);
+  const draw = drawsOpening(canvas, width, height, dense);
   await film(OPENING_MS, signal, (at) => {
-    pen.clearRect(0, 0, width, height);
-    drawOpening(pen, at, width, height);
+    draw(at);
     box.style.background = "none";
   });
   box.remove();
@@ -46,7 +45,9 @@ export async function opens(signal: AbortSignal): Promise<void> {
 
 /** The whole app takes its time: planets on their way round their sun, until it is there. */
 export async function onItsWay(ms: number, signal: AbortSignal): Promise<void> {
-  const { box, pen } = canvasIn("sp-way", WAY.width, WAY.height);
+  const { box, canvas, dense } = canvasIn("sp-way", WAY.width, WAY.height);
+  const pen = canvas.getContext("2d") as CanvasRenderingContext2D;
+  pen.setTransform(dense, 0, 0, dense, 0, 0);
   await film(ms, signal, (at) => drawWay(pen, at));
   if (!signal.aborted)
     await box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 340 }).finished.catch(() => {});

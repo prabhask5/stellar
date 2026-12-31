@@ -401,6 +401,9 @@ function Connect({
     />
   );
 
+  /** What it begins with, and what it was called before: both kinds are taken. */
+  const older = (placeholder: string): Partial<FieldProps> => (saved ? {} : { placeholder });
+
   return (
     <form
       ref={form}
@@ -411,8 +414,11 @@ function Connect({
       }}
     >
       {field("url", "Supabase address", { placeholder: "https://database.example.com" })}
-      {field("anonKey", "Anon key")}
-      {field("serviceRoleKey", "Service role key", { secret: true })}
+      {field("anonKey", "Publishable key", older("sb_publishable_… or the anon key"))}
+      {field("serviceRoleKey", "Secret key", {
+        secret: true,
+        ...older("sb_secret_… or the service role key"),
+      })}
       <details className="sp-details mb-4">
         <summary>
           <ChevronRightIcon size={15} strokeWidth={2.4} />

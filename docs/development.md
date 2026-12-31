@@ -4,17 +4,18 @@ Everything you need to run Stellar locally, change it and check the change. How 
 
 ## Setup
 
-You need Node 22.18 or newer (with Corepack, which provides the pinned pnpm), and Docker for the local Supabase.
+You need Node 22.18 or newer, pnpm 12, and Docker for the local Supabase. Node 24 and older have Corepack, which provides the pinned pnpm (`corepack enable`); newer ones do not. A pnpm older than 12 may fail with "Exec format error" when it switches itself to 12.
 
 ```bash
-corepack enable
+git clone https://github.com/prabhask5/stellar.git && cd stellar
+npm install -g pnpm@12
 pnpm install
 git config core.hooksPath .githooks   # format, lint and typecheck before every push
 pnpm stack:up                         # local Supabase: API on :54321, Postgres on :54322
 pnpm dev                              # http://localhost:3000
 ```
 
-Open the app and finish `/setup` with the dev-only keys in [`dev/supabase/dev.env`](../dev/supabase/dev.env). `pnpm dev:seed` then fills the instance with a realistic data set (`--keep` adds to what is there; it refuses a non-local database). `pnpm stack:down` stops the stack and deletes its data.
+Open the app and finish `/setup` with the dev-only keys in [`dev/supabase/dev.env`](../dev/supabase/dev.env). `pnpm dev:seed` then fills the instance with a realistic data set (`--keep` adds to what is there; it refuses a non-local database). `pnpm stack:down` stops the stack and deletes its data. What setup saved is in `apps/web/.data`; without that folder the app is new again.
 
 [`dev/README.md`](../dev/README.md) describes both local stacks: the lean one tests use, and the official Supabase images for a smoke test before a release.
 

@@ -519,9 +519,8 @@ var StellarBase = (() => {
   };
   return __toCommonJS(base_exports);
 })();
-/* The upgraded sky for Stellar. The galaxy, its camera and its maths (StellarBase) are the
-   app's own, unchanged. New here: everything around the galaxy, and events that the whole universe
-   answers. Plain WebGL2, no library. */
+/* The sky of the reference design. The galaxy, its camera and its maths (StellarBase) are the app's own;
+   here is everything around the galaxy, and the events that the whole universe answers. Plain WebGL2. */
 {
 const { generateGalaxy, armAngle, PATTERN_SPEED, TARGET_STRIDE, Camera, FRAMINGS, rng, gauss, hash32, clamp01, clamp, lerp, easeOut, easeIn, easeInOut, bell, linearRgb, TAU } = StellarBase;
 const rgb = linearRgb;

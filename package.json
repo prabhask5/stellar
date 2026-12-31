@@ -1,8 +1,15 @@
 {
   "name": "stellar-planner",
   "private": true,
-  "version": "1.3.0",
+  "version": "1.3.1",
+  "description": "Self-hosted planner for tasks, goals, routines and focus, over a live galaxy. Your own Supabase, one container.",
   "license": "MIT",
+  "homepage": "https://planner.prabhas.io/demo",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prabhask5/stellar.git"
+  },
+  "bugs": "https://github.com/prabhask5/stellar/issues",
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "engines": {

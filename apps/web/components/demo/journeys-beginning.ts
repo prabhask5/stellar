@@ -64,17 +64,17 @@ export const setup: Journey = {
     {
       says: "The two keys. By mistake, the same one twice.",
       does: async (h) => {
-        await h.type("Anon key", ANON);
-        await h.type("Service role key", ANON);
+        await h.type("Publishable key", ANON);
+        await h.type("Secret key", ANON);
         await h.leave();
-        await h.until(says("That is the anon key again"));
+        await h.until(says("That is the publishable key again"));
       },
       hold: 2600,
     },
     {
       says: "Now each in its place.",
       does: async (h) => {
-        await h.type("Service role key", SERVICE);
+        await h.type("Secret key", SERVICE);
         await h.leave();
       },
       hold: 1000,

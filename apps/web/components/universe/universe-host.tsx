@@ -26,6 +26,7 @@ class SkyBoundary extends Component<{ children: ReactNode }, { failed: boolean }
   }
 }
 
+const atOnce = (task: () => void) => (task(), () => {});
 const active = () => getUniverseState().active;
 
 /** Built by `scripts/build-universe-worker.mjs`; precached by the service worker. */
@@ -58,7 +59,9 @@ export function UniverseHost() {
     let cancel = () => {};
     let cancelled = false;
     const load = (attempt: number) => {
-      cancel = whenIdle(() => {
+      // Under the night with which the app opens there is time for it at once.
+      const soon = document.documentElement.dataset.film === "night";
+      cancel = (soon ? atOnce : whenIdle)(() => {
         // The first galaxy frame is timed from here: the idle moment the load begins.
         const at = performance.now();
         void import("@stellar/universe/react")

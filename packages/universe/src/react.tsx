@@ -25,6 +25,17 @@ import {
 /** How long the canvas takes to fade in over the CSS starfield. */
 const FADE_IN_MS = 400;
 
+/**
+ * How far the film is with which the app opens: "night" lies over the whole page, and there is time for
+ * the galaxy to start; "on" is all that moves.
+ */
+const filmNow = () => document.documentElement.dataset.film;
+const onFilm = (changed: () => void) => {
+  const watch = new MutationObserver(changed);
+  watch.observe(document.documentElement, { attributeFilter: ["data-film"] });
+  return () => watch.disconnect();
+};
+
 /** The viewport as the camera rules want it, read from the layout so it follows every breakpoint. */
 function screenNow(pathname: string): Screen {
   const width = Math.max(1, window.innerWidth);
@@ -70,9 +81,10 @@ export interface UniverseLayerProps {
 
 export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerProps) {
   const state = useSyncExternalStore(onUniverseState, getUniverseState, getUniverseState);
+  const filmed = useSyncExternalStore(onFilm, filmNow, () => undefined) === "on";
   const container = useRef<HTMLDivElement>(null);
   const host = useRef<UniverseHost | null>(null);
-  const [ready, setReady] = useState<{ path: EnginePath } | null>(null);
+  const [ready, setReady] = useState<{ path: EnginePath; unseen: boolean } | null>(null);
   const { active, pathname, setting, focusing, reach, view, devices, surroundings, held } = state;
 
   // One host for as long as the app is signed in. It never remounts on navigation.
@@ -95,13 +107,16 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
       onPlace: setSkyPlace,
       onReady: (info) => {
         document.documentElement.dataset.tier = info.tier;
-        setReady({ path: info.path });
+        setReady({ path: info.path, unseen: filmNow() === "night" });
         setSkyDrawn(true);
         hook.firstFrameMs ??= performance.now() - (startedAt ?? performance.now());
-        // The starfield stays until the canvas has faded in over it.
-        settle = setTimeout(() => {
-          document.documentElement.dataset.sky = "3d";
-        }, FADE_IN_MS + 50);
+        // The starfield stays until the canvas has faded in over it. Unseen, it need not.
+        settle = setTimeout(
+          () => {
+            document.documentElement.dataset.sky = "3d";
+          },
+          filmNow() === "night" ? 0 : FADE_IN_MS + 50,
+        );
       },
       onQuality: (tier) => {
         document.documentElement.dataset.tier = tier;
@@ -175,9 +190,10 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
     host.current?.setFocusing(focusing);
   }, [focusing, ready]);
 
+  // During the film it stands: two that draw on one graphics card make each other late.
   useEffect(() => {
-    if (ready) host.current?.hold(held);
-  }, [held, ready]);
+    if (ready) host.current?.hold(held || (filmed && "still"));
+  }, [held, filmed, ready]);
 
   return (
     <div
@@ -187,7 +203,7 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
       data-ready={ready !== null}
       data-mode={pathname === "/" && view === null ? "interactive" : "live"}
       data-path={ready?.path}
-      style={{ opacity: ready ? 1 : 0, transitionDuration: `${FADE_IN_MS}ms` }}
+      style={{ opacity: ready ? 1 : 0, transitionDuration: `${ready?.unseen ? 0 : FADE_IN_MS}ms` }}
     />
   );
 }

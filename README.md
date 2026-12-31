@@ -1,8 +1,8 @@
 # Stellar
 
-A self-hosted personal planner with a galaxy behind it. Tasks, long-term goals, daily routines and a focus timer, in one calm, fast app that you run yourself on top of your own Supabase.
+A self-hosted planner for one person, with a galaxy behind it. Tasks, long-term goals, daily routines and a focus timer in one calm, fast app: a single container on top of your own Supabase, on every device you have, with no account anywhere.
 
-**[Try the demo → planner.prabhas.io/demo](https://planner.prabhas.io/demo)**
+**[Try the demo → planner.prabhas.io/demo](https://planner.prabhas.io/demo)** (the whole app with invented data; nothing leaves your browser)
 
 ![The Universe home: a spiral galaxy you can turn and zoom, with today's summary](.github/assets/screenshots/universe-desktop.jpg)
 
@@ -39,7 +39,13 @@ A self-hosted personal planner with a galaxy behind it. Tasks, long-term goals, 
 
 ## Self-hosting
 
-You need Docker and a Supabase project: self-hosted (the official Docker setup works as is) or Supabase Cloud. The app uses its Auth, REST and Realtime services and creates tables prefixed `sp_` in the `public` schema, so it can share the project with other apps. No environment variables are required.
+You need:
+
+- **Docker** with Compose.
+- **A Supabase**: [self-hosted](https://supabase.com/docs/guides/self-hosting/docker) (the official Docker setup works as is) or a project on supabase.com. Stellar uses its Auth, REST and Realtime services, and makes tables prefixed `sp_` in the `public` schema, so it can share a project with your other apps.
+- **A domain with HTTPS** for anything but a try on your own computer. Installing the app, notifications and offline use all require it.
+
+No environment variables are required.
 
 ### Quick start
 
@@ -49,7 +55,7 @@ docker compose up -d --build
 # open http://localhost:3000
 ```
 
-Mount a volume at `/data` (the compose file does). It holds the encrypted configuration; without it, every redeploy returns to setup. Anything beyond `localhost` needs HTTPS in front: installing the app, push notifications and offline use all require it.
+The first build takes a few minutes. Then the browser leads you through [setup](#setup). The compose file keeps `/data` in a volume: it holds the encrypted configuration, and without it every redeploy returns to setup.
 
 ### Deploying on a server
 
@@ -83,7 +89,8 @@ On a platform, point it at the repository and choose either the Dockerfile build
 
 The first visit leads to `/setup`, three short pages:
 
-1. **Where it lives**: your Supabase **address**, its **public key** (the anon or publishable key) and its **secret key** (the service role or secret key). Use the public HTTPS address: browsers and the extension talk to Supabase directly. If the tables can't be made with the keys alone, it asks for a **Postgres connection string** or shows the SQL to paste. With the connection string the app can also sign out single devices. Only the server uses it, so it must be reachable from inside the container (for a Supabase on the same host, its pooler or database service on a shared Docker network, not `localhost`).
+1. **Where it lives**: your Supabase **address**, its **publishable key** (`sb_publishable_…`) and its **secret key** (`sb_secret_…`). On supabase.com they are under Settings → API Keys. The older `anon` and `service_role` keys work as well; a self-hosted Supabase has them in its `.env` as `ANON_KEY` and `SERVICE_ROLE_KEY`. Use the public HTTPS address: browsers and the extension talk to Supabase directly.
+   - **A Postgres connection string** is needed where the tables can't be made with the keys alone, as on supabase.com; without one, setup shows the SQL to paste. With it the app can also sign out single devices. On supabase.com take the session pooler's (Connect → Session pooler), unless your server has IPv6. Only the server uses it, so it must be reachable from inside the container: for a Supabase on the same host its pooler or database service on a shared Docker network, not `localhost`.
 2. **A passcode** of 6 to 12 digits, and a passkey beside it if you like.
 3. Your time zone, week start and birthdate, all optional.
 
@@ -97,7 +104,7 @@ All optional. A value set here wins over what setup saved. See [`.env.example`](
 | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `APP_SECRET`                                                     | Key that encrypts the config in `/data`. Generated if unset. Set it before setup; do not change it later. |
 | `PUBLIC_APP_URL`                                                 | The app's public address, if it is not detected correctly behind your proxy.                              |
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | The Supabase connection, instead of entering it in setup.                                                 |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | The Supabase connection, instead of entering it in setup. Publishable and secret keys go here too.        |
 | `DATABASE_URL`                                                   | The Postgres connection string.                                                                           |
 | `RESET_PASSCODE`                                                 | `1` for one start, to choose a new passcode (below).                                                      |
 | `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID`, `APPLE_TEAM_ID`           | Only for an iPhone app: the key that signs its notifications.                                             |
@@ -114,10 +121,11 @@ Every instance serves a REST API under `/api/v1` for integrations and your own t
 
 ## Development
 
-Prerequisites: Node 22.18 or newer (with Corepack, which provides pnpm) and Docker.
+Prerequisites: Node 22.18 or newer, pnpm 12 and Docker.
 
 ```bash
-corepack enable
+git clone https://github.com/prabhask5/stellar.git && cd stellar
+npm install -g pnpm@12   # or: corepack enable, where Node still has it
 pnpm install
 pnpm stack:up        # local Supabase on :54321 (dev-only keys in dev/supabase/dev.env)
 pnpm dev             # http://localhost:3000 → finish /setup with those keys
@@ -148,10 +156,14 @@ packages/ui-tokens   Design tokens → CSS variables and Tailwind theme
 packages/universe    The galaxy (a WebGL2 renderer in a worker) and its cosmic events
 dev/                 Local Supabase stacks for development and tests
 tests/               Every test: unit, db, e2e, Firefox extension, the image
-docs/                Development guide
+docs/                Development, API tokens, what an iPhone app needs
 ```
 
 More on each package in [packages/README.md](packages/README.md), and on the local stacks in [dev/README.md](dev/README.md).
+
+## Questions, problems, ideas
+
+[Open an issue](https://github.com/prabhask5/stellar/issues/new/choose). A security problem goes [here](https://github.com/prabhask5/stellar/security/advisories/new) instead, where only the maintainer reads it. Pull requests are open to collaborators only, so begin with an issue; the code is yours to fork.
 
 ## License
 

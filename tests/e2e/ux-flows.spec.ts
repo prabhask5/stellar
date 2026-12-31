@@ -615,6 +615,8 @@ test.describe("ux flows", () => {
         await page.goto("about:blank");
         await page.goto(path);
         await expect(page.locator("[data-waiting]")).toHaveCount(0);
+        // The first page of a new device is flown to, for as long as everything takes to come.
+        await expect(page.getByTestId("homecoming")).toHaveCount(0, { timeout: 30_000 });
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await expectInvariants(page, `${path} at ${width}px`);
         // A title is never broken in the middle of a word.

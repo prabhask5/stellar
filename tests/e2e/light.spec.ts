@@ -1,6 +1,6 @@
 // The moments between things: the first evening on a device, waiting for data, no answer,
 // another device, and the page that steps aside. What they look like is compared with the
-// approved design in approved.spec.ts; here is when they come, that they go, and that nothing
+// design in design.spec.ts; here is when they come, that they go, and that nothing
 // of them is ever in the way.
 import type { Page } from "@playwright/test";
 import {

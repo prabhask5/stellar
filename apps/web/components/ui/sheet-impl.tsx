@@ -294,6 +294,25 @@ function smallAt(sheet: HTMLElement, el: HTMLElement): Keyframe {
   return { transform: `translate(${x}px, ${y}px) scale(${scale})`, opacity: 0 };
 }
 
+const sheets: (() => void)[] = [];
+/**
+ * Closes the sheet that lies on top, whichever is asked. The library asks the one below for a moment
+ * after another has come over it, and one on its way out until it is gone.
+ */
+function useTopmost(present: boolean, close: () => void): () => void {
+  const now = useRef(close);
+  useLayoutEffect(() => {
+    now.current = close;
+  });
+  useLayoutEffect(() => {
+    if (!present) return;
+    const mine = () => now.current();
+    sheets.push(mine);
+    return () => void sheets.splice(sheets.indexOf(mine), 1);
+  }, [present]);
+  return useCallback(() => sheets.at(-1)?.(), []);
+}
+
 /**
  * On a phone a sheet slides up from below the screen and back down. In a wider window it grows
  * out of what was pressed and goes back into it; opened by something that is not on the screen
@@ -475,6 +494,7 @@ function Pane({
   // (On its way out it has still been told that it is open.)
   const present = useIsPresent();
   useBack(present && !inAddress, close);
+  const escape = useTopmost(present, close);
   usePageStays(present && !wide);
   // From the moment it is asked to close, the page is what counts again.
   useEffect(() => {
@@ -516,7 +536,10 @@ function Pane({
           e.preventDefault();
           goBack();
         }}
-        onEscapeKeyDown={(e) => escapeIsTaken() && e.preventDefault()}
+        onEscapeKeyDown={(e) => {
+          e.preventDefault();
+          if (!escapeIsTaken()) escape();
+        }}
         // A right-click menu lies over it, and is not outside it.
         onInteractOutside={(e) => {
           // Only what is under this one is outside of it. Another that is on its way out still lies here
