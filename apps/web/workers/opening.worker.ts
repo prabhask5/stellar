@@ -18,7 +18,9 @@ interface Told {
   dense: number;
 }
 
-self.addEventListener("message", ({ data }: MessageEvent<Told>) => {
+let begin = () => {};
+self.addEventListener("message", ({ data }: MessageEvent<Told | "go">) => {
+  if (data === "go") return begin();
   const { kind, canvas, dense } = data;
   const size = kind === "way" ? WAY : data;
   canvas.width = Math.round(size.width * dense);
@@ -42,7 +44,7 @@ self.addEventListener("message", ({ data }: MessageEvent<Told>) => {
   canvas.addEventListener("contextlost", () => self.postMessage("over"));
   canvas.addEventListener("webglcontextlost", () => self.postMessage("over"));
   let [isDrawn, isOpen] = [false, false];
-  film((ms) => {
+  const picture = (ms: number) => {
     drawAt(ms);
     // The first is told of, since until then the page is covered; when the page begins to be seen in
     // the star; and the last.
@@ -55,5 +57,6 @@ self.addEventListener("message", ({ data }: MessageEvent<Told>) => {
     if (ms < OPENING_MS) return true;
     self.postMessage("over");
     return false;
-  });
+  };
+  begin = () => film(picture);
 });

@@ -2,15 +2,21 @@
 const OPENED_KEY = "sp-opened";
 /** An app that is here within this shows nothing while it comes. */
 const PATIENT_MS = 700;
-/** Whatever goes wrong with it, the opening is over by then. */
+/** Whatever goes wrong with it, the opening is over this long after it began. */
 const MOST_MS = 4000;
+/** The app may start under the empty night for so long at most. */
+const START_MS = 1000;
+/** Pictures in a row that the page was in time for: it is through with starting. */
+const CALM = 3;
 
 /**
  * Runs before the page is painted, and before any other script is there.
  *
  * The opening: started from its icon or in a new tab, and not come back to, loaded again or led to
  * by a link, the app opens. A canvas over the page is drawn on by a worker; the page under it is
- * ready as early as without it. A tap or a key ends it. In the demo a journey shows it. While nothing
+ * ready as early as without it. A tap or a key ends it. The empty night it begins with is there at
+ * once; the film begins when the app under it has started, since a browser may show what a worker
+ * draws only when the page has a moment for it (Safari does). In the demo a journey shows it. While nothing
  * of the page is seen, `data-opening` says so, and the galaxy leaves the graphics card to it.
  *
  * Both stand in an element of the page that React leaves alone: one it does not know would make it
@@ -24,4 +30,4 @@ var over=d.getElementById("sp-over"),on=function(kind,el){var c=d.createElement(
 var way=function(){if("ready"in h.dataset||q)return;var e=d.createElement("div");e.className="sp-way";e.ariaHidden="true";over.append(e);var w=on("way",e);new MutationObserver(function(_,m){if(!("ready"in h.dataset))return;m.disconnect();e.style.opacity="0";setTimeout(function(){w.terminate();e.remove()},360)}).observe(h,{attributes:true})};
 if(!HTMLCanvasElement.prototype.transferControlToOffscreen)return;
 if(b||demo||location.pathname!=="/"||location.search||location.hash||!n||n.type!=="navigate"||d.visibilityState!=="visible"||q)return void setTimeout(way,${PATIENT_MS});
-h.dataset.opening="";var e=d.createElement("div");e.className="sp-opening";e.ariaHidden="true";over.append(e);var w=on("opening",e),k=["keydown","pointerdown"],end=function(){clearTimeout(t);w.terminate();e.remove();delete h.dataset.opening;k.forEach(function(x){removeEventListener(x,end,true)});way()},t=setTimeout(end,${MOST_MS});w.onerror=end;w.onmessage=function(m){if(m.data==="drawn")e.style.background="none";else if(m.data==="open")delete h.dataset.opening;else end()};k.forEach(function(x){addEventListener(x,end,true)})}catch(e){}})()`;
+h.dataset.opening="";var e=d.createElement("div");e.className="sp-opening";e.ariaHidden="true";over.append(e);var w=on("opening",e),k=["keydown","pointerdown"],end=function(){clearTimeout(t);w.terminate();e.remove();delete h.dataset.opening;k.forEach(function(x){removeEventListener(x,end,true)});way()},t=setTimeout(end,${START_MS + MOST_MS}),row=0,last=0,from=performance.now(),calm=function(now){row="ready"in h.dataset&&last&&now-last<34?row+1:0;last=now;if(row<${CALM}&&performance.now()-from<${START_MS})requestAnimationFrame(calm);else w.postMessage("go")};requestAnimationFrame(calm);w.onerror=end;w.onmessage=function(m){if(m.data==="drawn")e.style.background="none";else if(m.data==="open")delete h.dataset.opening;else end()};k.forEach(function(x){addEventListener(x,end,true)})}catch(e){}})()`;
