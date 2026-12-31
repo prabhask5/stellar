@@ -77,19 +77,25 @@ async function demoTour(
   options: NonNullable<Parameters<Browser["newContext"]>[0]>,
   insets: Insets,
 ): Promise<void> {
-  const context = await browser.newContext({ ...options, baseURL, reducedMotion: "no-preference" });
+  // Somewhere it is about ten in the morning.
+  const ahead = ((10 - new Date().getUTCHours() + 36) % 24) - 12;
+  const context = await browser.newContext({
+    ...options,
+    baseURL,
+    reducedMotion: "no-preference",
+    timezoneId: `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`,
+  });
   try {
-    await context.addCookies([{ name: "sp-demo", value: "1", url: baseURL }]);
     const page = await context.newPage();
     await applyInsets(page, insets);
-    // The banner is true but not part of the app: these are pictures of the screens.
+    // What the demo adds and what the app says in passing lie over the screens, and these are pictures of them.
     await page.addInitScript(() => {
       const style = document.createElement("style");
-      style.textContent = '[data-testid="demo-banner"] { display: none !important; }';
+      style.textContent = '[class^="demo-"], .sp-messages { display: none !important; }';
       document.addEventListener("DOMContentLoaded", () => document.head.append(style));
     });
     // Without a GPU, Auto would pick the lightest galaxy: these pictures ask for the full one.
-    await page.goto("/demo/settings");
+    await page.goto("/demo/settings#sky");
     await page.getByRole("radio", { name: /^High/ }).click();
     const nav = page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
     for (const [name, ready] of SCREENS) {
@@ -161,7 +167,10 @@ test.describe("screenshots", () => {
 
   test("README: the app in demo mode, desktop and iPhone", async ({ baseURL }) => {
     test.setTimeout(480_000);
-    const browser = await chromium.launch({ args: GPU_ARGS });
+    const browser = await chromium.launch({
+      args: GPU_ARGS,
+      executablePath: process.env.PW_CHROME,
+    });
     try {
       await demoTour(browser, baseURL!, "desktop", { viewport: SIZE }, "none");
       // The installed app on an iPhone 15 Pro: the full screen, with the Dynamic Island inset.
@@ -182,7 +191,7 @@ test.describe("screenshots", () => {
     baseURL,
   }) => {
     test.skip(!existsSync(path.join(EXTENSION, "manifest.json")), "build the extension first");
-    test.setTimeout(120_000);
+    test.setTimeout(480_000);
     await wipeData();
     clearLockout();
     await sql(`delete from sp_devices where kind = 'extension'`);
@@ -229,6 +238,16 @@ test.describe("screenshots", () => {
       await skyDrawn(app);
       const idleApp = await app.screenshot({ scale: "css" });
 
+      // Where the lists come from, with the editor open. (Once the timer runs, the page steps aside.)
+      await app.getByRole("button", { name: "Edit lists" }).click();
+      const lists = app.getByRole("dialog", { name: "Block lists" });
+      await expect(lists).toBeVisible();
+      const social = app.getByTestId("block-list").filter({ hasText: "Social" });
+      await social.getByRole("button").first().click();
+      await app.waitForTimeout(1500);
+      await app.screenshot({ path: path.join(STORE, "4-block-lists.png"), scale: "css" });
+      await app.keyboard.press("Escape");
+
       const popup: Page = await context.newPage();
       await popup.setViewportSize({ width: 360, height: 580 });
       await popup.goto(`chrome-extension://${id}/popup.html`);
@@ -249,7 +268,6 @@ test.describe("screenshots", () => {
       ).toBeVisible();
       for (const digit of PASSCODE)
         await popup.getByRole("button", { name: digit, exact: true }).click();
-      await popup.getByRole("button", { name: "Connect", exact: true }).click();
       await expect(popup.getByTestId("timer-clock")).toHaveText("25:00", { timeout: 20_000 });
       await popup.getByRole("button", { name: "Start focus" }).click();
       await expect(popup.getByText("Blocking now")).toBeVisible();
@@ -287,22 +305,6 @@ test.describe("screenshots", () => {
       await digitsAtRest(blocked);
       await blocked.screenshot({ path: path.join(STORE, "2-blocked.png"), scale: "css" });
       await saveReadme(blocked, "extension-blocked");
-
-      // Where the lists come from: the app's Focus page, with the list editor open.
-      // The page has stepped aside for the timer by now; a move of the mouse brings it back.
-      await app.mouse.move(640, 300);
-      await app.mouse.move(660, 310);
-      await app.waitForTimeout(1200);
-      await app.getByRole("button", { name: "Edit lists" }).click();
-      await expect(app.getByRole("dialog", { name: "Block lists" })).toBeVisible();
-      await app
-        .getByTestId("block-list")
-        .filter({ hasText: "Social" })
-        .getByRole("button")
-        .first()
-        .click();
-      await app.waitForTimeout(1500);
-      await app.screenshot({ path: path.join(STORE, "4-block-lists.png"), scale: "css" });
     } finally {
       await context.close();
       rmSync(dir, { recursive: true, force: true });
