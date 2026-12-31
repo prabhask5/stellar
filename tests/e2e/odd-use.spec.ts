@@ -182,6 +182,15 @@ test.describe("with the keyboard, and the right button", () => {
     await expect(dialog(page, "New goal").getByLabel("Name")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(dialog(page, "New goal")).toHaveCount(0);
+    // Twice in a row, as fast as it goes: one for each.
+    await page.getByRole("button", { name: "New goal" }).click();
+    await expect(dialog(page, "New goal")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await tile.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog(page, "Health")).toBeVisible();
     // Escape ends the number that is being written, and not the list it is in.
     await page.getByRole("button", { name: /^Run: 0 of 10/ }).click();
     await page.keyboard.type("7");
