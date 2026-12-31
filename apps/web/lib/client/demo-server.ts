@@ -475,6 +475,7 @@ export const MIGRATIONS = [
   "every_action",
   "passcode_and_lock",
   "nothing_unseen",
+  "two_block_lists",
 ];
 
 /** The making of the tables, told line by line as it happens. */
