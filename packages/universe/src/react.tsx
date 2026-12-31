@@ -25,6 +25,14 @@ import {
 /** How long the canvas takes to fade in over the CSS starfield. */
 const FADE_IN_MS = 400;
 
+/** Whether something that is not see-through lies over the whole page (the app's opening). */
+const isCovered = () => "opening" in document.documentElement.dataset;
+const onCovered = (changed: () => void) => {
+  const watch = new MutationObserver(changed);
+  watch.observe(document.documentElement, { attributeFilter: ["data-opening"] });
+  return () => watch.disconnect();
+};
+
 /** The viewport as the camera rules want it, read from the layout so it follows every breakpoint. */
 function screenNow(pathname: string): Screen {
   const width = Math.max(1, window.innerWidth);
@@ -70,6 +78,7 @@ export interface UniverseLayerProps {
 
 export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerProps) {
   const state = useSyncExternalStore(onUniverseState, getUniverseState, getUniverseState);
+  const covered = useSyncExternalStore(onCovered, isCovered, () => false);
   const container = useRef<HTMLDivElement>(null);
   const host = useRef<UniverseHost | null>(null);
   const [ready, setReady] = useState<{ path: EnginePath } | null>(null);
@@ -175,9 +184,10 @@ export default function UniverseLayer({ workerUrl, startedAt }: UniverseLayerPro
     host.current?.setFocusing(focusing);
   }, [focusing, ready]);
 
+  // Where nobody sees it, it has drawn its first frame and waits.
   useEffect(() => {
-    if (ready) host.current?.hold(held);
-  }, [held, ready]);
+    if (ready) host.current?.hold(held || (covered && "still"));
+  }, [held, covered, ready]);
 
   return (
     <div
