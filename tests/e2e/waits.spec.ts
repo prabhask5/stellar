@@ -13,6 +13,8 @@ import {
   wipeData,
 } from "./support/helpers";
 
+// (In WebKit nothing holds back what goes through the service worker.)
+test.use({ serviceWorkers: "block" });
 test.beforeAll(async ({ request }) => {
   await ensureConfigured(request);
 });

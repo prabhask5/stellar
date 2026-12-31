@@ -1,9 +1,12 @@
 "use client";
 
-import { useRef } from "react";
+import { type MouseEvent, useEffect, useRef } from "react";
 import { answerAsked, useAsked } from "@/lib/client/ask-first";
 import { Key } from "./key";
 import { Sheet } from "./sheet";
+
+/** Nobody has read it sooner than this. */
+const READ_MS = 450;
 
 /** The one window that asks first (see lib/client/ask-first.ts): from the bottom of a phone, in the middle of a computer. */
 export function Asking() {
@@ -11,6 +14,16 @@ export function Asking() {
   // What it said stays on it while it goes.
   const last = useRef(asked);
   if (asked) last.current = asked;
+  // A finger that is still pressing what was there before has not answered it.
+  const came = useRef(0);
+  useEffect(() => {
+    if (asked) came.current = performance.now();
+  }, [asked]);
+  const yes = (event: MouseEvent) => {
+    const { isTrusted, detail } = event.nativeEvent;
+    if (isTrusted && detail > 0 && performance.now() - came.current < READ_MS) return;
+    answerAsked(true);
+  };
   const shown = asked ?? last.current;
   return (
     <Sheet
@@ -27,7 +40,7 @@ export function Asking() {
           danger={!shown?.harmless}
           main={shown?.harmless}
           className="min-w-0 flex-1"
-          onClick={() => answerAsked(true)}
+          onClick={yes}
         >
           {shown?.verb}
         </Key>
