@@ -205,11 +205,13 @@ function sideOfStar(): { side: Float32Array<ArrayBuffer>; end: number } {
  * there is none that is any faster.
  */
 export function drawsOpening(
-  canvas: HTMLCanvasElement | OffscreenCanvas,
+  surface: HTMLCanvasElement | OffscreenCanvas,
   width: number,
   height: number,
   dense: number,
 ): (ms: number) => void {
+  // What both kinds can do is the same; TypeScript does not know that everywhere.
+  const canvas = surface as OffscreenCanvas;
   const card = canvas.getContext("webgl2", {
     alpha: true,
     antialias: false,

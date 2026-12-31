@@ -6,12 +6,15 @@ import { build } from "esbuild";
 import { fromRoot } from "../support/paths.ts";
 import { expect, test } from "./support/helpers";
 
-/** Average difference per channel, 0…255: both round a slow gradient in their own way. */
-const SAME = 1;
+/**
+ * Average difference per channel, 0…255: both round a slow gradient in their own way, and Firefox's
+ * pen mixes one that fades out a little differently from the other two.
+ */
+const SAME = { chromium: 1, webkit: 1, firefox: 2 };
 /** Part of the pixels that may differ by more than a tenth: the rim of what is round or slanted. */
 const RIM = 0.004;
 
-test("the graphics card draws the opening as the pen does", async ({ page }) => {
+test("the graphics card draws the opening as the pen does", async ({ page, browserName }) => {
   const { outputFiles } = await build({
     stdin: {
       contents: `export { drawOpening, OPENING_MS } from "./apps/web/lib/pictures/opening.ts";
@@ -68,7 +71,7 @@ test("the graphics card draws the opening as the pen does", async ({ page }) => 
   );
   for (const { ms, average, rim, error } of all) {
     expect(error, `${ms} ms`).toBe(0);
-    expect(average, `${ms} ms`).toBeLessThan(SAME);
+    expect(average, `${ms} ms`).toBeLessThan(SAME[browserName]);
     expect(rim, `${ms} ms`).toBeLessThan(RIM);
   }
 });
