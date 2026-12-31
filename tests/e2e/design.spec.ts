@@ -306,6 +306,9 @@ test.describe("the design", () => {
         await run(app, moment - at);
         await run(design, moment - at);
         at = moment;
+        // (Again each time: the page that is led to may only be there now.)
+        await quoteOf(app);
+        await quoteOf(design);
         const [a, b] = await photographs(app, design, film.part);
         const { all: d, worst, at: where } = await difference(design, a, b);
         seen.push(`${moment}: ${d.toFixed(2)} (${worst.toFixed(1)} at ${where})`);

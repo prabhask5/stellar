@@ -10,7 +10,6 @@ const CODE = "A name in the code, which nobody reads.";
 
 /** Texts, as they are in the source. */
 export const UNSEEN: Record<string, string> = {
-  "1 site": VALUE,
   "a minute ago": VALUE,
   "an hour ago": VALUE,
   "just now": VALUE,
