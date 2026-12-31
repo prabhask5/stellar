@@ -17,7 +17,7 @@ export default tseslint.config(
       "tests/test-results/**",
       "tests/playwright-report/**",
       "tests/**/.tmp/**",
-      "tests/approved/**",
+      "tests/design/**",
       "packages/db/src/types.ts",
       "packages/db/src/bundle.generated.ts",
     ],

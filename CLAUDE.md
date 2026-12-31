@@ -38,7 +38,7 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 
 **Design**
 
-- Tokens only from `packages/ui-tokens/tokens.json` (`pnpm tokens`; the generated CSS is committed and tested). Dark only, one accent (Starlight Gold), **one glow per view**, no emoji as icons. The approved design is `tests/approved`; `approved.spec.ts` compares the app with it.
+- Tokens only from `packages/ui-tokens/tokens.json` (`pnpm tokens`; the generated CSS is committed and tested). Dark only, one accent (Starlight Gold), **one glow per view**, no emoji as icons. The reference design is `tests/design`; `design.spec.ts` compares the app with it, so a change of the look is made in both.
 - **Safe areas**: never hardcode an inset; use `--sat/--sar/--sab/--sal` (only `env(safe-area-inset-*)`), `dvh`/`svh`, never bare `100vh`. Targets at least 44×44, inputs at least 16px on phones.
 - Motion is quick and springy. A new page takes input from its first frame; what is seen of it arrives within about half a second. Everything that moves is in `lib/client/light` (a lazy chunk) or `nebula.css`, never in the way of a tap. The page steps aside only for a reached goal and a timer left alone for 5 s, and any touch brings it back. With `prefers-reduced-motion` loops stop, events become a glow, transitions become fades.
 - **Nothing waits in silence.** What asks a server shows it where it was pressed, until there is an answer: `waits` on a `Key` or a `Switch` (`useWaits`, `lib/client/waits.ts`), `useGoing` for what leads to another page; a list only the server has shows its shape (`RowsSkeleton`). It keeps its size and takes no second press (`waits.spec.ts`). What the outbox sends needs none of it: it is done at once.
@@ -46,7 +46,7 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 
 **Demo** (hard requirements; "Demo mode" in ARCHITECTURE.md has them in full)
 
-- **The demo is the live app, to the pixel.** Only where the data comes from and is kept may differ. Nothing moves, shrinks, makes room, is reworded, hidden or added because it is the demo: no `isDemo()` in a component, nothing about it in the app's style sheets. If that can't be met somewhere, show the owner a picture and ask.
+- **The demo is the live app, to the pixel.** Only where the data comes from and is kept may differ. Nothing moves, shrinks, makes room, is reworded, hidden or added because it is the demo: no `isDemo()` in a component, nothing about it in the app's style sheets.
 - **All of the demo's own UI floats and folds into one dot** in the page's side margin, with nothing under it: the sign, the list, the bar (`components/demo`). A page's content never reaches into its side margin.
 - **Light and dark stay as the viewer has them.** Stellar is dark only: no light frame, ever. `demo-dot.spec.ts` holds all three.
 - **Everything there is to see is in a journey** (`components/demo/journeys-*.ts`): a new screen, state, message or animation gets its moment there in the same pull request, reached by pressing what is on the page, at the pace of a person. `demo-shown.spec.ts` fails for whatever never comes up; what can't be shown goes into `tests/support/unshown.ts` with the reason. Afterwards `pnpm demo:lengths`.
@@ -61,7 +61,7 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 
 **Code**
 
-- **Next.js** here differs from older releases: read `apps/web/node_modules/next/dist/docs` before using an API from memory. `agentRules: false` in `next.config.ts` stops `next dev` writing its own agent file.
+- **Next.js** here differs from older releases: read `apps/web/node_modules/next/dist/docs` before using an API from memory. `agentRules` and `agentUpgrade` are off in `next.config.ts`, so that `next dev` writes no agent files of its own.
 - **TypeScript** is pinned to `~6.0` (typescript-eslint). Scripts run with Node's type stripping, so relative imports in files Node executes need the `.ts` extension.
 - A flaky e2e test gets the signal it should have waited for (`tests/e2e/support/helpers.ts`), never a sleep, a retry or a looser assertion.
 - Update ARCHITECTURE.md in the same pull request as a change to how something works.
@@ -78,13 +78,9 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 | Add a Playwright project | `tests/playwright.config.ts`; CI runs it by itself                                                                                                                                                                                                                                                                                                       |
 | Change a design token    | `packages/ui-tokens/tokens.json`, then `pnpm tokens`                                                                                                                                                                                                                                                                                                     |
 
-## Browser failures
-
-- A browser test that failed leaves its trace in the run's artifacts (`standards-job-e2e-…`). One that passed when it ran again by itself has passed, and is reported as flaky.
-- The browsers of CI run on Linux: Firefox has WebGL only under `xvfb-run`, and WebKit paints in software (hence 1× there). To reproduce a failure that only Linux has, run that test in Playwright's image (`mcr.microsoft.com/playwright:v<version>-noble`) against the stack on the host.
-
 ## Outside programs
 
+- **Browsers on Linux**: Firefox has WebGL only under `xvfb-run`, and WebKit paints in software (hence 1× there). To reproduce on a Mac what only Linux has, run the test in Playwright's image (`mcr.microsoft.com/playwright:v<version>-noble`) against the stack on the host.
 - **Supabase** (Postgres 15, GoTrue, PostgREST, Realtime): Realtime throttles database changes per instance (100/s by default), so tests that time a live update call `realtimeDelivering()` first. PostgREST returns a function's NULL row as a row of nulls (`missingRow()` in the outbox).
 - **iOS Safari / Home Screen apps**: push only from the Home Screen app, permission only from a tap, every push shows a notification; WebKit strips a worker's URL fragment (why the universe worker is built with esbuild, not Next).
 - **Chrome**: at most 1,000 regex `declarativeNetRequest` rules (the extension falls back to `urlFilter` past 900). **Firefox**: host permissions are optional (asked on connect); headless Firefox on Linux has no WebGL.

@@ -28,7 +28,7 @@ Block lists, and which of them are active, are managed on the app's **Focus** pa
 1. Click the toolbar icon and enter the address where you open Stellar.
 2. Enter your passcode.
 
-The extension asks the instance where its Supabase is (`GET /api/v1/instance`), signs in with the passcode (`POST /api/v1/auth/passcode`), and from then on reads the timer straight from your Supabase over Realtime. It appears under **Settings → Security** in the app, where you can revoke it; **Disconnect** in the popup's settings unlinks it from the browser side.
+The extension asks the instance where its Supabase is (`GET /api/v1/instance`), signs in with the passcode (`POST /api/v1/auth/passcode`), and from then on reads the timer straight from your Supabase over Realtime. It appears under **Settings → Devices** in the app, where you can revoke it; **Disconnect** in the popup's settings unlinks it from the browser side.
 
 - **Sync.** The background keeps nothing in memory. It re-syncs on browser start, every 30 seconds, when the network returns, when the popup or block page opens, and on every Realtime event.
 - **Offline.** The extension remembers when the phase ends. Without a network it keeps blocking until that moment and then stops by itself. A paused phase keeps blocking until the extension can sync again.

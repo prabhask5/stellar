@@ -389,7 +389,7 @@ Everything under `/demo` is the real interface on invented data: `/demo/tasks` i
    - Nothing of it goes behind the clock or into the strip that iOS blurs. With less motion it changes at once.
 3. The demo opens in the mode the viewer has. Stellar is dark only, so there is no light frame: not at the tap, not under a card, not while a page loads.
 
-`demo-dot.spec.ts` measures every page with the demo's controls and styles and without them, and looks at every frame of a start. A change that needs an exception needs the owner first.
+`demo-dot.spec.ts` measures every page with the demo's controls and styles and without them, and looks at every frame of a start.
 
 **The address decides.** `lib/paths.ts` turns the app's paths into the demo's and back. The pages in `app/demo/` re-export the app's own, `usePath()` tells components which page they are on in the app's own names, `Link` (`components/ui/link.tsx`) and `here()` stay on the side they are on, and `isDemo()` reads the address.
 
@@ -403,7 +403,7 @@ Everything under `/demo` is the real interface on invented data: `/demo/tasks` i
 
 - **The player** (`player.ts`) puts the app back to a fresh start between two journeys (`stand.ts`) without loading the page again. A jump to a part is made by doing everything before it at once, unseen, under a card with the part's name. `passed` in a moment is a shorter way to the same end for that.
 - **Time** (`clock.ts`): while a journey plays, the page's timers, frames and time of day go by a clock of the journey's. Held, everything stands still, the timer and the sky included; rushed, no wait is one.
-- **The bar** (`bar.tsx`, `line.ts`, `parts.ts`, from the owner's Feed) has the line of a journey along its foot, which bends into the ring in the dot when it is folded. Each part of the line is as long as the part takes: `lengths.json`, measured by `pnpm demo:lengths` after a journey has changed.
+- **The bar** (`bar.tsx`, `line.ts`, `parts.ts`) has the line of a journey along its foot, which bends into the ring in the dot when it is folded. Each part of the line is as long as the part takes: `lengths.json`, measured by `pnpm demo:lengths` after a journey has changed.
 - **The extension** is shown in the browser it lives in: `apps/extension/scripts/publish-zips.mjs` copies the built popup and blocked page next to the zips with a stand-in for `browser` (`stand-in.js`), and `extension.tsx` holds their state and shares the demo's timer with them.
 - **Everything there is to see is in a journey.** `tests/e2e/demo-shown.spec.ts` plays all of them on a phone and a computer, and fails for a text, an animation or an event of the sky in the source that never came up. What a journey can't show is listed with its reason in `tests/support/unshown.ts`.
 
@@ -412,7 +412,7 @@ Everything under `/demo` is the real interface on invented data: `/demo/tasks` i
 - **Tokens** live in `packages/ui-tokens/tokens.json`; `pnpm tokens` generates `css/tokens.css` (`--sp-*` variables) and `css/theme.css` (Tailwind v4 `@theme`), both committed and checked by a test. The universe reads its `universe.*` colours through `renderer/palette.ts`.
 - **Palette "Nebula Gold", dark only**: void `#070615`, glass over the sky, Starlight Gold `#F6C76E` as the single accent, and matte pastels from the sky (lilac, azure, rose, mint, peach) for secondary data and washes; `warning` for overdue (always with a word).
 - **Apple-clean controls**: the system font with Inter as fallback (`packages/ui-tokens/fonts`), Apple's type ramp, hairline separators; depth from glass and light. **One glow per view.** No emoji as icons: UI icons are one line set; emoji only as identities the owner picked.
-- **The approved design is in the repository** (`tests/approved`): the prototype the owner signed off, with its own sky. `tests/e2e/approved.spec.ts` photographs the app and the prototype side by side, still and in motion on a stepped clock, and fails when they part: on average, or in any one square of 40 pixels. It also checks that every word stands where it was approved, in the same size, weight and colour.
+- **The reference design is in the repository** (`tests/design`): a page that shows every screen with invented data, under a sky of its own. `tests/e2e/design.spec.ts` photographs the app and the design side by side, still and in motion on a stepped clock, and fails when they part: on average, or in any one square of 40 pixels. It also checks that every word stands where the design has it, in the same size, weight and colour. `design-sky.spec.ts` does the same for the galaxy.
 - **Touch**: targets at least 44×44 (invisible hit areas on coarse pointers), pressed state on pointerdown, chrome not selectable.
 - **Motion**: quick and springy, on shared curves; input is live from the first frame of a page change, whatever is still arriving. Ambient loops belong to the universe, the timer's corona and the quote's nebula, and all stop with reduced motion.
 

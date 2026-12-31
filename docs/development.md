@@ -4,10 +4,11 @@ Everything you need to run Stellar locally, change it and check the change. How 
 
 ## Setup
 
-You need Node 22.18 or newer (with Corepack, which provides the pinned pnpm), and Docker for the local Supabase.
+You need Node 22.18 or newer, pnpm 12, and Docker for the local Supabase. Node 24 and older have Corepack, which provides the pinned pnpm (`corepack enable`); newer ones do not. A pnpm older than 12 may fail with "Exec format error" when it switches itself to 12.
 
 ```bash
-corepack enable
+git clone https://github.com/prabhask5/stellar.git && cd stellar
+npm install -g pnpm@12
 pnpm install
 git config core.hooksPath .githooks   # format, lint and typecheck before every push
 pnpm stack:up                         # local Supabase: API on :54321, Postgres on :54322

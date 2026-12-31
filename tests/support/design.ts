@@ -1,20 +1,20 @@
-// The design the owner approved (tests/approved), and the planner filled with what that design
-// shows. The two can then be put side by side: see e2e/approved.spec.ts.
+// The reference design (tests/design), and the planner filled with what that design
+// shows. The two can then be put side by side: see e2e/design.spec.ts.
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import type pg from "pg";
 import { fromRoot } from "./paths.ts";
 
-export const APPROVED = "http://approved.test/";
+export const DESIGN = "http://design.test/";
 
-/** Serves the approved design to this page, with the app's own copy of its typeface. */
-export async function serveApproved(page: Page): Promise<void> {
+/** Serves the design to this page, with the app's own copy of its typeface. */
+export async function serveDesign(page: Page): Promise<void> {
   const types: Record<string, string> = {
     html: "text/html",
     js: "text/javascript",
     css: "text/css",
   };
-  await page.route(`${APPROVED}**`, (route) => {
+  await page.route(`${DESIGN}**`, (route) => {
     const path = new URL(route.request().url()).pathname.slice(1) || "index.html";
     if (path.endsWith(".woff2"))
       return route.fulfill({
@@ -23,7 +23,7 @@ export async function serveApproved(page: Page): Promise<void> {
       });
     // Without a sky both take their light from the same place: where the starfield is brightest.
     // And before five in the morning the app says good night (`greetingFor`), which moves the letters.
-    const body = readFileSync(fromRoot(`tests/approved/${path}`), "utf8")
+    const body = readFileSync(fromRoot(`tests/design/${path}`), "utf8")
       .replace("core = { x: 0.5, y: 0.3 }", "core = { x: 0.62, y: 0.3 }")
       .replace('h < 5 ? "Good evening"', 'h < 5 ? "Good night"');
     return route.fulfill({
@@ -33,7 +33,7 @@ export async function serveApproved(page: Page): Promise<void> {
   });
 }
 
-/** How far each day of the month was kept, as the approved calendar shows it. */
+/** How far each day of the month was kept, as the design's calendar shows it. */
 const DAYS = [
   0.5, 0.75, 1, 1, 1, 0.38, 0.88, 1, 1, 0.62, 0.75, 1, 1, 1, 1, 0.4, 0.9, 1, 1, 0.7, 0.25, 1, 1,
   0.85, 1, 1, 0.5, 1, 1, 1, 0.75,
@@ -41,8 +41,8 @@ const DAYS = [
 /** Minutes of focus on the last seven days, today last. */
 const WEEK = [25, 50, 25, 100, 8, 75, 50];
 
-/** Fills the owner's planner with the data of the approved design. Times are relative to now. */
-export async function seedApproved(db: pg.Client, owner: string): Promise<void> {
+/** Fills the owner's planner with the data of the design. Times are relative to now. */
+export async function seedDesign(db: pg.Client, owner: string): Promise<void> {
   const q = async (text: string, params: unknown[] = []): Promise<string> =>
     (await db.query<{ id: string }>(text, params)).rows[0]?.id ?? "";
   const now = new Date();

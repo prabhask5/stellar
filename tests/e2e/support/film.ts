@@ -1,6 +1,6 @@
 // Turns a page into something that can be filmed frame by frame: its clock, its timers, its
 // frames and every animation in it move only when the test says so. The same is done to the
-// approved design and to the app, so the same moment can be photographed in both.
+// design and to the app, so the same moment can be photographed in both.
 import type { Page } from "@playwright/test";
 
 interface Film {
@@ -126,8 +126,8 @@ const STARS = [
   [0.48, 0.08],
 ] as const;
 
-/** The approved design's sky, without the drawing: it says where things are, and nothing more. */
-function approvedSky(stars: readonly (readonly [number, number])[]): void {
+/** The design's sky, without the drawing: it says where things are, and nothing more. */
+function designSky(stars: readonly (readonly [number, number])[]): void {
   const ids = ["mac", "phone", "ext"];
   const sky = {
     cam: { move: null, yaw: 0, grab() {}, drag() {}, release() {}, zoomBy() {} },
@@ -197,9 +197,9 @@ function appSky(stars: readonly (readonly [number, number])[]): void {
 }
 
 /** Call before the page is opened. */
-export async function makeFilmable(page: Page, which: "app" | "approved", at: number) {
+export async function makeFilmable(page: Page, which: "app" | "design", at: number) {
   await page.addInitScript(takeTime, at);
-  await page.addInitScript(which === "app" ? appSky : approvedSky, STARS);
+  await page.addInitScript(which === "app" ? appSky : designSky, STARS);
 }
 
 /** Moves a page's time on in frames of 40 ms, as it would be seen. */

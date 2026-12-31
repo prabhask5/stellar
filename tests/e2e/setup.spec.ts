@@ -57,8 +57,8 @@ test.describe("setup", () => {
     // Each field is looked at as it is left, and says in words what is wrong. A sloppy address is put
     // right.
     const address = page.getByLabel("Supabase address");
-    const publicKey = page.getByLabel("Anon key");
-    const secret = page.getByLabel("Service role key");
+    const publicKey = page.getByLabel("Publishable key");
+    const secret = page.getByLabel("Secret key");
     await address.fill(`  ${SUPABASE_URL.replace("http://", "")}/rest/v1/  `);
     await address.blur();
     await publicKey.fill(ANON_KEY);
@@ -72,11 +72,11 @@ test.describe("setup", () => {
     // iOS asks to save whatever hides its own letters as a password, over the whole app.
     await expect(secret).toHaveAttribute("type", "text");
     await expect(secret).toHaveCSS("-webkit-text-security", "none");
-    await expect(page.getByText("That is the anon key again.")).toBeVisible();
+    await expect(page.getByText("That is the publishable key again.")).toBeVisible();
     await shot("setup-1-wrong");
     await secret.fill(SERVICE_KEY);
     await secret.blur();
-    await expect(page.getByText("That is the anon key again.")).toHaveCount(0);
+    await expect(page.getByText("That is the publishable key again.")).toHaveCount(0);
     await publicKey.fill("not-a-real-key");
     await page.getByRole("button", { name: "Connect" }).click();
     await expect(page.getByTestId("setup-said")).not.toBeEmpty();
@@ -211,8 +211,8 @@ test.describe("setup", () => {
     await page.goto("/setup");
     await hydrated(page);
     await page.getByLabel("Supabase address").fill(SUPABASE_URL);
-    await page.getByLabel("Anon key").fill(ANON_KEY);
-    await page.getByLabel("Service role key").fill(SERVICE_KEY);
+    await page.getByLabel("Publishable key").fill(ANON_KEY);
+    await page.getByLabel("Secret key").fill(SERVICE_KEY);
     await page.getByRole("button", { name: "Connect" }).click();
 
     // It says how else.
@@ -255,7 +255,7 @@ test.describe("setup", () => {
     await expect(page.locator('[data-testid="setup"][data-at="passcode"]')).toBeVisible();
     // What the server keeps of the connection is never told: it is to be typed again, or left.
     await page.getByRole("button", { name: "Back" }).click();
-    await expect(page.getByLabel("Service role key")).toHaveValue("");
+    await expect(page.getByLabel("Secret key")).toHaveValue("");
     expect(await page.content()).not.toContain(SERVICE_KEY);
   });
 });

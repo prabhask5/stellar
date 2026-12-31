@@ -323,7 +323,7 @@ export const OPERATIONS: Operation[] = [
     path: "/instance",
     tag: "Instance",
     summary: "Discover an instance",
-    description: "Public. The Supabase address and anon key are for Stellar Focus.",
+    description: "Public. The Supabase address and publishable key are for Stellar Focus.",
     public: true,
     response: "Instance",
   },

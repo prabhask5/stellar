@@ -418,16 +418,21 @@ function checks(url: string) {
   return [
     check("url", "Supabase URL", true, `Reached ${url}.`),
     check("auth", "Auth service", true, "Auth is healthy."),
-    check("rest", "Database API (anon key)", true, "The database API accepted the anon key."),
+    check(
+      "rest",
+      "Database API (publishable key)",
+      true,
+      "The database API accepted the publishable key.",
+    ),
     wrong
       ? check(
           "service",
-          "Service role key",
+          "Secret key",
           false,
-          "That is an anon key, not the service role key.",
-          "Use SERVICE_ROLE_KEY. It is only stored on this server, encrypted.",
+          "That is a publishable key, not the secret key.",
+          "It is the one that begins with sb_secret_, or SERVICE_ROLE_KEY in a self-hosted .env. It is only stored on this server, encrypted.",
         )
-      : check("service", "Service role key", true, "The service role key works."),
+      : check("service", "Secret key", true, "The secret key works."),
     ...(wrong
       ? []
       : [check("live", "Live updates", world.live, "Changes are told as they happen.")]),
@@ -444,7 +449,7 @@ function checkField(field: string, body: Body): { ok: boolean | null; message: s
   if (field === "serviceRoleKey" && body.serviceRoleKey === body.anonKey)
     return {
       ok: false,
-      message: "That is the anon key again. The service role key is the other one.",
+      message: "That is the publishable key again. The secret key is the other one.",
     };
   return right;
 }
