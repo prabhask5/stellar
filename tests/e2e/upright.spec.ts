@@ -63,11 +63,13 @@ test("from an iPhone's Home Screen the page comes up out of the launch picture's
     const seen: { ground: string; page: number }[] = [];
     Object.assign(window, { seen });
     const look = () => {
-      if (document.body) {
-        const { display, opacity, visibility } = getComputedStyle(document.body);
+      const part = document.querySelector("body > :not(#sp-over, script, [hidden])");
+      if (part) {
+        const { display, opacity, visibility } = getComputedStyle(part);
+        const hidden = display === "none" || visibility === "hidden";
         seen.push({
           ground: document.documentElement.dataset.comes ?? "gone",
-          page: display === "none" || visibility === "hidden" ? 0 : Number(opacity),
+          page: hidden ? 0 : Number(opacity) * Number(getComputedStyle(document.body).opacity),
         });
       }
       requestAnimationFrame(look);

@@ -1565,11 +1565,23 @@ button.sp-on-sky {
 html[data-comes] {
   background: radial-gradient(circle hypot(50vw, 50vh) at 50% 46%, #2a1d6b, #120e33 55%, #070615);
 }
-html[data-comes=""] body {
+html[data-comes=""] body > :not(#sp-over) {
+  display: none !important;
+}
+html[data-comes="laid"] body > :not(#sp-over),
+html[data-comes="laid"] body > :not(#sp-over) * {
+  visibility: hidden !important;
+}
+.sp-first {
   display: none;
 }
-html[data-comes="laid"] :is(body, body *) {
-  visibility: hidden !important;
+html[data-comes] .sp-first {
+  display: block;
+  position: fixed;
+  inset: 0 auto auto 0;
+  font-size: 1px;
+  color: transparent;
+  pointer-events: none;
 }
 
 /* ── Opening, and the way there (lib/opening-script.ts) ───────────────────── */
