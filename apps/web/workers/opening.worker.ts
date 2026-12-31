@@ -59,4 +59,6 @@ self.addEventListener("message", ({ data }: MessageEvent<Told | "go">) => {
     return false;
   };
   begin = () => film(picture);
+  // It can begin whenever the page says so. (One of an earlier version does not say this, and begins.)
+  self.postMessage("set");
 });

@@ -91,7 +91,7 @@ const BUSY_MS = 900;
 /** So long a height stands still before the sky is drawn for it. */
 const RESIZE_REST_MS = 140;
 /** Steps of `warmUp`. */
-const WARM = 4;
+const WARM = 5;
 const BLACK: Rgb = [0, 0, 0];
 const CENTRE = new Float32Array(3);
 const UPRIGHT = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
@@ -968,7 +968,20 @@ export class Engine {
       finishPrograms(this.gl, programs);
     } else if (this.warm === 1) this.renderGas(targets.gas);
     else if (this.warm === 2) this.renderScene(0);
-    else this.bloom(targets.scene, targets.q1);
+    else if (this.warm === 3) this.bloom(targets.scene, targets.q1);
+    else {
+      // The glass is for later, and is no pause then either.
+      this.composite(targets.small, false);
+      this.pass(this.programs.frost, null, targets.frost.texture);
+      this.gl.enable(this.gl.BLEND);
+      this.gl.blendFunc(this.gl.SRC_ALPHA, this.gl.ONE_MINUS_SRC_ALPHA);
+      this.gl.uniform4f(this.programs.frost.uniforms.uBox ?? null, -9, -9, 0, 0);
+      this.drawQuad();
+      this.gl.disable(this.gl.BLEND);
+      // Not a frame to be seen: the canvas is as clear as before.
+      this.gl.clearColor(0, 0, 0, 0);
+      this.gl.clear(this.gl.COLOR_BUFFER_BIT);
+    }
     return ++this.warm >= WARM;
   }
 
