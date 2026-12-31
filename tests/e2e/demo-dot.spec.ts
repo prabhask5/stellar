@@ -270,6 +270,8 @@ test.describe("the sign", () => {
     // And it opens from the dot.
     await dot(page).click();
     await expect(sign(page)).toBeVisible();
+    // (Sooner it would be the second press of a double one, which is for the dot: twice.ts.)
+    await page.waitForTimeout(450);
     await sign(page).getByRole("button", { name: "Collapse" }).click();
     await expect(sign(page)).toBeHidden();
     // By the keyboard it opens and folds as well, which goes on where it was.
