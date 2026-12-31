@@ -7,6 +7,9 @@ import { fromRoot } from "./paths.ts";
 
 export const DESIGN = "http://design.test/";
 
+/** What app and design say by the hour (`greetingFor`). */
+export const GREETINGS = /"Good (?:night|morning|evening)"/g;
+
 /** Serves the design to this page, with the app's own copy of its typeface. */
 export async function serveDesign(page: Page): Promise<void> {
   const types: Record<string, string> = {
@@ -22,10 +25,10 @@ export async function serveDesign(page: Page): Promise<void> {
         body: readFileSync(fromRoot("packages/ui-tokens/fonts/inter-latin.woff2")),
       });
     // Without a sky both take their light from the same place: where the starfield is brightest.
-    // And before five in the morning the app says good night (`greetingFor`), which moves the letters.
+    // And it says good afternoon at every hour, as the app does here (`sameGreeting` in design.spec.ts).
     const body = readFileSync(fromRoot(`tests/design/${path}`), "utf8")
       .replace("core = { x: 0.5, y: 0.3 }", "core = { x: 0.62, y: 0.3 }")
-      .replace('h < 5 ? "Good evening"', 'h < 5 ? "Good night"');
+      .replace(GREETINGS, '"Good afternoon"');
     return route.fulfill({
       contentType: types[path.split(".").pop() ?? ""] ?? "text/plain",
       body,

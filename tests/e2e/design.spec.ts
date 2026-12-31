@@ -8,7 +8,7 @@
 import { writeFileSync } from "node:fs";
 import type { BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
-import { DESIGN, seedDesign, serveDesign } from "../support/design";
+import { DESIGN, seedDesign, GREETINGS, serveDesign } from "../support/design";
 import { difference, makeFilmable, run, settle } from "./support/film";
 import {
   DATABASE_URL,
@@ -20,7 +20,8 @@ import {
   wipeData,
 } from "./support/helpers";
 
-test.use({ timezoneId: "UTC" });
+// (Without the service worker, which would answer for the files that `sameGreeting` changes.)
+test.use({ timezoneId: "UTC", serviceWorkers: "block" });
 
 /**
  * What a frame may differ by while things move. A few of them are half a frame apart, and the
@@ -161,15 +162,21 @@ async function evenOut(page: Page): Promise<void> {
   });
 }
 
-/** The quote of the day and the greeting of the hour: how smooth a letter is drawn depends on which it is. */
+/**
+ * The greeting of the hour is the same at every hour: how smooth its letters are drawn depends on which
+ * they are. (Each letter is an element of its own and flies in, so it can't be changed on the page.)
+ */
+async function sameGreeting(app: Page): Promise<void> {
+  await app.route("**/_next/static/chunks/*.js", async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.text()).replace(GREETINGS, '"Good afternoon"');
+    await route.fulfill({ response: answer, body });
+  });
+}
+
+/** The quote of the day: how smooth a letter is drawn depends on which it is. */
 async function quoteOf(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    while (words.nextNode()) {
-      const node = words.currentNode as Text;
-      if (node.parentElement?.closest("h1"))
-        node.data = node.data.replace(/morning|evening/, "afternoon");
-    }
     const [text, author] = [
       document.querySelector("blockquote"),
       document.querySelector("figcaption"),
@@ -205,6 +212,7 @@ test.describe("the design", () => {
     await makeFilmable(app, "app", now);
     await makeFilmable(design, "design", now);
     await serveDesign(design);
+    await sameGreeting(app);
     await app.goto(from);
     await settle(
       app,
@@ -306,9 +314,6 @@ test.describe("the design", () => {
         await run(app, moment - at);
         await run(design, moment - at);
         at = moment;
-        // (Again each time: the page that is led to may only be there now.)
-        await quoteOf(app);
-        await quoteOf(design);
         const [a, b] = await photographs(app, design, film.part);
         const { all: d, worst, at: where } = await difference(design, a, b);
         seen.push(`${moment}: ${d.toFixed(2)} (${worst.toFixed(1)} at ${where})`);
