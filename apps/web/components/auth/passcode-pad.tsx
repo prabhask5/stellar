@@ -2,7 +2,7 @@
 
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Key } from "@/components/ui/key";
-import { PasskeyIcon } from "@/components/ui/icons";
+import { PasskeyIcon } from "@/components/ui/icons-more";
 import { canHavePasskeys } from "@/lib/client/passkey";
 import { SKY, useSkyLife, useSkyView } from "@/components/universe/use-sky-view";
 import { loadLight } from "@/lib/client/light";

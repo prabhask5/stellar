@@ -814,4 +814,92 @@ describe.skipIf(!available)("database behaviour", () => {
       ).rejects.toThrow(/not a Stellar export/);
     });
   });
+
+  describe("nothing goes unseen", () => {
+    it("takes nothing into a list that was deleted, and leaves what is in it alone", async () => {
+      const u = await newUser();
+      await asUser(db, u, async (q) => {
+        for (const [lists, rows] of [
+          ["sp_task_lists", "sp_tasks"],
+          ["sp_goal_lists", "sp_goals"],
+        ]) {
+          const [list] = await q<{ id: string }>(
+            `insert into ${lists} (name) values ('Gone') returning id`,
+          );
+          await q(`insert into ${rows} (name, list_id) values ('In it', $1)`, [list!.id]);
+          await q(`update ${lists} set deleted_at = now() where id = $1`, [list!.id]);
+          await q("savepoint before");
+          await expect(
+            q(`insert into ${rows} (name, list_id) values ('Late', $1)`, [list!.id]),
+          ).rejects.toThrow(/list not found/);
+          await q("rollback to savepoint before");
+          // Undo brings the list and all that was in it back.
+          await q(`update ${lists} set deleted_at = null where id = $1`, [list!.id]);
+          expect(
+            await q(`select name from ${rows} where list_id = $1 and deleted_at is null`, [
+              list!.id,
+            ]),
+          ).toEqual([{ name: "In it" }]);
+        }
+      });
+    });
+
+    it("lets a timer that was pressed with no signal run from when it was pressed", async () => {
+      const u = await newUser();
+      await asUser(db, u, async (q) => {
+        const act = async (action: string, version: number, ago: number) =>
+          (
+            await q<{ r: { ok: boolean; state: Record<string, unknown> } }>(
+              "select sp_timer_action($1, $2, clock_timestamp() - make_interval(secs => $3)) as r",
+              [action, version, ago],
+            )
+          )[0]!.r;
+        await q("select sp_focus_get()");
+        const [{ version }] = (await q<{ version: string }>(
+          "select version from sp_focus_state",
+        )) as [{ version: string }];
+        await q("update sp_focus_settings set focus_min = 1, auto_start_breaks = false");
+        const begun = await act("start", Number(version), 300);
+        expect(begun).toMatchObject({ ok: true, state: { status: "running" } });
+        const over = await act("advance", Number(begun.state.version), 238);
+        expect(over).toMatchObject({ ok: true, state: { status: "awaiting" } });
+        const [session] = await q<{ actual_seconds: number; ago: number }>(
+          "select actual_seconds, extract(epoch from now() - ended_at)::int as ago from sp_focus_sessions",
+        );
+        expect(session!.actual_seconds).toBe(60);
+        expect(session!.ago).toBeGreaterThan(230);
+        // A press from before that can't undo it, and one from the future is now.
+        const next = await act("start", Number(over.state.version), 10_000);
+        expect(Date.parse(String(next.state.phase_started_at))).toBeGreaterThanOrEqual(
+          Date.parse(String(over.state.last_completed_at)),
+        );
+      });
+    });
+
+    it("counts only what an import has changed", async () => {
+      const u = await newUser();
+      await asUser(db, u, async (q) => {
+        const [list] = await q<{ id: string }>(
+          "insert into sp_goal_lists (name) values ('Goals') returning id",
+        );
+        await q("insert into sp_goals (name, list_id, completed) values ('Done', $1, true)", [
+          list!.id,
+        ]);
+        await q("insert into sp_tasks (name, due_date) values ('Dated', '2026-01-01')");
+        const [{ dump }] = (await q<{ dump: Record<string, unknown> }>(
+          "select sp_export() as dump",
+        )) as [{ dump: Record<string, unknown> }];
+        const bring = async () => {
+          const [{ r }] = (await q<{ r: { imported: Record<string, number> } }>(
+            "select sp_import($1::jsonb) as r",
+            [JSON.stringify(dump)],
+          )) as [{ r: { imported: Record<string, number> } }];
+          return Object.values(r.imported).reduce((a, b) => a + b, 0);
+        };
+        expect(await bring()).toBe(0);
+        await q("update sp_tasks set name = 'Another'");
+        expect(await bring()).toBe(1);
+      });
+    });
+  });
 });

@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import { IconButton } from "@/components/ui/button";
-import { CheckIcon, CopyIcon } from "@/components/ui/icons";
+import { CheckIcon } from "@/components/ui/icons";
+import { CopyIcon } from "@/components/ui/icons-more";
 import { said } from "@/lib/client/messages";
 
 /** Something to take along: a line with a button that copies it. */

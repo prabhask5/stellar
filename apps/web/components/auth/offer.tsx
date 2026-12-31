@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { PasskeyIcon } from "@/components/ui/icons";
+import { PasskeyIcon } from "@/components/ui/icons-more";
 import { Key } from "@/components/ui/key";
 import { deviceName } from "@/lib/client/device";
 import { addPasskey } from "@/lib/client/passkey";

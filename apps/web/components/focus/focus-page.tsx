@@ -11,7 +11,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, IconButton } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
-import { BellIcon, ExitFullscreenIcon, FullscreenIcon, SlidersIcon } from "@/components/ui/icons";
+import {
+  BellIcon,
+  ExitFullscreenIcon,
+  FullscreenIcon,
+  SlidersIcon,
+} from "@/components/ui/icons-more";
 import { Page, PageHeader } from "@/components/ui/page";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { useBack } from "@/lib/client/back";

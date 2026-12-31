@@ -20,7 +20,7 @@ import { cx } from "@/components/ui/cx";
 import { DateChip } from "@/components/ui/date-chip";
 import { EmojiPicker } from "@/components/ui/emoji-picker";
 import { FieldShell, inputClass, TextField } from "@/components/ui/field";
-import { InfoIcon } from "@/components/ui/icons";
+import { InfoIcon } from "@/components/ui/icons-more";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
 import { askFirst } from "@/lib/client/ask-first";

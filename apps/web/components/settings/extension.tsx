@@ -3,7 +3,7 @@
 import { Orbiting } from "@stellar/ui-tokens/orbiting";
 import { useEffect, useState } from "react";
 import { cx } from "@/components/ui/cx";
-import { DownloadIcon } from "@/components/ui/icons";
+import { DownloadIcon } from "@/components/ui/icons-more";
 import { here } from "@/lib/client/demo";
 import { keyClass } from "@/components/ui/key";
 import { Note, Say } from "./parts";
