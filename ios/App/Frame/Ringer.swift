@@ -133,9 +133,8 @@ final class Ringer {
 
   private func registers() async throws(Silent) {
     guard let planner else { return }
-    guard let sender = planner.facts.pushKey else {
-      throw Silent(why: "This planner can’t send notifications yet.")
-    }
+    // (an older planner sends none: the iPhone itself says when a phase it knows of is over)
+    guard let sender = planner.facts.pushKey else { return ringsByItself(of: planner.contents) }
     guard Relay.isThere else {
       throw Silent(why: "This build of the app has no way for notifications.")
     }
@@ -183,6 +182,34 @@ final class Ringer {
     if let new { token = new }
     waiting?.resume(returning: new ?? token)
     waiting = nil
+  }
+
+  /// Of a planner that sends no notifications, the end of the phase that runs is said by this iPhone. It knows of it
+  /// as long as the app was open since it began.
+  func ringsByItself(of contents: Contents) {
+    let center = UNUserNotificationCenter.current()
+    center.removePendingNotificationRequests(withIdentifiers: ["phase"])
+    guard stand == .on, planner?.facts.pushKey == nil, contents.timer.status == .running,
+      let ends = contents.timer.endsAt?.date.timeIntervalSinceNow, ends > 1
+    else { return }
+    let isFocus = contents.timer.phase == .focus
+    let next = contents.focus.next(after: contents.timer.phase, round: contents.timer.round)
+    let said = UNMutableNotificationContent()
+    said.title = isFocus ? "Focus complete" : "Break over"
+    said.body =
+      isFocus
+      ? "Time for a \(contents.focus.length(next.phase) / 60_000)-minute break."
+      : "Ready for the next focus round."
+    said.sound = .default
+    said.categoryIdentifier = "focus-phase"
+    said.threadIdentifier = "focus-phase"
+    said.interruptionLevel = .timeSensitive
+    Task {
+      try? await center.add(
+        UNNotificationRequest(
+          identifier: "phase", content: said,
+          trigger: UNTimeIntervalNotificationTrigger(timeInterval: ends, repeats: false)))
+    }
   }
 
   // MARK: Live Activities

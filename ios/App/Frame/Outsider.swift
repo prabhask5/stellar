@@ -51,6 +51,7 @@ import WidgetKit
     if !isHere { state.status = "idle" }
     guard state != timer else { return }
     timer = state
+    desk.ringer.ringsByItself(of: desk.planner.contents)
     Task { await Activities.shows(state) }
   }
 }
