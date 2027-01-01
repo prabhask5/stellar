@@ -21,6 +21,19 @@ const COOKIE_MAX_AGE = 60 * 60 * 24 * 400;
 
 let admin: { key: string; client: Db } | null = null;
 
+/**
+ * A 404 with a list in it is no answer of PostgREST's, which says what is missing. supabase-js makes it "no
+ * rows, and all is well": to the server that would be a token that was stopped, so it is a failure here.
+ */
+async function asked(...what: Parameters<typeof fetch>): Promise<Response> {
+  const answer = await fetch(...what);
+  if (answer.status !== 404) return answer;
+  const text = await answer.text();
+  return text.trimStart().startsWith("[")
+    ? Response.json({ message: "Supabase did not answer." }, { status: 502 })
+    : new Response(text, { status: 404, statusText: answer.statusText, headers: answer.headers });
+}
+
 /** Service-role client. Server only; bypasses RLS. */
 export function adminClient(
   config: { supabaseUrl: string; supabaseServiceRoleKey: string } = requireConfig(),
@@ -29,6 +42,7 @@ export function adminClient(
   if (admin?.key === key) return admin.client;
   const client = createClient<Database>(config.supabaseUrl, config.supabaseServiceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: asked },
   });
   admin = { key, client };
   return client;

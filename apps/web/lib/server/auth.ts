@@ -447,10 +447,19 @@ export async function revokeDevice(deviceId: string): Promise<boolean> {
         "Signing one device out needs the Postgres connection string (DATABASE_URL). Sign out everywhere works without it.",
       );
   }
-  await admin
-    .from("sp_devices")
-    .update({ revoked_at: new Date().toISOString(), auth_session_id: null })
-    .eq("id", deviceId);
+  const gone = rowsOf(
+    await admin
+      .from("sp_devices")
+      .update({ revoked_at: new Date().toISOString(), auth_session_id: null })
+      .eq("id", deviceId)
+      .select("id"),
+  );
+  // Its session is over, and it would still stand on the list: asked again, this is done once more.
+  if (!gone)
+    throw new ApiError(
+      "upstream_error",
+      "Could not take the device off the list. Try again in a moment.",
+    );
   await admin.from("sp_push_subscriptions").delete().eq("device_id", deviceId);
   return true;
 }

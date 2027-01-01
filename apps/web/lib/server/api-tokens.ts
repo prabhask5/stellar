@@ -137,12 +137,14 @@ export async function tokenStands(id: string): Promise<void> {
 
 /** Of these tokens, the ones that have not been revoked. */
 export async function stillKnown(ids: readonly string[]): Promise<Set<string>> {
-  const { data, error } = await adminClient()
-    .from("sp_api_tokens")
-    .select("id")
-    .in("id", [...ids]);
-  if (error) throw new Error(error.message);
-  return new Set(data.map((row) => row.id));
+  const rows = rowsOf(
+    await adminClient()
+      .from("sp_api_tokens")
+      .select("id")
+      .in("id", [...ids]),
+  );
+  if (!rows) throw new Error("Supabase did not say which tokens there are.");
+  return new Set(rows.map((row) => row.id));
 }
 
 // ── the device a token is on ────────────────────────────────────────────────
@@ -182,10 +184,10 @@ export async function registerDevice(tokenId: string, name: string): Promise<Dev
 export async function forgetDevice(deviceId: string): Promise<void> {
   const config = requireConfig();
   const admin = adminClient(config);
+  const gone = rowsOf(await admin.from("sp_devices").delete().eq("id", deviceId).select("id"));
+  if (!gone) throw tokensAway();
   const session = sessions.get(deviceId);
   sessions.delete(deviceId);
-  const { error } = await admin.from("sp_devices").delete().eq("id", deviceId);
-  if (error) throw new ApiError("upstream_error", error.message);
   if (session) await admin.auth.admin.signOut(session.accessToken, "local").catch(() => {});
   appleTokensChanged();
 }
