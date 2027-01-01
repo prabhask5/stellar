@@ -18,7 +18,16 @@ const day = (from = "2024-01-01", days = 1500) => dates.addDays(from, int(0, day
 const clock = () => `${String(int(0, 23)).padStart(2, "0")}:${String(int(0, 59)).padStart(2, "0")}`;
 const zones = ["Europe/London", "America/New_York", "Asia/Kolkata", "Pacific/Auckland", "UTC"];
 const times = (n, make) => Array.from({ length: n }, (_, i) => make(i));
-const moment = () => Date.UTC(int(2024, 2028), int(0, 11), int(1, 28), int(0, 23), int(0, 59), int(0, 59), int(0, 999));
+const moment = () =>
+  Date.UTC(
+    int(2024, 2028),
+    int(0, 11),
+    int(1, 28),
+    int(0, 23),
+    int(0, 59),
+    int(0, 59),
+    int(0, 999),
+  );
 
 // Every step of every timer, as the web app has the state after it.
 const EPOCH = Date.UTC(2026, 0, 5, 9);
@@ -34,7 +43,15 @@ const timers = f.TIMER_FIXTURES.map((one) => {
         newSessionId: () => "sitting",
       });
       state = r.state;
-      return { action: step.action, now, seen, ok: r.ok, error: r.error ?? null, state, session: r.session };
+      return {
+        action: step.action,
+        now,
+        seen,
+        ok: r.ok,
+        error: r.error ?? null,
+        state,
+        session: r.session,
+      };
     }),
   };
 });
@@ -73,16 +90,27 @@ const goals = times(60, () =>
 const frequencies = [
   { frequency: "daily", weekdays: null, interval_days: null },
   { frequency: "interval", weekdays: null, interval_days: 3 },
-  ...[[1, 2, 3, 4, 5], [0, 6], [0, 1, 2, 3, 4, 5, 6], [], [1, 3, 5], [0, 2], [6]].map((weekdays) => ({
-    frequency: "weekdays",
-    weekdays,
-    interval_days: null,
-  })),
+  ...[[1, 2, 3, 4, 5], [0, 6], [0, 1, 2, 3, 4, 5, 6], [], [1, 3, 5], [0, 2], [6]].map(
+    (weekdays) => ({
+      frequency: "weekdays",
+      weekdays,
+      interval_days: null,
+    }),
+  ),
 ];
 const sites = [
   ...f.SITE_FIXTURES.map((s) => s.input),
-  "müller.de", "bücher.example", "例え.jp", "ftp://files.example.com", "a..b", "youtube", "x".repeat(260) + ".com",
-  "https://a:b@www.example.org:443/x@y?z", "example.com:80", "ex ample.com", "WWW.Example.COM.",
+  "müller.de",
+  "bücher.example",
+  "例え.jp",
+  "ftp://files.example.com",
+  "a..b",
+  "youtube",
+  "x".repeat(260) + ".com",
+  "https://a:b@www.example.org:443/x@y?z",
+  "example.com:80",
+  "ex ample.com",
+  "WWW.Example.COM.",
 ];
 
 const golden = {
@@ -110,7 +138,11 @@ const golden = {
     const weekStart = pick([0, 1]);
     const { year, month } = dates.parts(date);
     return {
-      date, n, weekStart, added: dates.addMonths(date, n), week: dates.startOfWeek(date, weekStart),
+      date,
+      n,
+      weekStart,
+      added: dates.addMonths(date, n),
+      week: dates.startOfWeek(date, weekStart),
       grid: dates.monthGrid(year, month, weekStart).map((w) => w.map((c) => c.date)),
     };
   }),
@@ -119,34 +151,70 @@ const golden = {
     const zone = pick(zones);
     const weekStart = pick([0, 1]);
     const birthdate = random() < 0.2 ? null : day("1950-01-01", 20000);
-    return { now, zone, weekStart, birthdate, years: 80, ...progress.timeProgress(now, zone, weekStart, birthdate, 80) };
+    return {
+      now,
+      zone,
+      weekStart,
+      birthdate,
+      years: 80,
+      ...progress.timeProgress(now, zone, weekStart, birthdate, 80),
+    };
   }),
   countdowns: times(200, () => {
     const now = moment();
     const zone = pick(zones);
     const here = dates.zonedParts(now, zone).date;
-    const event = { date: dates.addDays(here, pick([0, 0, 1, int(-3, 3), int(0, 40), int(0, 900)])), time: random() < 0.4 ? null : clock() };
+    const event = {
+      date: dates.addDays(here, pick([0, 0, 1, int(-3, 3), int(0, 40), int(0, 900)])),
+      time: random() < 0.4 ? null : clock(),
+    };
     const it = countdown(now, event, zone);
     return { now, zone, event, it, units: countdownUnits(it) };
   }),
   goals: goals.map((all) => ({
-    goals: all.map((g) => ({ ...g, share: progress.goalProgress(g), over: progress.goalOver(g), reached: progress.isGoalComplete(g) })),
+    goals: all.map((g) => ({
+      ...g,
+      share: progress.goalProgress(g),
+      over: progress.goalOver(g),
+      reached: progress.isGoalComplete(g),
+    })),
     list: progress.listProgress(all),
   })),
   percents: [0, 0.004, 0.005, 0.334, 0.995, 0.9999, 1, 1.4].map((n) => [n, progress.toPercent(n)]),
-  amounts: [0, 1, 2.5, 12, 12.345, 999, 1000, 12000, 1234567.891, 0.004, 0.0456, 0.1, 0.05, -3, -1234.5, 1.2e12, 2.5e13, 1.25e15, 3e18]
-    .map((n) => [n, progress.formatAmount(n)]),
+  amounts: [
+    0, 1, 2.5, 12, 12.345, 999, 1000, 12000, 1234567.891, 0.004, 0.0456, 0.1, 0.05, -3, -1234.5,
+    1.2e12, 2.5e13, 1.25e15, 3e18,
+  ].map((n) => [n, progress.formatAmount(n)]),
   durations: [0, 1, 45, 60, 75, 59.6, 600].map((n) => [n, progress.formatDuration(n)]),
-  clocks: [0, 1, 999, 1000, 59_001, 1_377_000, 3_600_000, 3_723_000].map((n) => [n, timer.formatClock(n)]),
+  clocks: [0, 1, 999, 1000, 59_001, 1_377_000, 3_600_000, 3_723_000].map((n) => [
+    n,
+    timer.formatClock(n),
+  ]),
   days: times(40, () => {
-    const date = dates.addDays("2026-12-31", pick([-1, 0, 1, int(2, 8), int(-60, 60), int(-900, 900)]));
-    return { date, relative: dates.relativeDayName(date, "2026-12-31"), long: dates.formatLongDate(date) };
+    const date = dates.addDays(
+      "2026-12-31",
+      pick([-1, 0, 1, int(2, 8), int(-60, 60), int(-900, 900)]),
+    );
+    return {
+      date,
+      relative: dates.relativeDayName(date, "2026-12-31"),
+      long: dates.formatLongDate(date),
+    };
   }),
-  times: ["00:00", "00:05", "09:30", "12:00", "12:59", "23:59"].map((t) => [t, dates.formatTime(t)]),
-  hashes: ["", "a", "1e2f3a4b-0000-4000-8000-000000000001", "ünï"].map((t) => [t, hash32(t), hash32(t, 2)]),
+  times: ["00:00", "00:05", "09:30", "12:00", "12:59", "23:59"].map((t) => [
+    t,
+    dates.formatTime(t),
+  ]),
+  hashes: ["", "a", "1e2f3a4b-0000-4000-8000-000000000001", "ünï"].map((t) => [
+    t,
+    hash32(t),
+    hash32(t, 2),
+  ]),
   tasks,
   today: { overdue: ids(today.overdue), today: ids(today.today) },
-  all: [false, true].map((done) => views.allView(tasks, "2026-12-31", done).map((g) => ({ key: g.key, ids: ids(g.tasks) }))),
+  all: [false, true].map((done) =>
+    views.allView(tasks, "2026-12-31", done).map((g) => ({ key: g.key, ids: ids(g.tasks) })),
+  ),
   lists: [false, true].map((done) => ids(views.listView(tasks, "a", done))),
   due: tasks.slice(0, 60).map((t) => [t.id, views.dueLabel(t, "2026-12-31")]),
 };
