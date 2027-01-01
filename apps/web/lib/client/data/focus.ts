@@ -1,31 +1,18 @@
-import type { BlockList, BlockListSite, FocusSettings, FocusState } from "@stellar/db";
+import type { BlockedSite, FocusSettings, FocusState, SiteList } from "@stellar/db";
 import {
   applyTimerAction,
   isBlockingActive,
   parseSiteList,
-  rankAtEnd,
   type TimerAction,
   type TimerSettings,
   type TimerState,
 } from "@stellar/shared";
 import { type CosmicEventType, emitCosmic, noticed } from "@stellar/universe/bus";
-import { type FocusCache, getRows, keys, queryClient, setRows } from "../cache";
+import { type FocusCache, getRows, keys, queryClient } from "../cache";
 import { isDemo } from "../demo";
 import { enqueue } from "../outbox";
 import { readMeta, serverNow } from "../session";
-import { undoable } from "../messages";
-import {
-  changed,
-  currentUserId,
-  hardDeleteRow,
-  insertRow,
-  newId,
-  nowIso,
-  restoreRow,
-  softDeleteRow,
-  touched,
-  updateRow,
-} from "./core";
+import { changed, currentUserId, hardDeleteRow, insertRow, newId, nowIso, touched } from "./core";
 
 /**
  * How long the server's scheduler is waited for at the end of a phase, before this client advances it
@@ -202,7 +189,8 @@ export type FocusSettingsPatch = Partial<
     | "rounds_before_long"
     | "auto_start_breaks"
     | "auto_start_focus"
-    | "active_block_list_ids"
+    | "focus_list_on"
+    | "nuclear_list_on"
   >
 >;
 
@@ -219,66 +207,7 @@ export function updateFocusSettings(patch: FocusSettingsPatch): void {
   noticed("focus-settings", touched());
 }
 
-/** Turns a block list on or off for focus sessions. Works before and during a session. */
-export function toggleBlockList(id: string): void {
-  const cache = queryClient.getQueryData<FocusCache>(keys.focus);
-  if (!cache) return;
-  const active = cache.settings.active_block_list_ids;
-  updateFocusSettings({
-    active_block_list_ids: active.includes(id) ? active.filter((x) => x !== id) : [...active, id],
-  });
-}
-
-// ── block lists ─────────────────────────────────────────────────────────────
-export function createBlockList(name: string, emoji: string | null): BlockList {
-  const now = nowIso();
-  const row: BlockList = {
-    id: newId(),
-    user_id: currentUserId(),
-    name: name.trim(),
-    emoji,
-    sort_order: rankAtEnd(getRows("sp_block_lists").map((l) => l.sort_order ?? 0)),
-    deleted_at: null,
-    created_at: now,
-    updated_at: now,
-  };
-  insertRow("sp_block_lists", row, {
-    id: row.id,
-    name: row.name,
-    emoji: row.emoji,
-    sort_order: row.sort_order,
-  });
-  return row;
-}
-
-export function updateBlockList(
-  id: string,
-  patch: Partial<Pick<BlockList, "name" | "emoji">>,
-): void {
-  updateRow("sp_block_lists", id, patch);
-}
-
-export function deleteBlockList(id: string): void {
-  const cache = queryClient.getQueryData<FocusCache>(keys.focus);
-  const wasActive = cache?.settings.active_block_list_ids.includes(id) ?? false;
-  const removed = softDeleteRow("sp_block_lists", id);
-  if (!removed) return;
-  // The database drops a deleted list from the active set; mirror that locally.
-  if (cache && wasActive) {
-    queryClient.setQueryData<FocusCache>(keys.focus, {
-      ...cache,
-      settings: {
-        ...cache.settings,
-        active_block_list_ids: cache.settings.active_block_list_ids.filter((x) => x !== id),
-      },
-    });
-  }
-  undoable(`“${removed.name}” deleted.`, () => {
-    restoreRow("sp_block_lists", removed);
-    if (wasActive) toggleBlockList(id);
-  });
-}
-
+// ── the two block lists ─────────────────────────────────────────────────────
 export interface AddSitesResult {
   added: string[];
   duplicates: string[];
@@ -286,11 +215,11 @@ export interface AddSitesResult {
 }
 
 /** Adds one or many sites (pasted lines are fine). Patterns are normalised and de-duplicated. */
-export function addSites(listId: string, text: string): AddSitesResult {
+export function addSites(list: SiteList, text: string): AddSitesResult {
   const parsed = parseSiteList(text);
   const existing = new Set(
-    getRows("sp_block_list_sites")
-      .filter((s) => s.block_list_id === listId)
+    getRows("sp_blocked_sites")
+      .filter((s) => s.list === list)
       .map((s) => s.pattern),
   );
   const added: string[] = [];
@@ -301,24 +230,20 @@ export function addSites(listId: string, text: string): AddSitesResult {
       duplicates.push(pattern);
       continue;
     }
-    const row: BlockListSite = {
+    const row: BlockedSite = {
       id: newId(),
       user_id: currentUserId(),
-      block_list_id: listId,
+      list,
       pattern,
       created_at: now,
       updated_at: now,
     };
-    insertRow("sp_block_list_sites", row, { id: row.id, block_list_id: listId, pattern });
+    insertRow("sp_blocked_sites", row, { id: row.id, list, pattern });
     added.push(pattern);
   }
   return { added, duplicates, invalid: parsed.invalid };
 }
 
 export function removeSite(id: string): void {
-  hardDeleteRow("sp_block_list_sites", id);
-}
-
-export function removeSitesOfList(listId: string): void {
-  setRows("sp_block_list_sites", (rows) => rows.filter((s) => s.block_list_id !== listId));
+  hardDeleteRow("sp_blocked_sites", id);
 }

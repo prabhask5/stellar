@@ -1,6 +1,7 @@
 import { normalizeAppUrl } from "@stellar/shared/normalize";
 import { isBlockingActive, phaseLabel } from "@stellar/shared/timer";
 import { play, SPRING } from "@stellar/ui-tokens/motion";
+import { NUCLEAR_BLADES } from "@stellar/ui-tokens/nuclear";
 import { Orbiting } from "@stellar/ui-tokens/orbiting";
 import {
   type FormEvent,
@@ -13,7 +14,7 @@ import {
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
 import { ApiError, findInstance, type InstanceInfo, passcodeLogin } from "../../lib/api.ts";
-import { localEndsAt } from "../../lib/blocking.ts";
+import { alwaysOf, localEndsAt } from "../../lib/blocking.ts";
 import { clientFor } from "../../lib/client.ts";
 import { Face } from "../../lib/face.tsx";
 import { setConnection, setStatus } from "../../lib/storage.ts";
@@ -353,8 +354,6 @@ const STATUS_TEXT: Record<LinkStatus, string> = {
   disconnected: "Not connected",
 };
 
-/** So many of the lists are named: there is room for two lines of them. */
-const CHIPS = 5;
 type Action = "start" | "pause" | "resume" | "skip" | "end";
 
 function Timer({
@@ -370,6 +369,10 @@ function Timer({
   const [busy, setBusy] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { state, settings, blocking } = snapshot;
+  const counts = {
+    focus: blocking.counts?.focus ?? blocking.patterns.length,
+    nuclear: blocking.counts?.nuclear ?? 0,
+  };
   // The signal is back, or the timer went on anyway: what was said is over.
   useEffect(() => {
     const over = () => setError(null);
@@ -418,7 +421,9 @@ function Timer({
       : state.status !== "running"
         ? "Ready when you are"
         : onBreak
-          ? "Everything is open"
+          ? alwaysOf(snapshot).length
+            ? "Focus sites are open"
+            : "Everything is open"
           : `Round ${state.round} of ${settings.rounds_before_long}`;
 
   return (
@@ -456,32 +461,47 @@ function Timer({
           {error}
         </p>
       )}
-      <section className="card glass" aria-label="Blocking">
-        <h2>
-          {(onBreak && !idle) || over
-            ? "Open for now"
-            : active
-              ? blocking.lists.length
-                ? "Blocking now"
-                : "Nothing is blocked"
-              : "Will block"}
-        </h2>
-        {blocking.lists.length > 0 ? (
-          <div className="chips">
-            {blocking.lists.slice(0, CHIPS).map((l) => (
-              <span key={l.id} className="chip" title={l.name}>
-                {l.emoji ? `${l.emoji} ` : ""}
-                {l.name}
-              </span>
-            ))}
-            {blocking.lists.length > CHIPS && (
-              <span className="chip">+{blocking.lists.length - CHIPS}</span>
-            )}
-          </div>
-        ) : (
-          <p className="small">Choose what to block on the Focus page of your planner.</p>
-        )}
-      </section>
+      <div className="lists">
+        <BlockList
+          name="Focus block list"
+          tone={blocking.patterns.length || !counts.focus ? (onBreak ? "break" : "focus") : "off"}
+          count={counts.focus}
+          on={blocking.patterns.length > 0}
+          now={
+            active
+              ? "blocked now"
+              : (onBreak && !idle) || over
+                ? "open for now"
+                : "blocked while you focus"
+          }
+        >
+          <Icon
+            d="M12 9.5v4l2.5 1.5M9.5 2.75h5M12 6a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15Z"
+            size={24}
+          />
+        </BlockList>
+        <BlockList
+          name="Nuclear block list"
+          tone={alwaysOf(snapshot).length || !counts.nuclear ? "nuclear" : "off"}
+          count={counts.nuclear}
+          on={alwaysOf(snapshot).length > 0}
+          now="blocked all the time"
+        >
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            stroke="currentColor"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="1.7" />
+            <path d={NUCLEAR_BLADES} />
+          </svg>
+        </BlockList>
+      </div>
       <div className="foot">
         <span className="foot__status" role="status">
           <span
@@ -501,6 +521,37 @@ function Timer({
         </a>
       </div>
     </div>
+  );
+}
+
+/** One of the two lists, and what is true of its sites now. They are changed in the planner. */
+function BlockList({
+  name,
+  tone,
+  count,
+  on,
+  now,
+  children,
+}: {
+  name: string;
+  tone: "focus" | "break" | "nuclear" | "off";
+  count: number;
+  on: boolean;
+  now: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="list glass" data-tone={tone} aria-label={name}>
+      {children}
+      <div>
+        <h2>{name}</h2>
+        <p>
+          {count === 0
+            ? "No sites yet"
+            : `${count} ${count === 1 ? "site" : "sites"}, ${on ? now : "switched off"}`}
+        </p>
+      </div>
+    </section>
   );
 }
 
@@ -587,7 +638,7 @@ function Settings({
       <p className="small">
         {connection
           ? "Disconnecting removes the session and the block from this browser. Everything you made stays in your planner."
-          : "Once connected, the timer here is the one in your planner, and sites on your block lists stay closed while you focus."}
+          : "Once connected, the timer here is the one in your planner, and the sites on your two block lists stay closed."}
       </p>
       <div className="grow" />
       {connection && (

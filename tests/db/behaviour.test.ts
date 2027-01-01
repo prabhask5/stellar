@@ -40,13 +40,7 @@ describe.skipIf(!available)("database behaviour", () => {
           "insert into sp_routine_logs (routine_id, date, completed) values ($1, '2026-01-02', true)",
           [r!.id],
         );
-        const [bl] = await q<{ id: string }>(
-          "insert into sp_block_lists (name) values ('Social') returning id",
-        );
-        await q(
-          "insert into sp_block_list_sites (block_list_id, pattern) values ($1, 'example.com')",
-          [bl!.id],
-        );
+        await q("insert into sp_blocked_sites (list, pattern) values ('nuclear', 'example.com')");
         await q("insert into sp_quotes (text, author) values ('Mine', 'Me')");
         await q("insert into sp_events (name, date) values ('Launch', '2027-03-01')");
         await q("select sp_timer_action('start', 0)");
@@ -58,8 +52,7 @@ describe.skipIf(!available)("database behaviour", () => {
         "sp_goals",
         "sp_routines",
         "sp_routine_logs",
-        "sp_block_lists",
-        "sp_block_list_sites",
+        "sp_blocked_sites",
         "sp_events",
         "sp_focus_state",
         "sp_focus_settings",
@@ -557,12 +550,8 @@ describe.skipIf(!available)("database behaviour", () => {
     it("returns server time, enforces versions, and exposes blocking state", async () => {
       const u = await newUser();
       await asUser(db, u, async (q) => {
-        const [bl] = await q<{ id: string }>(
-          "insert into sp_block_lists (name) values ('Social') returning id",
-        );
         await q(
-          "insert into sp_block_list_sites (block_list_id, pattern) values ($1, 'https://www.YouTube.com/feed'), ($1, 'reddit.com')",
-          [bl!.id],
+          "insert into sp_blocked_sites (list, pattern) values ('focus', 'https://www.YouTube.com/feed'), ('focus', 'reddit.com'), ('nuclear', 'x.com')",
         );
         const [get] = await q<{
           r: {
@@ -574,11 +563,10 @@ describe.skipIf(!available)("database behaviour", () => {
         expect(get!.r.state).toMatchObject({ status: "idle", version: 0 });
         expect(get!.r.settings.focus_min).toBe(25);
         expect(Math.abs(Date.parse(get!.r.server_time) - Date.now())).toBeLessThan(60_000);
-        await q("update sp_focus_settings set active_block_list_ids = array[$1::uuid]", [bl!.id]);
-        const [idle] = await q<{ b: { active: boolean; patterns: string[] } }>(
+        const [idle] = await q<{ b: { active: boolean; patterns: string[]; always: string[] } }>(
           "select sp_blocking_state() as b",
         );
-        expect(idle!.b.active).toBe(false);
+        expect(idle!.b).toMatchObject({ active: false, always: ["x.com"] });
         const [start] = await q<{
           r: { ok: boolean; server_time: string; state: { status: string } };
         }>("select sp_timer_action('start', 0) as r");
@@ -589,28 +577,47 @@ describe.skipIf(!available)("database behaviour", () => {
         );
         expect(stale!.r).toMatchObject({ ok: false, error: "version_conflict" });
         await q("select sp_timer_action('pause', 1)");
-        const [paused] = await q<{
-          b: { active: boolean; patterns: string[]; lists: { name: string }[] };
-        }>("select sp_blocking_state() as b");
-        expect(paused!.b.active).toBe(true);
-        expect(paused!.b.patterns.sort()).toEqual(["reddit.com", "youtube.com"]);
-        expect(paused!.b.lists).toMatchObject([{ name: "Social" }]);
-        await q("update sp_block_lists set deleted_at = now() where id = $1", [bl!.id]);
-        const [after] = await q<{ ids: string[] }>(
-          "select active_block_list_ids as ids from sp_focus_settings",
-        );
-        expect(after!.ids).toEqual([]);
+        const blocking = async () =>
+          (await q<{ b: Record<string, unknown> }>("select sp_blocking_state() as b"))[0]!.b;
+        expect(await blocking()).toMatchObject({
+          active: true,
+          patterns: ["reddit.com", "youtube.com"],
+          always: ["x.com"],
+          counts: { focus: 2, nuclear: 1 },
+          // For a Stellar Focus from before 1.5.
+          lists: [{ name: "Focus block list", emoji: null }],
+        });
+        // Switched off, a list keeps its sites and blocks none of them. The other one goes on.
+        await q("update sp_focus_settings set nuclear_list_on = false");
+        expect(await blocking()).toMatchObject({
+          patterns: ["reddit.com", "youtube.com"],
+          always: [],
+          counts: { focus: 2, nuclear: 1 },
+        });
+        await q("update sp_focus_settings set nuclear_list_on = true, focus_list_on = false");
+        expect(await blocking()).toMatchObject({ patterns: [], always: ["x.com"], lists: [] });
       });
       await expect(asUser(db, u, (q) => q("select sp_timer_action('explode', 0)"))).rejects.toThrow(
         /Unknown action/,
       );
       await expect(
         asUser(db, u, (q) =>
-          q(
-            "insert into sp_block_list_sites (block_list_id, pattern) select id, 'not a site' from sp_block_lists",
-          ),
+          q("insert into sp_blocked_sites (list, pattern) values ('focus', 'not a site')"),
         ),
       ).rejects.toThrow(/Invalid website/);
+      await expect(
+        asUser(db, u, (q) =>
+          q("insert into sp_blocked_sites (list, pattern) values ('social', 'example.com')"),
+        ),
+      ).rejects.toThrow(/sp_blocked_sites_list_chk/);
+      // The same site twice in one list is one; in both lists it is in both.
+      await expect(
+        asUser(db, u, (q) =>
+          q(
+            "insert into sp_blocked_sites (list, pattern) values ('focus', 'a.com'), ('nuclear', 'a.com'), ('focus', 'https://a.com/b')",
+          ),
+        ),
+      ).rejects.toThrow(/sp_blocked_sites_uniq/);
     });
 
     it("scheduler tick advances due timers and reports each phase end once", async () => {
@@ -745,12 +752,8 @@ describe.skipIf(!available)("database behaviour", () => {
           "insert into sp_routines (name, start_date) values ('R', '2026-03-01') returning id",
         );
         await q("select sp_routine_log_set($1, '2026-03-01', true)", [r!.id]);
-        const [bl] = await q<{ id: string }>(
-          "insert into sp_block_lists (name) values ('B') returning id",
-        );
         await q(
-          "insert into sp_block_list_sites (block_list_id, pattern) values ($1, 'example.com')",
-          [bl!.id],
+          "insert into sp_blocked_sites (list, pattern) values ('focus', 'example.com'), ('nuclear', 'example.com')",
         );
         await q("insert into sp_quotes (text, author) values ('Stay curious.', 'Me')");
         await q(
@@ -791,7 +794,7 @@ describe.skipIf(!available)("database behaviour", () => {
         goals: 1,
         routines: 1,
         routine_logs: 1,
-        block_list_sites: 1,
+        blocked_sites: 2,
         quotes: 1,
         events: 1,
       });
@@ -812,6 +815,63 @@ describe.skipIf(!available)("database behaviour", () => {
       await expect(
         asUser(db, b, (q) => q('select sp_import(\'{"format":"other"}\'::jsonb)')),
       ).rejects.toThrow(/not a Stellar export/);
+    });
+
+    it("takes the many block lists of an older file together", async () => {
+      const u = await newUser();
+      const [social, news, gone] = [randomUUID(), randomUUID(), randomUUID()];
+      const site = (block_list_id: string, pattern: string) => ({
+        id: randomUUID(),
+        block_list_id,
+        pattern,
+      });
+      const file = {
+        format: "stellar-planner-export",
+        format_version: 1,
+        block_lists: [
+          { id: social, name: "Social", deleted_at: null },
+          { id: news, name: "News" },
+          { id: gone, name: "Gone", deleted_at: "2026-01-01T00:00:00Z" },
+        ],
+        block_list_sites: [
+          site(social, "x.com"),
+          site(social, "reddit.com"),
+          site(news, "reddit.com"),
+          site(gone, "gone.com"),
+        ],
+        focus_settings: {
+          focus_min: 40,
+          short_break_min: 5,
+          long_break_min: 15,
+          rounds_before_long: 4,
+          auto_start_breaks: false,
+          auto_start_focus: false,
+          active_block_list_ids: [] as string[],
+        },
+      };
+      const take = () =>
+        asUser(db, u, async (q) => {
+          const [got] = await q<{ r: { imported: Record<string, number> } }>(
+            "select sp_import($1::jsonb) as r",
+            [JSON.stringify(file)],
+          );
+          const rows = await q<{ s: string }>(
+            "select list || ' ' || pattern as s from sp_blocked_sites order by 1",
+          );
+          const [set] = await q<{ on: boolean }>(
+            'select focus_list_on as "on" from sp_focus_settings',
+          );
+          return [got!.r.imported.blocked_sites, rows.map((r) => r.s), set!.on];
+        });
+      expect(await take()).toEqual([2, ["focus reddit.com", "focus x.com"], false]);
+      file.focus_settings.active_block_list_ids = [social];
+      // It knows nothing of the nuclear list, whose switch stays as it is.
+      await asUser(db, u, (q) => q("update sp_focus_settings set nuclear_list_on = false"));
+      expect(await take()).toEqual([0, ["focus reddit.com", "focus x.com"], true]);
+      const [kept] = await asUser(db, u, (q) =>
+        q<{ n: boolean }>("select nuclear_list_on as n from sp_focus_settings"),
+      );
+      expect(kept!.n).toBe(false);
     });
   });
 

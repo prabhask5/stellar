@@ -53,8 +53,9 @@ export type FocusSession = Narrow<
   Row<"sp_focus_sessions">,
   { phase: "focus" | "short_break" | "long_break" }
 >;
-export type BlockList = Narrow<Row<"sp_block_lists">, By & { sort_order: number }>;
-export type BlockListSite = Narrow<Row<"sp_block_list_sites">, By>;
+/** Which of the two block lists: blocked while you focus, or all the time. */
+export type SiteList = "focus" | "nuclear";
+export type BlockedSite = Narrow<Row<"sp_blocked_sites">, By & { list: SiteList }>;
 export type Quote = Narrow<Row<"sp_quotes">, By>;
 /** A date (optionally with a time) to count down to, in the owner's time zone. */
 export type CountdownEvent = Narrow<Row<"sp_events">, By>;
@@ -66,8 +67,7 @@ export type AuthEvent = Row<"sp_auth_events">;
 export const REALTIME_TABLES = [
   "sp_focus_state",
   "sp_focus_settings",
-  "sp_block_lists",
-  "sp_block_list_sites",
+  "sp_blocked_sites",
   "sp_tasks",
   "sp_task_lists",
   "sp_goals",

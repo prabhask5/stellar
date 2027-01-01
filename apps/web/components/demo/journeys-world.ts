@@ -401,6 +401,7 @@ export const train: Journey = {
   ],
 };
 const site = "www.youtube.com/watch";
+const always = "www.reddit.com/r/all";
 const keyIn = async (h: Hands, digits: string) => {
   for (const digit of digits) await h.inside(digit);
 };
@@ -518,6 +519,24 @@ export const browser: Journey = {
         await h.wait(7000);
       },
       hold: 2600,
+    },
+    {
+      part: "Always closed",
+      says: "A site on the nuclear list, with no timer at all.",
+      does: async (h) => {
+        h.timer({ status: "idle", phase: "focus", phase_ends_at: null, phase_total_ms: null });
+        h.browser({ address: always, blocked: true });
+        await h.wait(900);
+      },
+      hold: 4200,
+    },
+    {
+      says: "Taken off the list on another device, it opens.",
+      does: async (h) => {
+        h.edit("sp_blocked_sites", (rows) => rows.filter((r) => r.pattern !== "reddit.com"));
+        await h.wait(2600);
+      },
+      hold: 1800,
     },
   ],
 };

@@ -1,6 +1,5 @@
 import type {
-  BlockList,
-  BlockListSite,
+  BlockedSite,
   CountdownEvent,
   FocusSession,
   FocusSettings,
@@ -50,8 +49,7 @@ export interface Collections {
   sp_goals: Goal;
   sp_routines: Routine;
   sp_routine_logs: RoutineLog;
-  sp_block_lists: BlockList;
-  sp_block_list_sites: BlockListSite;
+  sp_blocked_sites: BlockedSite;
   sp_quotes: Quote;
   sp_focus_sessions: FocusSession;
   sp_events: CountdownEvent;
@@ -74,7 +72,6 @@ const SOFT_DELETE: ReadonlySet<string> = new Set([
   "sp_tasks",
   "sp_goal_lists",
   "sp_goals",
-  "sp_block_lists",
 ]);
 
 /** Identity of a row inside its collection. Logs are keyed by routine and date. */

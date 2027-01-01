@@ -83,7 +83,8 @@ describe("the device's own tap", () => {
         rounds_before_long: 4,
         auto_start_breaks: false,
         auto_start_focus: false,
-        active_block_list_ids: [],
+        focus_list_on: true,
+        nuclear_list_on: true,
       },
     });
     const before = cosmicLog().length;

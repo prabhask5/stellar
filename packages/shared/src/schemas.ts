@@ -518,7 +518,8 @@ export const zFocusSettings = z.object({
   rounds_before_long: z.number().int().min(1).max(12),
   auto_start_breaks: z.boolean(),
   auto_start_focus: z.boolean(),
-  active_block_list_ids: z.array(zId),
+  focus_list_on: z.boolean(),
+  nuclear_list_on: z.boolean(),
   updated_at: zTimestamp.optional(),
   changed_by: zChangedBy,
 });
@@ -543,9 +544,15 @@ export const zFocusState = z.object({
 });
 
 export const zBlockingState = z.object({
-  active: z.boolean(),
-  lists: z.array(z.object({ id: zId, name: z.string(), emoji: z.string().nullable() })),
-  patterns: z.array(z.string()),
+  active: z.boolean().describe("A focus phase is running or paused"),
+  patterns: z.array(z.string()).describe("Blocked while `active`"),
+  always: z.array(z.string()).describe("Blocked at any time"),
+  counts: z
+    .object({ focus: z.number().int(), nuclear: z.number().int() })
+    .describe("What is in each list, switched on or off"),
+  lists: z
+    .array(z.object({ id: zId, name: z.string(), emoji: z.string().nullable() }))
+    .describe("Only for a Stellar Focus from before 1.5"),
 });
 
 export const zFocusSnapshot = z.object({
@@ -599,24 +606,15 @@ export const zFocusStats = z.object({
   days: z.array(z.object({ date: zDate, minutes: z.number() })),
 });
 
-export const zBlockList = z.object({
+export const zSiteList = z.enum(["focus", "nuclear"]);
+export const zBlockedSite = z.object({
   id: zId,
-  name: z.string(),
-  emoji: z.string().nullable(),
-  sort_order: zSortOrder,
-  deleted_at: zTimestamp.nullable(),
+  list: zSiteList,
+  pattern: z.string(),
   created_at: zTimestamp,
   updated_at: zTimestamp,
   changed_by: zChangedBy,
-  sites: z.array(z.object({ id: zId, pattern: z.string() })).optional(),
 });
-export const zBlockListCreate = z.object({
-  id: zId.optional(),
-  name: zName(120),
-  emoji: zEmoji.nullable().optional(),
-  sort_order: zSortOrder.optional(),
-});
-export const zBlockListUpdate = zBlockListCreate.omit({ id: true }).partial();
 
 export const zSitePattern = z.string().transform((v, ctx) => {
   const r = normalizeSitePattern(v);
@@ -626,10 +624,8 @@ export const zSitePattern = z.string().transform((v, ctx) => {
   }
   return r.value;
 });
-export const zSitesAdd = z.object({
-  patterns: z.array(z.string().min(1).max(300)).min(1).max(500),
-});
-export const zSitesRemove = z.object({
+export const zSitesChange = z.object({
+  list: zSiteList,
   patterns: z.array(z.string().min(1).max(300)).min(1).max(500),
 });
 
@@ -770,8 +766,7 @@ export const zSync = z.object({
     routines: zSyncTable(zRoutine),
     routine_logs: zSyncTable(zRoutineLog),
     events: zSyncTable(zEvent),
-    block_lists: zSyncTable(zBlockList),
-    block_list_sites: zSyncTable(z.object({ id: zId, block_list_id: zId, pattern: z.string() })),
+    blocked_sites: zSyncTable(zBlockedSite),
     quotes: zSyncTable(zQuote),
     focus_sessions: zSyncTable(zFocusSession),
   }),

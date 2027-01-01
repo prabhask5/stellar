@@ -51,8 +51,7 @@ const TABLES: readonly [table: CollectionTable, one: string, many: string][] = [
   ["sp_routines", "A routine", "Routines"],
   ["sp_routine_logs", "A routine’s day", "Days of routines"],
   ["sp_events", "An event", "Events"],
-  ["sp_block_lists", "A block list", "Block lists"],
-  ["sp_block_list_sites", "A blocked site", "Blocked sites"],
+  ["sp_blocked_sites", "A blocked site", "Blocked sites"],
 ];
 const CALLS: Record<string, string> = {
   sp_sync: "What changed",

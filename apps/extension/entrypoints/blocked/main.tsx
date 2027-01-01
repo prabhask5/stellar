@@ -1,9 +1,9 @@
 import { phaseLabel } from "@stellar/shared/timer";
 import { play } from "@stellar/ui-tokens/motion";
 import { emitCosmic } from "@stellar/universe/bus";
-import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { decide, localEndsAt } from "../../lib/blocking.ts";
+import { alwaysOf, covers, decide, localEndsAt } from "../../lib/blocking.ts";
 import { Face } from "../../lib/face.tsx";
 import { parseBlockedLocation } from "../../lib/rules.ts";
 import type { Snapshot } from "../../lib/types.ts";
@@ -61,9 +61,34 @@ function useWayBack(target: string | null, open: boolean): void {
 }
 
 /**
- * Shown instead of a blocked site. There is deliberately no way to unlock it: the only way
- * through is for the focus phase to end (pausing does not count), from any device. Then the
- * light bursts past the edge, and the page that was wanted opens.
+ * What stands in the timer's place for a site that has no end to wait for: a black hole in the middle
+ * of the galaxy. It draws itself in once the site is taken off the list.
+ */
+function BlackHole() {
+  const gas = (
+    <div className="hole__gas">
+      <i />
+    </div>
+  );
+  return (
+    <div className="hole" aria-hidden="true">
+      <i className="hole__glow" />
+      <div className="hole__back">{gas}</div>
+      <i className="hole__lens" />
+      <i className="hole__disc" />
+      <div className="hole__front">
+        <div className="hole__near">{gas}</div>
+      </div>
+      <i className="hole__star" />
+    </div>
+  );
+}
+
+/**
+ * Shown instead of a blocked site. There is deliberately no way to unlock it here. A site on the
+ * focus list opens when the focus phase ends (pausing does not count), from any device; one on the
+ * nuclear list when it is taken off, or the list is switched off, in the planner. Then the light
+ * bursts past the edge, and the page that was wanted opens.
  */
 function Blocked() {
   const { loaded, connection, snapshot, status } = useLink();
@@ -84,13 +109,19 @@ function Blocked() {
   }, []);
 
   const decision = decide(snapshot, now);
-  const closed =
-    decision.block &&
-    (site === "" || decision.patterns.some((p) => site === p || site.endsWith(`.${p}`)));
+  // The page that was wanted says it best: the rule that sent it here may be of the other list.
+  const host = target ? new URL(target).hostname : site;
+  const closed = decision.block && (host === "" || covers(decision.patterns, host));
+  const nuclear = closed && host !== "" && covers(alwaysOf(snapshot), host);
   useWayBack(target, loaded && !closed);
 
   // The moment it opens, seen from here.
   const was = useRef(false);
+  /** It was closed by the nuclear list, so there is a black hole here to go. */
+  const [hole, setHole] = useState(false);
+  if (nuclear && !hole) setHole(true);
+  // Off that list and still closed: the timer takes its place.
+  if (closed && !nuclear && hole) setHole(false);
   useEffect(() => {
     if (!loaded) return;
     if (was.current && !closed) {
@@ -127,9 +158,15 @@ function Blocked() {
       <Suspense>
         <Sky behind={ring} />
       </Suspense>
-      <main className="blocked sp-focus" data-open={!closed || undefined}>
+      <main
+        className="blocked sp-focus"
+        data-open={!closed || undefined}
+        data-tone={nuclear ? "nuclear" : undefined}
+      >
         <div ref={ring}>
-          {live && snapshot && state ? (
+          {hole ? (
+            <BlackHole />
+          ) : live && snapshot && state ? (
             <Face
               snapshot={snapshot}
               now={now}
@@ -154,8 +191,15 @@ function Blocked() {
             )
           )}
         </div>
-        <h1 ref={title}>{closed ? "This orbit is closed." : "Open again."}</h1>
-        {closed ? (
+        <h1 ref={title}>
+          {nuclear ? "This orbit stays closed." : closed ? "This orbit is closed." : "Open again."}
+        </h1>
+        {nuclear ? (
+          <p className="blocked__line">
+            {alwaysOf(snapshot).find((p) => covers([p], host)) ?? host} is on your Nuclear block
+            list.
+          </p>
+        ) : closed ? (
           <p className="blocked__line">
             {site || "This site"} is blocked until your focus phase ends.
             {paused ? " The timer is paused, and the block stays on." : ""}

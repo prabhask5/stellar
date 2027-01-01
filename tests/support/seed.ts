@@ -82,10 +82,9 @@ const TASK_LISTS: [string, string][] = [
   ["مهام البيت", "🕌"],
 ];
 
-const BLOCK_LISTS: [string, string, string[]][] = [
+const BLOCKED: [list: "focus" | "nuclear", sites: string[]][] = [
   [
-    "Social",
-    "💬",
+    "focus",
     [
       "twitter.com",
       "x.com",
@@ -98,21 +97,8 @@ const BLOCK_LISTS: [string, string, string[]][] = [
     ],
   ],
   [
-    "Video",
-    "📺",
+    "nuclear",
     ["youtube.com", "netflix.com", "twitch.tv", "vimeo.com", "disneyplus.com", "hulu.com"],
-  ],
-  [
-    "News",
-    "📰",
-    [
-      "news.ycombinator.com",
-      "nytimes.com",
-      "theguardian.com",
-      "bbc.co.uk",
-      "cnn.com",
-      "theverge.com",
-    ],
   ],
 ];
 
@@ -152,7 +138,7 @@ export async function seed(
         "sp_goals",
         "sp_goal_lists",
         "sp_routines",
-        "sp_block_lists",
+        "sp_blocked_sites",
         "sp_focus_sessions",
         "sp_tombstones",
       ])
@@ -493,26 +479,13 @@ export async function seed(
       owner,
     ]);
 
-    // ── Block lists: 3 lists, 20 sites; the first two are active ─────────────
-    const blockIds: string[] = [];
-    for (const [i, [name, emoji, sites]] of BLOCK_LISTS.entries()) {
-      const id = (
-        await q<{ id: string }>(
-          "insert into public.sp_block_lists (user_id, name, emoji, sort_order) values ($1, $2, $3, $4) returning id",
-          [owner, name, emoji, (i + 1) * 1024],
-        )
-      )[0]!.id;
-      blockIds.push(id);
+    // ── The two block lists ──────────────────────────────────────────────────
+    for (const [list, sites] of BLOCKED)
       for (const site of sites)
         await q(
-          "insert into public.sp_block_list_sites (user_id, block_list_id, pattern) values ($1, $2, $3)",
-          [owner, id, site],
+          "insert into public.sp_blocked_sites (user_id, list, pattern) values ($1, $2, $3)",
+          [owner, list, site],
         );
-    }
-    await q("update public.sp_focus_settings set active_block_list_ids = $2 where user_id = $1", [
-      owner,
-      blockIds.slice(0, 2),
-    ]);
 
     await q(
       `insert into public.sp_quotes (user_id, text, author, is_builtin) values

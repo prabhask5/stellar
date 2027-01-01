@@ -45,7 +45,7 @@ interface Operation {
 const zOk = z.object({ ok: z.literal(true) });
 const zReorderRequest = z.object({ items: z.array(s.zReorder).min(1).max(500) });
 const zSites = z.object({
-  id: s.zId,
+  list: s.zSiteList,
   sites: z.array(z.object({ id: s.zId, pattern: z.string() })),
 });
 const zQuoteList = s.zListEnvelope(s.zQuote);
@@ -222,12 +222,10 @@ export const SCHEMAS: Record<string, z.ZodType> = {
   FocusActionResponse: s.zFocusActionResponse,
   FocusSessionPage: s.zListEnvelope(s.zFocusSession),
   FocusStats: s.zFocusStats,
-  BlockList: s.zBlockList,
-  BlockListCreate: s.zBlockListCreate,
-  BlockListUpdate: s.zBlockListUpdate,
-  BlockListPage: s.zListEnvelope(s.zBlockList),
+  BlockedSite: s.zBlockedSite,
+  BlockedSitePage: s.zListEnvelope(s.zBlockedSite),
   BlockListSites: zSites,
-  SitesChange: s.zSitesAdd,
+  SitesChange: s.zSitesChange,
   Quote: s.zQuote,
   QuoteCreate: s.zQuoteCreate,
   QuotePage: zQuoteList,
@@ -597,7 +595,7 @@ export const OPERATIONS: Operation[] = [
     path: "/focus/settings",
     tag: "Focus",
     summary: "Change timer settings",
-    description: "`active_block_list_ids` chooses which block lists apply during focus.",
+    description: "`focus_list_on` and `nuclear_list_on` switch the two block lists on and off.",
     body: "FocusSettingsUpdate",
     response: "FocusSettings",
   },
@@ -642,29 +640,33 @@ export const OPERATIONS: Operation[] = [
     response: "FocusStats",
   },
 
-  ...crud("Blocking", "/block-lists", "BlockList", "block list"),
-  reorder("Blocking", "/block-lists", "block list"),
+  {
+    method: "get",
+    path: "/blocked-sites",
+    tag: "Blocking",
+    summary: "List blocked sites",
+    description:
+      "The sites of both block lists; `list` says which one a site is in. `focus` is blocked while a focus phase runs or is paused, `nuclear` all the time. Their switches are in `/focus/settings`, and what is blocked now is in `/focus/state`.",
+    query: [SINCE],
+    response: "BlockedSitePage",
+  },
   {
     method: "post",
-    path: "/block-lists/{id}/sites",
+    path: "/blocked-sites",
     tag: "Blocking",
     summary: "Add sites to a block list",
     description:
-      "Anything URL-like is reduced to a bare domain (`https://www.YouTube.com/watch` → `youtube.com`); a domain covers its subdomains.",
-    path_params: ID,
+      "Anything URL-like is reduced to a bare domain (`https://www.YouTube.com/watch` → `youtube.com`); a domain covers its subdomains. A site that is in the list already is left alone, so a retry is harmless.",
     body: "SitesChange",
     response: "BlockListSites",
-    errors: [404],
   },
   {
     method: "delete",
-    path: "/block-lists/{id}/sites",
+    path: "/blocked-sites",
     tag: "Blocking",
-    summary: "Remove sites from a block list",
-    path_params: ID,
+    summary: "Take sites off a block list",
     body: "SitesChange",
     response: "BlockListSites",
-    errors: [404],
   },
 
   {

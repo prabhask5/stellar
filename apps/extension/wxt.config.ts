@@ -32,7 +32,7 @@ export default defineConfig({
     short_name: "Stellar",
     // 132 characters at most (Chrome Web Store).
     description:
-      "A focus timer in your toolbar that blocks distracting sites while you focus. The companion to a self-hosted Stellar.",
+      "A focus timer in your toolbar that blocks distracting sites, while you focus or always. The companion to a self-hosted Stellar.",
     // storage: connection + last known timer state. alarms: resync and timed unblock.
     // declarativeNetRequest: redirect rules. tabs: redirect tabs already open on a blocked site.
     permissions: ["storage", "alarms", "declarativeNetRequest", "tabs"],

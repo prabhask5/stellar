@@ -11,7 +11,7 @@ import { adminClient } from "./supabase";
 const HARD_DELETES = [
   "sp_routines",
   "sp_routine_logs",
-  "sp_block_list_sites",
+  "sp_blocked_sites",
   "sp_quotes",
   "sp_events",
 ];

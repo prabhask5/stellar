@@ -1,6 +1,6 @@
 import type { FocusSettings, FocusState } from "@stellar/db";
 import { describe, expect, it } from "vitest";
-import { decide, localEndsAt, remaining } from "@extension/lib/blocking";
+import { covers, decide, localEndsAt, remaining, signedOut } from "@extension/lib/blocking";
 import { iconFor } from "@extension/lib/icon";
 import { formatClock } from "@stellar/shared/timer";
 import {
@@ -25,7 +25,8 @@ const settings: FocusSettings = {
   rounds_before_long: 4,
   auto_start_breaks: false,
   auto_start_focus: false,
-  active_block_list_ids: ["l1"],
+  focus_list_on: true,
+  nuclear_list_on: true,
   created_at: "",
   updated_at: "",
 };
@@ -54,7 +55,6 @@ function snap(patch: Partial<FocusState>, extra: Partial<Snapshot> = {}): Snapsh
     settings,
     blocking: {
       active: true,
-      lists: [{ id: "l1", name: "Social", emoji: null }],
       patterns: ["youtube.com", "reddit.com"],
     },
     skewMs: 0,
@@ -100,7 +100,9 @@ describe("redirect rules", () => {
       ),
     ).toBe(true);
     const yt = rules.find((r) => r.condition.regexFilter?.includes("youtube"));
-    expect(yt?.action.redirect).toEqual({ regexSubstitution: `${PAGE}?site=youtube.com#\\0` });
+    expect(yt?.action).toHaveProperty("redirect", {
+      regexSubstitution: `${PAGE}?site=youtube.com#\\0`,
+    });
     // Applying the rule the way the browser does.
     const original = "https://www.youtube.com/watch?v=abc&t=10";
     const redirected = original.replace(
@@ -122,8 +124,8 @@ describe("redirect rules", () => {
     expect(rules.filter((r) => r.condition.regexFilter).length).toBe(MAX_REGEX_RULES);
     const plain = rules[rules.length - 1]!;
     expect(plain.condition.urlFilter).toMatch(/^\|\|site\d+\.com\^$/);
-    expect(plain.action.redirect).toMatchObject({
-      extensionPath: expect.stringMatching(/^\/blocked\.html\?site=/),
+    expect(plain.action).toMatchObject({
+      redirect: { extensionPath: expect.stringMatching(/^\/blocked\.html\?site=/) },
     });
   });
 
@@ -187,7 +189,7 @@ describe("blocking decision", () => {
   });
 
   it("does not install rules when no site is listed", () => {
-    const s = snap({}, { blocking: { active: true, lists: [], patterns: [] } });
+    const s = snap({}, { blocking: { active: true, patterns: [] } });
     expect(decide(s, T0).block).toBe(false);
   });
 
@@ -197,6 +199,81 @@ describe("blocking decision", () => {
     expect(localEndsAt(s)).toBe(T0 + 25 * 60_000 - 90_000);
     expect(decide(s, T0 + 25 * 60_000 - 60_000).block).toBe(false);
     expect(remaining(s, T0)).toBe(25 * 60_000 - 90_000);
+  });
+});
+
+describe("the nuclear list", () => {
+  const with_ = (always: string[], patch: Parameters<typeof snap>[0] = {}) =>
+    snap(patch, { blocking: { active: true, patterns: ["youtube.com", "reddit.com"], always } });
+
+  it("is blocked whatever the timer does, and has no end", () => {
+    for (const patch of [
+      { status: "idle" },
+      { status: "awaiting", phase: "short_break" },
+      { status: "running", phase: "short_break" },
+      { status: "paused", phase: "long_break" },
+    ] as const)
+      expect(decide(with_(["x.com"], patch), T0)).toEqual({
+        block: true,
+        unblockAt: null,
+        patterns: ["x.com"],
+      });
+  });
+
+  it("is blocked beside the focus list, each site once, and stays when the phase ends", () => {
+    const s = with_(["x.com", "reddit.com"]);
+    expect(decide(s, T0)).toEqual({
+      block: true,
+      unblockAt: T0 + 25 * 60_000,
+      patterns: ["youtube.com", "reddit.com", "x.com"],
+    });
+    expect(decide(s, T0 + 25 * 60_000)).toEqual({
+      block: true,
+      unblockAt: null,
+      patterns: ["x.com", "reddit.com"],
+    });
+  });
+
+  it("blocks nothing for a planner that has no such list yet", () => {
+    expect(decide(snap({ status: "idle" }), T0)).toMatchObject({ block: false, patterns: [] });
+  });
+
+  it("stays when the session is gone, and the timer does not", () => {
+    const paused = { status: "paused", phase_ends_at: null, paused_remaining_ms: 60_000 } as const;
+    expect(decide(signedOut(with_(["x.com"], paused)), T0)).toEqual({
+      block: true,
+      unblockAt: null,
+      patterns: ["x.com"],
+    });
+    expect(signedOut(with_([], paused))).toBeNull();
+    expect(signedOut(null)).toBeNull();
+  });
+
+  it("never blocks the planner itself, where a site is taken off again", () => {
+    const planner = "planner.example.com";
+    const rules = buildRules(["example.com", "x.com"], PAGE, new Set(), planner);
+    const open = rules.filter((r) => r.action.type === "allow");
+    expect(open).toHaveLength(1);
+    expect(open[0]!.priority).toBeGreaterThan(rules[0]!.priority);
+    expect(new Set(rules.map((r) => r.id)).size).toBe(3);
+    const re = new RegExp(open[0]!.condition.regexFilter!);
+    expect(re.test("https://planner.example.com/focus")).toBe(true);
+    expect(re.test("https://other.example.com/")).toBe(false);
+    const found = (url: string) => blockedPatternFor(url, ["example.com"], planner);
+    expect(found("https://planner.example.com/focus")).toBeNull();
+    expect(found("https://other.example.com/")).toBe("example.com");
+    // Where regexes are refused, its rule is a plain one too, or none of them could be installed.
+    const plain = buildRules(["example.com"], PAGE, "all", planner);
+    expect(plain.every((r) => r.condition.regexFilter === undefined)).toBe(true);
+    expect(plain.at(-1)!.condition.urlFilter).toBe("||planner.example.com^");
+    // Nothing covers it, so there is no rule for it.
+    expect(buildRules(["x.com"], PAGE, new Set(), planner)).toHaveLength(1);
+  });
+
+  it("covers subdomains, and nothing that only ends alike", () => {
+    expect(covers(["reddit.com"], "old.reddit.com")).toBe(true);
+    expect(covers(["old.reddit.com"], "reddit.com")).toBe(false);
+    expect(covers(["reddit.com"], "notreddit.com")).toBe(false);
   });
 });
 

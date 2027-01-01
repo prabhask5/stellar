@@ -82,7 +82,6 @@ try {
       { type: "todo", frequency: "daily", start_date: date(0) },
       { name: "QA rest b", description: "QA" },
     ],
-    ["/block-lists", {}, { name: "QA rest b" }],
   ]) {
     const one = await made(p, { name: "QA rest 1", ...extra }),
       two = await made(p, { name: "QA rest 2", ...extra });

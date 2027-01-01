@@ -126,12 +126,11 @@ describe.skipIf(!available)("devices: who changed what, and sp_sync", () => {
         [u, id.event!],
       ],
       ["delete from sp_events where id = $1", [id.event!]],
-      ["insert into sp_block_lists (user_id, id, name) values ($1, $2, 'B')", [u, id.block!]],
       [
-        "insert into sp_block_list_sites (user_id, id, block_list_id, pattern) values ($1, $2, $3, 'example.com')",
-        [u, id.site!, id.block!],
+        "insert into sp_blocked_sites (user_id, id, list, pattern) values ($1, $2, 'nuclear', 'example.com')",
+        [u, id.site!],
       ],
-      ["delete from sp_block_list_sites where id = $1", [id.site!]],
+      ["delete from sp_blocked_sites where id = $1", [id.site!]],
       ["insert into sp_quotes (user_id, id, text) values ($1, $2, 'Q')", [u, id.quote!]],
       ["delete from sp_quotes where id = $1", [id.quote!]],
       ["insert into sp_focus_settings (user_id) values ($1)", [u]],
@@ -204,7 +203,7 @@ describe.skipIf(!available)("devices: who changed what, and sp_sync", () => {
     expect(revoked[0]!.changed_by).toBeNull();
   });
 
-  it("says who changed a setting, a quote or a block list, and who deleted a row for good", async () => {
+  it("says who changed a setting, a quote or a blocked site, and who deleted a row for good", async () => {
     const u = await newUser();
     const phone = await addDevice(u);
     const out = await as(u, phone.session, async (q) => {
@@ -214,7 +213,9 @@ describe.skipIf(!available)("devices: who changed what, and sp_sync", () => {
         await q<By>("update sp_settings set week_start = 0 returning changed_by"),
         await q<By>("update sp_focus_settings set focus_min = 30 returning changed_by"),
         await q<By>("insert into sp_quotes (text) values ('Look up') returning changed_by"),
-        await q<By>("insert into sp_block_lists (name) values ('News') returning changed_by"),
+        await q<By>(
+          "insert into sp_blocked_sites (list, pattern) values ('focus', 'a.com') returning changed_by",
+        ),
       ];
       await q("delete from sp_quotes where user_id = $1", [u]);
       rows.push(await q<By>("select changed_by from sp_tombstones where table_name = 'sp_quotes'"));

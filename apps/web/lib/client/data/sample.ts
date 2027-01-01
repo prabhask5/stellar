@@ -4,8 +4,7 @@
  * page that is full. Invented, and only as much as fills the first screen.
  */
 import type {
-  BlockList,
-  BlockListSite,
+  BlockedSite,
   CountdownEvent,
   FocusSession,
   FocusSettings,
@@ -163,21 +162,19 @@ export const SAMPLE_FOCUS = {
     rounds_before_long: 4,
     auto_start_breaks: false,
     auto_start_focus: false,
-    active_block_list_ids: [id("block", 0), id("block", 1)],
+    focus_list_on: true,
+    nuclear_list_on: true,
   } as FocusSettings,
 };
 
-export const SAMPLE_BLOCKING = {
-  lists: [id("block", 0), id("block", 1)].map((id, sort_order) => ({
+export const SAMPLE_BLOCKING: BlockedSite[] = (["focus", "nuclear"] as const).flatMap((list, i) =>
+  ["example.com", "example.org"].map((pattern, k) => ({
     ...base,
-    id,
-    name: "Social",
-    emoji: "💬",
-    enabled: true,
-    sort_order,
-  })) as unknown as BlockList[],
-  sites: [] as BlockListSite[],
-};
+    id: id("block", 2 * i + k),
+    list,
+    pattern,
+  })),
+);
 
 export const sampleStats = (today: DateStr): FocusTotals => ({
   today,

@@ -10,6 +10,7 @@
     "./fonts/*": "./fonts/*",
     "./generate": "./src/generate.ts",
     "./motion": "./src/motion.ts",
+    "./nuclear": "./src/nuclear.ts",
     "./orbiting": "./src/orbiting.tsx",
     "./ring": "./src/ring.tsx",
     "./toolbar-icon": "./src/toolbar-icon.ts"

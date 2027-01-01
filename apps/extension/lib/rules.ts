@@ -1,10 +1,12 @@
 import { hostMatchesPattern } from "@stellar/shared/normalize";
 
 /** A declarativeNetRequest rule, typed locally so the builder stays testable without browser types. */
-export interface RedirectRule {
+export interface BlockRule {
   id: number;
   priority: number;
-  action: { type: "redirect"; redirect: { regexSubstitution: string } | { extensionPath: string } };
+  action:
+    | { type: "redirect"; redirect: { regexSubstitution: string } | { extensionPath: string } }
+    | { type: "allow" };
   condition: { regexFilter?: string; urlFilter?: string; resourceTypes: ["main_frame"] };
 }
 
@@ -36,11 +38,13 @@ export function buildRules(
   blockedPageUrl: string,
   /** Domains (or "all") that must use a plain filter because their regex is not accepted. */
   plain: ReadonlySet<string> | "all" = new Set(),
-): RedirectRule[] {
+  /** The planner's own host. It stays open also when a pattern covers it. */
+  planner: string | null = null,
+): BlockRule[] {
   const unique = [...new Set(patterns.map((p) => p.trim().toLowerCase()).filter(Boolean))]
     .sort()
     .slice(0, MAX_RULES);
-  return unique.map((pattern, i) => {
+  const rules = unique.map((pattern, i): BlockRule => {
     const id = i + 1;
     if (i < MAX_REGEX_RULES && plain !== "all" && !plain.has(pattern)) {
       return {
@@ -67,6 +71,21 @@ export function buildRules(
       condition: { urlFilter: `||${pattern}^`, resourceTypes: ["main_frame"] },
     };
   });
+  if (planner && unique.some((p) => hostMatchesPattern(planner, p)))
+    rules.push({
+      id: rules.length + 1,
+      priority: 2,
+      action: { type: "allow" },
+      condition: {
+        // (The anchors hold it to this host alone, at any port. In the plain form its subdomains
+        // are open as well: a regex may be refused for its length, and then nothing would be blocked.)
+        ...(plain === "all"
+          ? { urlFilter: `||${planner}^` }
+          : { regexFilter: `^https?://${escapeRegex(planner)}(:[0-9]+)?([/?#].*)?$` }),
+        resourceTypes: ["main_frame"],
+      },
+    });
+  return rules;
 }
 
 /** A stable fingerprint of a rule set, to skip reinstalling identical rules. */
@@ -75,7 +94,11 @@ export function rulesKey(patterns: readonly string[]): string {
 }
 
 /** The blocked pattern a URL falls under, if any. Used for tabs that are already open. */
-export function blockedPatternFor(url: string, patterns: readonly string[]): string | null {
+export function blockedPatternFor(
+  url: string,
+  patterns: readonly string[],
+  planner: string | null = null,
+): string | null {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -83,6 +106,7 @@ export function blockedPatternFor(url: string, patterns: readonly string[]): str
     return null;
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  if (parsed.hostname === planner) return null;
   return patterns.find((p) => hostMatchesPattern(parsed.hostname, p)) ?? null;
 }
 

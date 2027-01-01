@@ -1,6 +1,6 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { browser } from "wxt/browser";
-import { decide } from "./blocking.ts";
+import { decide, signedOut } from "./blocking.ts";
 import {
   type Db,
   fetchSnapshot,
@@ -21,6 +21,7 @@ import {
 } from "./rules.ts";
 import {
   clearAll,
+  getConnection,
   getRulesKey,
   getSnapshot,
   getStatus,
@@ -32,12 +33,7 @@ import type { Message, Snapshot } from "./types.ts";
 
 const ALARM_RESYNC = "sp-resync";
 const ALARM_UNBLOCK = "sp-unblock";
-const TABLES = [
-  "sp_focus_state",
-  "sp_focus_settings",
-  "sp_block_lists",
-  "sp_block_list_sites",
-] as const;
+const TABLES = ["sp_focus_state", "sp_focus_settings", "sp_blocked_sites"] as const;
 
 let channel: RealtimeChannel | null = null;
 let channelFor: Db | null = null;
@@ -48,13 +44,20 @@ function blockedPage(): string {
   return browser.runtime.getURL("/blocked.html");
 }
 
+/** Where the lists are changed: never blocked, or there would be no way to take a site off. */
+async function plannerHost(): Promise<string | null> {
+  const connection = await getConnection();
+  return connection ? new URL(connection.appUrl).hostname : null;
+}
+
 /** Sends tabs that are already sitting on a blocked site to the block page. */
 async function redirectOpenTabs(patterns: readonly string[]): Promise<void> {
+  const planner = await plannerHost();
   const tabs = await browser.tabs.query({});
   await Promise.all(
     tabs.map(async (tab) => {
       if (!tab.id || !tab.url) return;
-      const pattern = blockedPatternFor(tab.url, patterns);
+      const pattern = blockedPatternFor(tab.url, patterns, planner);
       if (pattern)
         await browser.tabs
           .update(tab.id, { url: blockedUrlFor(tab.url, pattern, blockedPage()) })
@@ -98,24 +101,25 @@ async function installRules(patterns: readonly string[]): Promise<void> {
     return;
   }
   const plain = await unsupportedRegexes(patterns);
+  const planner = await plannerHost();
   try {
     await browser.declarativeNetRequest.updateDynamicRules({
       removeRuleIds,
-      addRules: buildRules(patterns, blockedPage(), plain) as unknown as DnrRules,
+      addRules: buildRules(patterns, blockedPage(), plain, planner) as unknown as DnrRules,
     });
   } catch (err) {
     console.warn("[stellar] regex rules refused; blocking with plain filters", err);
     await browser.declarativeNetRequest.updateDynamicRules({
       removeRuleIds,
-      addRules: buildRules(patterns, blockedPage(), "all") as unknown as DnrRules,
+      addRules: buildRules(patterns, blockedPage(), "all", planner) as unknown as DnrRules,
     });
   }
 }
 
 /**
- * Makes the browser match the cached state: redirect rules while a focus phase
- * blocks, none otherwise; the toolbar icon; and an alarm that lifts the block exactly
- * when a running phase ends, so it works with no network at all.
+ * Makes the browser match the cached state: redirect rules for what is blocked now; the toolbar
+ * icon; and an alarm that opens the focus list exactly when a running phase ends, so it works with
+ * no network at all.
  */
 export async function apply(snapshot: Snapshot | null = null): Promise<void> {
   const current = snapshot ?? (await getSnapshot());
@@ -154,7 +158,7 @@ function subscribe(db: Db, userId: string, deviceId: string | null): void {
   // Site deletions carry no user_id, so listen for them unfiltered.
   ch = ch.on(
     "postgres_changes",
-    { event: "DELETE", schema: "public", table: "sp_block_list_sites" },
+    { event: "DELETE", schema: "public", table: "sp_blocked_sites" },
     () => schedule(),
   );
   ch.subscribe((status) => {
@@ -180,6 +184,12 @@ function schedule(): void {
   }, 120);
 }
 
+async function signOut(): Promise<void> {
+  await setStatus("needs_passcode");
+  await setSnapshot(signedOut(await getSnapshot()));
+  await apply();
+}
+
 /** Fetches the current state and applies it. Safe to call on every wake. */
 export function resync(): Promise<void> {
   if (resyncing) return resyncing;
@@ -187,7 +197,9 @@ export function resync(): Promise<void> {
     try {
       const link = await getClient();
       if (!link) {
-        // Not linked: "disconnected" is the default, so nothing is written to storage.
+        // Not linked: "disconnected" is the default, so nothing is written to storage. What a sync
+        // wrote while this browser was being disconnected goes, or its sites would stay blocked.
+        await setSnapshot(null);
         await apply(null);
         return;
       }
@@ -202,11 +214,8 @@ export function resync(): Promise<void> {
         return;
       }
       if (error || !data.session) {
-        // The session is really gone (revoked, signed out everywhere). Without it the timer
-        // cannot be followed any more, so a cached "paused focus" must not block for ever.
-        await setStatus("needs_passcode");
-        await setSnapshot(null);
-        await apply(null);
+        // The session is really gone (revoked, signed out everywhere).
+        await signOut();
         return;
       }
       try {
@@ -217,9 +226,7 @@ export function resync(): Promise<void> {
         subscribe(db, connection.userId, connection.deviceId);
       } catch (err) {
         if (isAuthFailure(err) && !isOffline(err)) {
-          await setStatus("needs_passcode");
-          await setSnapshot(null);
-          await apply(null);
+          await signOut();
           return;
         }
         await setStatus("offline");

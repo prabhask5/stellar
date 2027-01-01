@@ -9,7 +9,7 @@ export interface ChipProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   ref?: Ref<HTMLButtonElement>;
 }
 
-/** Pill-ish button used for quick-add options, weekday toggles and block-list toggles. */
+/** Pill-ish button used for quick-add options and weekday toggles. */
 export function Chip({
   active,
   icon,

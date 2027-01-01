@@ -26,7 +26,7 @@ import { focusStats } from "@/lib/client/data/focus-stats";
 import { SAMPLE_BLOCKING, SAMPLE_FOCUS } from "@/lib/client/data/sample";
 import { useCollection, useFocus, useWaiting } from "@/lib/client/data/hooks";
 import { usePush } from "@/lib/client/use-push";
-import { BlockingCard } from "./blocking";
+import { BlockLists } from "./blocking";
 import { FocusSettingsSheet } from "./settings-sheet";
 import { FocusStats } from "./stats";
 import { PhaseStrip, TimerControls, TimerFace } from "./timer";
@@ -42,22 +42,16 @@ const RANGES = [
 export function FocusPage() {
   const loaded = useFocus();
   const focus = loaded ?? SAMPLE_FOCUS;
-  const blockLists = useCollection("sp_block_lists");
-  const blockSites = useCollection("sp_block_list_sites");
+  const blocked = useCollection("sp_blocked_sites");
   const log = useCollection("sp_focus_sessions");
   const stats = useQuery({ ...focusStats, enabled: loaded !== undefined });
   // Until all of it is known the page has its shape already, but nothing in it can be pressed.
   // The timer does not wait for its chart when counting it fails.
   const waiting = useWaiting(
     !loaded,
-    blockLists.loading ||
-      blockSites.loading ||
-      log.loading ||
-      (stats.isLoading && stats.failureCount === 0),
+    blocked.loading || log.loading || (stats.isLoading && stats.failureCount === 0),
   );
-  const { lists, sites } = waiting
-    ? SAMPLE_BLOCKING
-    : { lists: blockLists.rows, sites: blockSites.rows };
+  const sites = waiting ? SAMPLE_BLOCKING : blocked.rows;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [range, setRange] = useState<"7" | "30">("7");
@@ -198,7 +192,7 @@ export function FocusPage() {
             <TimerControls state={state} />
           </div>
           <div className="sp-fade mt-[30px]">
-            <BlockingCard state={state} settings={focus.settings} lists={lists} sites={sites} />
+            <BlockLists state={state} settings={focus.settings} sites={sites} />
             <div className="sp-on-sky mt-3 flex justify-center gap-2">
               <Chip icon={<SlidersIcon size={16} />} onClick={() => setSettingsOpen(true)}>
                 Timer settings

@@ -63,7 +63,7 @@ This document explains every part at the level of real names. The rules for chan
 - **The web app** (`apps/web`): Next.js App Router, React, TanStack Query, Tailwind v4. Pages are static shells with no server-rendered data, so all of them can be precached. They are drawn once, when the app is built, so nothing in them may come from the day or the hour: `useToday` gives a fixed day until the browser has taken the page over. The server side is the setup, authentication, a thin REST facade (`/api/v1`), migrations and one scheduler loop.
 - **The browser** talks to Supabase **directly** (PostgREST, RPC, Realtime) with a short-lived access token; Row Level Security is the guard. Everything is optimistic: the cache changes first, and an outbox in IndexedDB sends the change.
 - **Supabase** is the owner's own: Postgres holds the rules (constraints, triggers, RPC functions), GoTrue the one hidden user, Realtime the live sync.
-- **Stellar Focus** (`apps/extension`) is a Manifest V3 extension (WXT) that shows the shared timer and blocks sites with `declarativeNetRequest` while a focus phase runs.
+- **Stellar Focus** (`apps/extension`) is a Manifest V3 extension (WXT) that shows the shared timer and blocks the sites of the two block lists with `declarativeNetRequest`.
 - **The universe** (`packages/universe`) is a WebGL2 galaxy drawn in a worker behind the interface.
 
 **Tech stack:** TypeScript ~6.0, Node 24 in the image (22.18+ for development), pnpm workspaces and Turborepo, Next.js (App Router, standalone output), React, TanStack Query, zod, Tailwind CSS v4, Motion, `@supabase/supabase-js` and `@supabase/ssr`, `idb-keyval`, Serwist (service worker), `@node-rs/argon2`, WXT for the extension, a hand-written WebGL2 renderer, Vitest, Playwright, Selenium with geckodriver. Supabase: Postgres 15, GoTrue, PostgREST, Realtime.
@@ -90,24 +90,24 @@ The database decides; the TypeScript mirrors it for instant UI. Every object is 
 
 All tables have `user_id` (default `auth.uid()`, cascading from `auth.users`), `created_at` and `updated_at` (set by a trigger). Ordered tables use `sort_order double precision`: a reorder writes one row with the midpoint of its neighbours, and `sp_rebalance` respaces a list when a gap runs out.
 
-| Table                                   | Holds                                                                                                |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `sp_tasks`, `sp_task_lists`             | Tasks (name, description, due date/time, list, completed) and their lists; soft delete               |
-| `sp_goals`, `sp_goal_lists`             | Todo and progress goals (current/total amount, unit) in lists; soft delete                           |
-| `sp_events`                             | Upcoming events: name, emoji, date, optional time; hard delete                                       |
-| `sp_routines`, `sp_routine_logs`        | Routine templates and per-day results (`routine_id`, `date`); hard delete                            |
-| `sp_focus_state`, `sp_focus_settings`   | One row each per owner: the timer and its settings (incl. `active_block_list_ids`)                   |
-| `sp_focus_sessions`                     | One row per finished or abandoned phase                                                              |
-| `sp_block_lists`, `sp_block_list_sites` | Block lists (soft delete) and their normalised domain patterns (hard delete)                         |
-| `sp_settings`                           | Time zone, week start, birthdate, lifespan, quality tier, lock timeout, the sky's switches           |
-| `sp_quotes`                             | Built-in and the owner's quotes                                                                      |
-| `sp_devices`, `sp_auth_events`          | Signed-in devices, each with its `star`, and the sign-in log                                         |
-| `sp_api_tokens`                         | API tokens: a name, the first characters, a hash and the token's device. Only the server can read it |
-| `sp_push_subscriptions`                 | Web push endpoints                                                                                   |
-| `sp_apple_tokens`                       | An iPhone app's tokens for Apple's push service: notifications and Live Activities                   |
-| `sp_tombstones`                         | Ids of hard-deleted rows, so delta sync can report them                                              |
-| `sp_applied_ops`                        | Operation ids of goal increments already applied (idempotency)                                       |
-| `sp_schema_version`                     | Applied migration versions                                                                           |
+| Table                                 | Holds                                                                                                |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `sp_tasks`, `sp_task_lists`           | Tasks (name, description, due date/time, list, completed) and their lists; soft delete               |
+| `sp_goals`, `sp_goal_lists`           | Todo and progress goals (current/total amount, unit) in lists; soft delete                           |
+| `sp_events`                           | Upcoming events: name, emoji, date, optional time; hard delete                                       |
+| `sp_routines`, `sp_routine_logs`      | Routine templates and per-day results (`routine_id`, `date`); hard delete                            |
+| `sp_focus_state`, `sp_focus_settings` | One row each per owner: the timer and its settings (incl. the switches of the block lists)           |
+| `sp_focus_sessions`                   | One row per finished or abandoned phase                                                              |
+| `sp_blocked_sites`                    | The websites of both block lists (`list`: `focus` or `nuclear`), as normalised domains; hard delete  |
+| `sp_settings`                         | Time zone, week start, birthdate, lifespan, quality tier, lock timeout, the sky's switches           |
+| `sp_quotes`                           | Built-in and the owner's quotes                                                                      |
+| `sp_devices`, `sp_auth_events`        | Signed-in devices, each with its `star`, and the sign-in log                                         |
+| `sp_api_tokens`                       | API tokens: a name, the first characters, a hash and the token's device. Only the server can read it |
+| `sp_push_subscriptions`               | Web push endpoints                                                                                   |
+| `sp_apple_tokens`                     | An iPhone app's tokens for Apple's push service: notifications and Live Activities                   |
+| `sp_tombstones`                       | Ids of hard-deleted rows, so delta sync can report them                                              |
+| `sp_applied_ops`                      | Operation ids of goal increments already applied (idempotency)                                       |
+| `sp_schema_version`                   | Applied migration versions                                                                           |
 
 ### Semantics that bite
 
@@ -115,7 +115,7 @@ All tables have `user_id` (default `auth.uid()`, cascading from `auth.users`), `
 - **Goals.** Todo progress is 0 or 1; progress goals are `min(current / total, 1)` and complete themselves when `current >= total` (a trigger). A list's progress is the mean over its goals. Increments are sent as **deltas with an operation id** (`sp_goal_increment`, recorded in `sp_applied_ops`), so offline increments from several devices add up and a replay applies once. Over 100% is display only (`goalOver`, up to 3×).
 - **Routines.** Day instances are **computed, not stored** (`isScheduled` in `recurrence.ts`, `sp__scheduled` in SQL); only results are stored. **Editing rewrites history:** logs on days no longer scheduled are deleted, and a change of type or total resets the remaining logs. Deleting is a hard delete that cascades to the logs and writes tombstones. A day's completion is the mean progress of its instances; a streak counts consecutive completed scheduled days back from today, and an unfinished today doesn't break it.
 - **Events.** The countdown (`countdown.ts`) counts calendar years and months, then weeks and days, then the clock; on the last day it counts real time so it reaches zero exactly.
-- **Soft vs hard delete.** Tasks, goals and the three kinds of list soft-delete (`deleted_at`, purged after 30 days by the scheduler). Routines, routine logs, block sites, quotes and events hard-delete and leave tombstones.
+- **Soft vs hard delete.** Tasks, goals and their lists soft-delete (`deleted_at`, purged after 30 days by the scheduler). Routines, routine logs, blocked sites, quotes and events hard-delete and leave tombstones.
 - **Who changed it.** Everything the owner can change carries `changed_by`, and so does the tombstone of a row that is deleted for good: the device behind the row's last change. A trigger reads it from the caller's token (`sp__device()`: the token's session, looked up in `sp_devices`), so no client has to say it and none can say it wrongly. It is null for the server's own work.
 - **The database knows nothing about the universe.** Migration 0011 dropped the old progression (a stardust ledger, eras, scoring triggers) and 0013 the last function that served the old scene. Earlier migrations still create them; they run in order and end with nothing. A device's `star` is only a small number, the lowest no other signed-in device holds; what it looks like is the clients' business.
 
@@ -174,7 +174,7 @@ Nothing the owner wrote is thrown away in silence. `lib/client/kept.ts` stores, 
 
 ## Realtime
 
-`apps/web/lib/client/realtime.ts` opens **one** authenticated channel, `sp:<userId>`, subscribed to Postgres changes on the tables in `REALTIME_TABLES` (the timer, its settings, block lists and sites, tasks, goals, routines, logs, events, settings, quotes) filtered to the owner, plus Presence, which says which devices are here (their stars are lit). A device with an API token is there by way of the server (see [The live stream](#the-live-stream)).
+`apps/web/lib/client/realtime.ts` opens **one** authenticated channel, `sp:<userId>`, subscribed to Postgres changes on the tables in `REALTIME_TABLES` (the timer, its settings, blocked sites, tasks, goals, routines, logs, events, settings, quotes) filtered to the owner, plus Presence, which says which devices are here (their stars are lit). A device with an API token is there by way of the server (see [The live stream](#the-live-stream)).
 
 - **Which device did it.** Every row carries `changed_by`. A change by another device goes through `lib/client/light/remote.ts`: it plays in the sky out of that device's star (as what it means, a task done or a goal moved on, or else as `changed`, at most two a second), and if its row is on the screen a light falls onto it first and the row changes as it lands.
 
@@ -235,7 +235,7 @@ There are no accounts: one owner, one passcode.
 - **Versioned writes.** `sp_timer_replay([{action, version, at}])`, and `sp_timer_action(action, expected_version, at)` for one, are the only writers of `sp_focus_state` and `sp_focus_sessions` (both select-only for the owner). It locks the owner's row (`for update`), checks the version, applies the transition and increments the version. A stale write returns `version_conflict`, so several devices advancing at once is harmless: exactly one wins. A press more than 5 s old counts from when it was; a phase that the scheduler ended although it had been paused, skipped or left before that is taken back.
 - **Clients act first.** The client applies the action to its cache, emits its cosmic event, sends the operation, and reconciles with the server's answer.
 - **Advancing.** The server scheduler is the authoritative advancer; clients also send a fallback `advance` when a phase they display runs out. An advancer at most 10 s late (`ADVANCE_GRACE_MS`) starts the next phase exactly at the boundary, so a slow tick doesn't shorten or stretch the next phase.
-- **Blocking rule.** Blocking is active iff `phase = 'focus'` and the status is `running` or `paused`. **Blocks stay on while a focus phase is paused**; breaks, `awaiting` and `idle` unblock. There is no bypass.
+- **Blocking rule.** There are two lists of websites, each with a switch in `sp_focus_settings`. The **nuclear list** is blocked all the time. The **focus list** is blocked iff `phase = 'focus'` and the status is `running` or `paused`. **Blocks stay on while a focus phase is paused**; breaks, `awaiting` and `idle` unblock. There is no bypass. `sp__blocking` answers with both (`patterns` for focus, `always`); its `lists` is only for a Stellar Focus from before 1.5. Stellar Focus never blocks the planner's own host, also when a pattern covers it: that is where a site is taken off again.
 
 **The scheduler** (`lib/server/scheduler.ts`) is one `setInterval` every 2 s in the server process, guarded against overlapping a slow tick. Each tick calls `sp_scheduler_tick()`, which advances every due timer and returns each completed phase exactly once; for each, the server sends one web push ("Focus done, take a short break"). Once a day it calls `sp_purge_deleted()` to purge soft-deleted rows older than 30 days. Errors are logged once, not every 2 s.
 
@@ -279,10 +279,10 @@ There are no accounts: one owner, one passcode.
 
 - **Connect**: instance URL → `GET /api/v1/instance` → passcode → `POST /api/v1/auth/passcode` with `kind: "extension"`, which returns tokens.
 - **No state in memory**, because a Manifest V3 background can be stopped at any moment: connection, session and the last snapshot are in `storage.local`. It re-syncs on install, browser start, a 30-second alarm, `online`, popup or block-page open and every Realtime event, reading everything in one call (`sp_focus_get`).
-- **Blocking** uses dynamic `declarativeNetRequest` redirect rules, one per blocked domain. `domainRegex()` matches a top-level navigation to the domain or any subdomain, over http or https, including the fully qualified form with a trailing dot (`youtube.com.`), and `regexSubstitution` carries the original URL to the block page, which opens it by itself when the phase ends. Chrome allows 1,000 regex rules, so past 900 domains, or for a domain whose regex the browser refuses, a plain `urlFilter` rule is used instead. An update replaces all rules at once (all-or-nothing), so one refused rule falls back rather than leaving nothing blocked. Tabs already open on a blocked site are redirected.
-- **Offline**: a running focus phase blocks until its cached end time, and an alarm lifts the block exactly then; a paused one blocks until a state change arrives. A session that is really gone (not merely offline) clears the cached state.
+- **Blocking** uses dynamic `declarativeNetRequest` redirect rules, one per blocked domain. `domainRegex()` matches a top-level navigation to the domain or any subdomain, over http or https, including the fully qualified form with a trailing dot (`youtube.com.`), and `regexSubstitution` carries the original URL to the block page, which opens it by itself once it is no longer blocked. `decide()` puts the two lists together: what is on the nuclear one has no end. Chrome allows 1,000 regex rules, so past 900 domains, or for a domain whose regex the browser refuses, a plain `urlFilter` rule is used instead. An update replaces all rules at once (all-or-nothing), so one refused rule falls back rather than leaving nothing blocked. Tabs already open on a blocked site are redirected.
+- **Offline**: a running focus phase blocks until its cached end time, and an alarm lifts the block exactly then; a paused one blocks until a state change arrives. The nuclear list stays blocked. A session that is really gone (not merely offline) clears the cached timer and the focus list; the nuclear list stays until the owner signs in again or disconnects the browser (`signedOut()`).
 - **The toolbar icon** is drawn (`OffscreenCanvas` → `action.setIcon`): a planet when ready, a gold ring that empties with the focus phase, the same ring in lilac for a break, an empty orbit when not connected. No number; the minutes are in its title. It is redrawn on every sync, so at least every 30 seconds.
-- **The block page** has no way through. It loads the planner's engine (`universe-worker.js`, the same file, in the extension's own package) after its first paint and puts the galaxy's core behind the ring. When it sees the block lift, the light bursts past the edge and, 2.8 s later and only while somebody is looking, it goes back to the page that was wanted. One page is opened by itself at most once in 15 s, so a rule that is still in place cannot make a loop.
+- **The block page** has no way through. It loads the planner's engine (`universe-worker.js`, the same file, in the extension's own package) after its first paint and puts the galaxy's core behind the ring. For a site on the nuclear list, which has no end to count to, a black hole stands in the timer's place (CSS only: its gas is painted once and turned), and draws itself in when the site is taken off. When it sees the block lift, the light bursts past the edge and, 2.8 s later and only while somebody is looking, it goes back to the page that was wanted. One page is opened by itself at most once in 15 s, so a rule that is still in place cannot make a loop.
 - **Firefox**: add-on id `stellar-focus@stellar.local`, minimum version 140, `data_collection_permissions: authenticationInfo`. Host permissions are optional there, so the popup asks for them on connect. `wxt zip` also builds the sources archive Mozilla's reviewers need.
 - The web build copies both zips into `apps/web/public/extension/`, so every instance serves its own extension.
 
@@ -491,7 +491,7 @@ End-to-end tests run **with animations on**, because reduced motion once hid a n
 - **Echo**: the Realtime notification of one's own write.
 - **Phase**: a focus period or a break; **round**: one focus phase and its break.
 - **Advance**: moving a timer from a finished phase to the next.
-- **Block list**: a named set of domains blocked during focus phases.
+- **Focus block list**, **Nuclear block list**: the two sets of domains that are blocked, during focus phases and all the time.
 - **Tier**: a quality level of the universe (Low, Balanced, High; Auto picks).
 - **Cosmic event**: a momentary effect in the galaxy for an action.
 - **Tombstone**: the id of a hard-deleted row, kept for delta sync.

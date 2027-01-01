@@ -1,7 +1,6 @@
 import type {
   CountdownEvent,
-  BlockList,
-  BlockListSite,
+  BlockedSite,
   FocusSession,
   Goal,
   GoalList,
@@ -197,17 +196,14 @@ export function sampleData(): [QueryKey, unknown][] {
   }
 
   // ── focus ────────────────────────────────────────────────────────────────
-  const blockLists: BlockList[] = [
-    { ...base, id: id(), name: "Social", emoji: "📵", sort_order: 1, deleted_at: null },
-  ];
-  const sites: BlockListSite[] = ["youtube.com", "reddit.com", "x.com", "instagram.com"].map(
-    (pattern) => ({
-      ...base,
-      id: id(),
-      block_list_id: blockLists[0]!.id,
-      pattern,
-    }),
-  );
+  const sites: BlockedSite[] = [
+    ...["youtube.com", "x.com", "instagram.com", "news.ycombinator.com"].map(
+      (pattern) => ["focus", pattern] as const,
+    ),
+    ...["tiktok.com", "reddit.com", "twitch.tv", "netflix.com", "discord.com"].map(
+      (pattern) => ["nuclear", pattern] as const,
+    ),
+  ].map(([list, pattern]) => ({ ...base, id: id(), list, pattern }));
   const minutesByDay = [50, 75, 0, 100, 25, 50, 25];
   const sessions: FocusSession[] = minutesByDay.flatMap((minutes, back) =>
     Array.from({ length: minutes / 25 }, (_, k): FocusSession => ({
@@ -248,7 +244,8 @@ export function sampleData(): [QueryKey, unknown][] {
       rounds_before_long: 4,
       auto_start_breaks: false,
       auto_start_focus: false,
-      active_block_list_ids: [blockLists[0]!.id],
+      focus_list_on: true,
+      nuclear_list_on: true,
     },
   };
   // The second of today's was ended early.
@@ -318,8 +315,7 @@ export function sampleData(): [QueryKey, unknown][] {
     [keys.table("sp_goals"), goals],
     [keys.table("sp_routines"), routines],
     [keys.table("sp_routine_logs"), logs],
-    [keys.table("sp_block_lists"), blockLists],
-    [keys.table("sp_block_list_sites"), sites],
+    [keys.table("sp_blocked_sites"), sites],
     [keys.table("sp_quotes"), quotes],
     [keys.table("sp_events"), events],
     [keys.table("sp_focus_sessions"), sessions],

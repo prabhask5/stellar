@@ -203,14 +203,8 @@ export async function fetchCollection<T extends CollectionTable>(
         onRows,
       );
     }
-    case "sp_block_lists":
-      return fetchAll(
-        db.from("sp_block_lists").select("*", how).is("deleted_at", null),
-        ["id"],
-        onRows,
-      );
-    case "sp_block_list_sites":
-      return fetchAll(db.from("sp_block_list_sites").select("*", how), ["id"], onRows);
+    case "sp_blocked_sites":
+      return fetchAll(db.from("sp_blocked_sites").select("*", how), ["id"], onRows);
     case "sp_quotes":
       return fetchAll(db.from("sp_quotes").select("*", how), ["id"], onRows);
     case "sp_events":
@@ -303,8 +297,7 @@ export const TABLES: readonly CollectionTable[] = [
   "sp_events",
   "sp_quotes",
   "sp_focus_sessions",
-  "sp_block_lists",
-  "sp_block_list_sites",
+  "sp_blocked_sites",
 ];
 
 /** Has a collection in the cache, from the cache if it is fresh. */
@@ -542,10 +535,6 @@ function refreshAfter(op: QueuedOp["op"]): void {
     if (op.table === "sp_task_lists") reloadFromServer("sp_tasks");
     if (op.table === "sp_goal_lists") reloadFromServer("sp_goals");
     if (op.table === "sp_routines") reloadFromServer("sp_routine_logs");
-    if (op.table === "sp_block_lists") {
-      reloadFromServer("sp_block_list_sites");
-      reloadFocus();
-    }
   } else if (op.kind === "log") {
     reloadFromServer("sp_routine_logs");
     reloadFromServer("sp_routines");

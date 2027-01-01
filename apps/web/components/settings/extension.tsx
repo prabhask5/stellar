@@ -67,8 +67,8 @@ export function Extension() {
   return (
     <>
       <Say>
-        Stellar Focus shows the same timer in your browser, and blocks distracting sites while a
-        focus phase runs. It stays in sync with every other device.
+        Stellar Focus shows the same timer in your browser, and keeps the sites on your two block
+        lists closed. It stays in sync with every other device.
       </Say>
       {PACKAGES.map((p) => (
         <section key={p.id} className="glass mb-3.5 rounded-list p-4" aria-label={p.name}>

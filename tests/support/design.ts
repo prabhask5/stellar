@@ -7,6 +7,9 @@ import { fromRoot } from "./paths.ts";
 
 export const DESIGN = "http://design.test/";
 
+/** What app and design say by the hour (`greetingFor`). */
+export const GREETINGS = /"Good (?:night|morning|evening)"/g;
+
 /** Serves the design to this page, with the app's own copy of its typeface. */
 export async function serveDesign(page: Page): Promise<void> {
   const types: Record<string, string> = {
@@ -22,10 +25,10 @@ export async function serveDesign(page: Page): Promise<void> {
         body: readFileSync(fromRoot("packages/ui-tokens/fonts/inter-latin.woff2")),
       });
     // Without a sky both take their light from the same place: where the starfield is brightest.
-    // And before five in the morning the app says good night (`greetingFor`), which moves the letters.
+    // And it says good afternoon at every hour, as the app does here (`sameGreeting` in design.spec.ts).
     const body = readFileSync(fromRoot(`tests/design/${path}`), "utf8")
       .replace("core = { x: 0.5, y: 0.3 }", "core = { x: 0.62, y: 0.3 }")
-      .replace('h < 5 ? "Good evening"', 'h < 5 ? "Good night"');
+      .replace(GREETINGS, '"Good afternoon"');
     return route.fulfill({
       contentType: types[path.split(".").pop() ?? ""] ?? "text/plain",
       body,
@@ -208,28 +211,16 @@ export async function seedDesign(db: pg.Client, owner: string): Promise<void> {
   await session(-1, 11, 5, 63, true);
   await session(-1, 16, 40, 12, false);
   for (const [i, minutes] of WEEK.slice(0, 5).entries()) await session(i - 6, 9, 0, minutes, true);
-  const active: string[] = [];
-  for (const [i, [emoji, name, n]] of (
-    [
-      ["💬", "Social", 4],
-      ["📰", "News", 6],
-    ] as const
-  ).entries()) {
-    const list = await q(
-      "insert into sp_block_lists (user_id, name, emoji, sort_order) values ($1, $2, $3, $4) returning id",
-      [owner, name, emoji, i + 1],
-    );
-    active.push(list);
+  for (const [list, name, n] of [
+    ["focus", "a", 4],
+    ["nuclear", "c", 5],
+  ] as const)
     for (let s = 0; s < n; s++)
-      await q(
-        "insert into sp_block_list_sites (user_id, block_list_id, pattern) values ($1, $2, $3)",
-        [owner, list, `${name.toLowerCase()}${s}.example.com`],
-      );
-  }
-  await q("update sp_focus_settings set active_block_list_ids = $2 where user_id = $1", [
-    owner,
-    active,
-  ]);
+      await q("insert into sp_blocked_sites (user_id, list, pattern) values ($1, $2, $3)", [
+        owner,
+        list,
+        `${name}${s}.example`,
+      ]);
   const life = new Date(now);
   life.setDate(life.getDate() - Math.round(0.36 * 85 * 365.25));
   await q(

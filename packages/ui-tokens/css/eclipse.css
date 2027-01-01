@@ -300,6 +300,37 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 
+/* The two block lists. Gold while it is for focus, lilac on a break, ember for the one that is
+   always blocked, gray for one that is switched off. */
+[data-tone] {
+  --tone: var(--sp-text-secondary);
+  --tone-text: var(--sp-text-secondary);
+  --tone-soft: var(--sp-fill-subtle);
+  --tone-line: var(--sp-separator);
+  --tone-wash: transparent;
+}
+[data-tone="focus"] {
+  --tone: var(--sp-accent);
+  --tone-text: #fbd793;
+  --tone-soft: var(--sp-accent-soft);
+  --tone-line: var(--sp-accent-line);
+  --tone-wash: rgba(246, 199, 110, 0.15);
+}
+[data-tone="break"] {
+  --tone: var(--sp-lilac);
+  --tone-text: #d3cbff;
+  --tone-soft: rgba(185, 173, 255, 0.13);
+  --tone-line: rgba(185, 173, 255, 0.36);
+  --tone-wash: rgba(157, 140, 255, 0.2);
+}
+[data-tone="nuclear"] {
+  --tone: var(--sp-ember);
+  --tone-text: #ffc9b3;
+  --tone-soft: var(--sp-ember-soft);
+  --tone-line: var(--sp-ember-line);
+  --tone-wash: rgba(255, 122, 85, 0.2);
+}
+
 /* The passcode: its dots, and the keys they light up from. */
 .sp-passcode-dot {
   width: 14px;

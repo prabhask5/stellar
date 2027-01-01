@@ -460,26 +460,17 @@ export const beginnings: Journey = {
       hold: 800,
     },
     {
-      says: "A list of what distracts you.",
+      says: "What distracts you goes on a list.",
       does: async (h) => {
-        await h.tap("Edit lists");
+        await h.tap("Add sites, Focus block list");
         await sheetOpen(h);
-        await h.wait(700);
-        await h.tap("New block list");
-        await sheetOpen(h);
-        await h.type("Name", "News");
-        await submit(h);
-        await h.until(() => document.querySelectorAll('[role="dialog"]').length < 2);
       },
-      hold: 900,
+      hold: 1500,
     },
     {
-      says: "Nothing in it. Then a site, and the same one once more.",
+      says: "A site, and the same one once more.",
       does: async (h) => {
-        const field = { css: '[data-testid="block-list"] textarea' };
-        if (!document.querySelector(field.css))
-          await h.tap({ css: '[data-testid="block-list"] button' });
-        await h.wait(1500);
+        const field = { css: '[data-testid="sites-editor"] textarea' };
         for (let i = 0; i < 2; i++) {
           await h.type(field, "news.example.com");
           await h.leave();

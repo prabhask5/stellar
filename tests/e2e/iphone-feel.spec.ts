@@ -183,31 +183,40 @@ test.describe("iPhone feel", () => {
     await page.goto("/demo/tasks?tab=lists");
     await hydrated(page);
     await arrived(page);
+    // Its clock is turned by hand, 20 ms a frame: where a busy machine leaves few frames, WebKit answers
+    // for one of them with the place of an earlier one, and the sheet seems to fall back.
     const way = await page
       .getByTestId("list-card")
       .first()
       .getByRole("button", { name: /^Open/ })
-      .evaluate(
-        (el: HTMLElement) =>
-          new Promise<{ top: number; width: number; height: number }[]>((resolve) => {
-            const seen: { top: number; width: number; height: number }[] = [];
-            const began = performance.now();
-            el.click();
-            const look = () => {
-              const sheet = document.querySelector("[role=dialog]");
-              if (sheet) {
-                const { top, width, height } = sheet.getBoundingClientRect();
-                seen.push({ top, width: Math.round(width), height: Math.round(height) });
-              }
-              const rests = sheet?.getAnimations().every((a) => a.playState !== "running");
-              if ((sheet && rests) || performance.now() - began > 4000) resolve(seen);
-              else requestAnimationFrame(look);
-            };
-            look();
-          }),
-      );
+      .evaluate(async (el: HTMLElement) => {
+        const frame = () => new Promise(requestAnimationFrame);
+        el.click();
+        let rise: Animation | undefined;
+        for (const began = performance.now(); !rise && performance.now() - began < 4000;) {
+          rise = document.querySelector("[role=dialog]")?.getAnimations()[0];
+          if (!rise) await frame();
+        }
+        if (!rise) return [];
+        rise.pause();
+        const seen: { top: number; width: number }[] = [];
+        const ends = Number(rise.effect!.getComputedTiming().endTime);
+        for (let at = 0; at < ends; at += 20) {
+          rise.currentTime = at;
+          await frame();
+          const { top, width } = document.querySelector("[role=dialog]")!.getBoundingClientRect();
+          seen.push({ top, width: Math.round(width) });
+        }
+        rise.play();
+        await rise.finished;
+        return seen;
+      });
+    expect(way.length, "it comes up in many steps").toBeGreaterThan(20);
     expect(new Set(way.map((s) => s.width)).size, "it changes its width").toBe(1);
     const tops = way.map((s) => s.top);
+    expect(tops[0], "it begins below the screen").toBeGreaterThanOrEqual(
+      page.viewportSize()!.height,
+    );
     expect(
       [...tops].sort((a, b) => b - a),
       "it only goes up",
