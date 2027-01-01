@@ -55,6 +55,16 @@ public struct Glance: Codable, Hashable, Sendable {
   /// How many rounds until the long break.
   public let rounds: Int
   public let isLocked: Bool
+
+  /// With one task done: what a widget shows at once when its circle is pressed.
+  public func without(_ id: String) -> Glance {
+    guard let it = tasks.first(where: { $0.id == id }) else { return self }
+    return Glance(
+      today: today, zone: zone, tasks: tasks.filter { $0.id != id },
+      done: done + (it.day <= today ? 1 : 0), total: total, dates: dates,
+      firstWeekday: firstWeekday, weekStart: weekStart, month: month, wholeDays: wholeDays,
+      streak: streak, timer: timer, rounds: rounds, isLocked: isLocked)
+  }
 }
 
 extension Contents {

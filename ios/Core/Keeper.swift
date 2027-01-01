@@ -67,6 +67,8 @@ actor Keeper {
   private var marks: Row = [:]
   /// Rows that something of ours lies over: read again whenever the shelf is another.
   private var overlay: Set<Spot> = []
+  /// Counts the changes the server took.
+  private var takes = 0
 
   /// What the last pulls said of rows, and who changed them: for a change that waited while another device did, too.
   private var theirs: [Spot: Row] = [:]
@@ -168,7 +170,6 @@ actor Keeper {
 
   /// It is on the phone for good when this comes back.
   func act(_ changes: [Change]) async throws {
-    defer { deeds += 1 }
     do {
       try await inTurn {
         let before = await shelf.now
@@ -176,13 +177,13 @@ actor Keeper {
           if change.kind == Deeds.timer { adopted = nil }
           try await shelf.did(known(change, before))
         }
-        await absorb(spots(changes), deeds: 1)
+        deeds += 1
+        await absorb(spots(changes))
       }
     } catch {
       // What the store shows already is taken back.
       deeds += 1
       await say()
-      deeds -= 1
       throw error
     }
     await outbox?.now()
@@ -203,18 +204,16 @@ actor Keeper {
   }
 
   /// The shelf is another: these rows, and whatever something of ours lies or lay over, are read again and told.
-  private func absorb(_ more: Set<Spot>, deeds new: Int = 0) async {
+  private func absorb(_ more: Set<Spot>) async {
     let now = await shelf.now
     let left = Set(now.waiting.map(\.id))
     let no = Set(now.refused.map(\.change.id))
     let taken = waiting.filter { !left.contains($0.id) && !no.contains($0.id) }
     take(now)
     read(more.union(overlay), now)
-    overlay.formUnion(more.intersection(spots(now.waiting)))
     overlay.formUnion(spots(now.waiting))
-    deeds += new
+    takes += taken.count
     await say()
-    deeds -= new
     if !taken.isEmpty {
       sentSince += taken.count
       counted.write {
@@ -386,9 +385,7 @@ actor Keeper {
     case Deeds.timer: try await press(change, server)
     case Deeds.overdue:
       // After midnight others are overdue, and today is another day: then these alone, to the day it was.
-      let (_, offset) = (0, clock)
-      let today = Day.of(
-        Moment(Date(timeIntervalSinceNow: offset)), in: contents.preferences.zone)
+      let today = contents.today(now)
       if body["day"]?.text == today.text, !isLate {
         _ = try await server.ask("POST", "v1/tasks/postpone-overdue", [:], JSON.object([:]).data)
       } else {
@@ -421,7 +418,7 @@ actor Keeper {
         }
       }
       let query = (body["q"]?.object ?? [:]).compactMapValues(\.text)
-      _ = try await server.ask(method, path, query, sent?.data)
+      _ = try await server.ask(method, path, query, sent.flatMap { $0.isNull ? nil : $0.data })
     }
   }
 
@@ -566,8 +563,10 @@ actor Keeper {
   // MARK: Pulling
 
   private var pulling: Task<Void, any Error>?
-  private var pullsAgain = false
+  private var pulls = (begun: 0, ended: 0)
+  /// What the server's clock is ahead, in seconds.
   private var clock = 0.0
+  private var now: Moment { Moment(Date(timeIntervalSinceNow: clock)) }
 
   private func pull(ifNewer data: Data) async {
     if isWhole, isCaughtUp, overlay.isEmpty,
@@ -583,12 +582,13 @@ actor Keeper {
   @discardableResult
   func pull(_ asked: Arrival.Asked? = nil, anew: Bool = false) async -> Bool {
     guard account != nil, !isOver, !isStopped else { return false }
+    let wanted = pulls.begun + 1
     while let pulling {
-      pullsAgain = true
       _ = try? await pulling.value
-      if asked == nil, !anew, !pullsAgain { return isCaughtUp }
+      await Task.yield()
+      if asked == nil, !anew, pulls.ended >= wanted { return isCaughtUp }
     }
-    pullsAgain = false
+    pulls.begun += 1
     let task = Task { try await self.pullOnce(asked, anew: anew) }
     pulling = task
     var went = false
@@ -599,6 +599,7 @@ actor Keeper {
       if error as? Trouble == .signedOut { await stopped() }
     }
     pulling = nil
+    pulls.ended += 1
     isCaughtUp = went
     if went, reach.state == .unknown || reach.state == .notAnswering { await tell(.reach(.fine)) }
     return went
@@ -606,6 +607,7 @@ actor Keeper {
 
   private func pullOnce(_ given: Arrival.Asked?, anew: Bool) async throws {
     guard let server, hasSignal else { throw Trouble.noSignal }
+    let takes = takes
     let asked: Arrival.Asked
     if let given { asked = given } else { asked = await shelf.asks() }
     var query: [String: String] = [:]
@@ -620,10 +622,12 @@ actor Keeper {
       clock = there.date.timeIntervalSince(here)
       await tell(.clock(clock))
     }
-    try await arrived(pull, asked, isReset: pull.isReset || query.isEmpty)
+    try await arrived(pull, asked, takes: takes, isReset: pull.isReset || query.isEmpty)
   }
 
-  private func arrived(_ pull: Pull, _ asked: Arrival.Asked, isReset: Bool) async throws {
+  private func arrived(
+    _ pull: Pull, _ asked: Arrival.Asked, takes then: Int, isReset: Bool
+  ) async throws {
     guard !isOver else { throw CancellationError() }
     try await inTurn {
       let before = contents
@@ -687,8 +691,8 @@ actor Keeper {
         contents = Contents(await shelf.now)
       }
       await absorb(touched)
-      let now = await shelf.now
-      overlay = spots(now.waiting).union(now.isLanding ? overlay : [])
+      // (what was taken since this pull began still lies over its row)
+      if takes == then { overlay = spots(waiting) }
       if !had { await tell(.arriving(nil)) }
       let isFirst = isFirstPull
       isFirstPull = false
@@ -700,7 +704,7 @@ actor Keeper {
   private func elsewhere(_ before: Contents, _ pull: Pull, isMissed: Bool) async {
     let mine = marks["device"]?.text
     var changed: Set<String> = []
-    let events = before.sky(to: contents, now: Moment(Date(timeIntervalSinceNow: clock))) {
+    let events = before.sky(to: contents, now: now) {
       table, row in
       guard let by = pull.rows[table]?[row]?["changed_by"]?.text, by != mine else { return nil }
       return contents.devices[by]?.star ?? Star(0)
@@ -734,14 +738,12 @@ actor Keeper {
     return contents.devices[by]?.star
   }
   private func play(_ before: Contents, star: Star?) async {
-    let now = Moment(Date(timeIntervalSinceNow: clock))
     let events = before.timer.sky(to: contents.timer, star: star, now: now)
     if !events.isEmpty { await tell(.sky(events)) }
     await over(before.timer)
   }
   /// A phase ended by itself, a moment ago.
   private func over(_ before: FocusTimer) async {
-    let now = Moment(Date(timeIntervalSinceNow: clock))
     if let news = contents.news(after: before, now) { await tell(.news(news)) }
   }
 
