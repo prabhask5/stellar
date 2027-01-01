@@ -9,6 +9,7 @@ import type { Database } from "@stellar/db";
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { type KnownToken, knownToken, ownerAccessToken, TOKEN_PREFIX } from "./api-tokens";
+import { asked } from "./asked";
 import { getConfig, type ReadyConfig, requireConfig } from "./config";
 import { ApiError, isSecure } from "./http";
 import { AUTH_COOKIE, DEVICE_COOKIE } from "./supabase-cookie";
@@ -20,19 +21,6 @@ export type Db = SupabaseClient<Database>;
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 400;
 
 let admin: { key: string; client: Db } | null = null;
-
-/**
- * A 404 with a list in it is no answer of PostgREST's, which says what is missing. supabase-js makes it "no
- * rows, and all is well": to the server that would be a token that was stopped, so it is a failure here.
- */
-async function asked(...what: Parameters<typeof fetch>): Promise<Response> {
-  const answer = await fetch(...what);
-  if (answer.status !== 404) return answer;
-  const text = await answer.text();
-  return text.trimStart().startsWith("[")
-    ? Response.json({ message: "Supabase did not answer." }, { status: 502 })
-    : new Response(text, { status: 404, statusText: answer.statusText, headers: answer.headers });
-}
 
 /** Service-role client. Server only; bypasses RLS. */
 export function adminClient(
@@ -54,6 +42,7 @@ export function statelessClient(
 ): Db {
   return createClient<Database>(config.supabaseUrl, config.supabaseAnonKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: asked },
   });
 }
 
@@ -64,7 +53,7 @@ export function tokenClient(
 ): Db {
   return createClient<Database>(config.supabaseUrl, config.supabaseAnonKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { headers: { Authorization: `Bearer ${token}` } },
+    global: { fetch: asked, headers: { Authorization: `Bearer ${token}` } },
   });
 }
 
@@ -130,6 +119,7 @@ export async function cookieClient(
 ): Promise<Db> {
   const store = await cookies();
   return createServerClient<Database>(config.supabaseUrl, config.supabaseAnonKey, {
+    global: { fetch: asked },
     cookieOptions: {
       name: AUTH_COOKIE,
       httpOnly: true,
@@ -228,6 +218,7 @@ export async function authenticate(
     // Ask the auth server, which also rejects revoked sessions.
     const { data, error } = await statelessClient(config).auth.getUser(token);
     if (error) throw noSession(error);
+    if (!data.user.id) throw noSession(null);
     if (data.user.id !== config.ownerUserId) {
       throw new ApiError("unauthorized", "Your session has expired. Enter your passcode again.");
     }

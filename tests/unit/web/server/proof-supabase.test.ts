@@ -75,6 +75,8 @@ const server = http.createServer(async (req, res) => {
     if (how === "none") return say(404, []);
     if (how === "starting") return say(200, { status: "starting" });
     if (how === "odd") return say(200, [{ status: "starting" }]);
+    // A change that asks for no rows is told none.
+    if (method === "PATCH" && !req.headers.prefer?.includes("representation")) return say(204);
     return how === "gone" ? rows() : rows(row);
   };
   if (url.pathname === "/auth/v1/token") {
@@ -89,7 +91,7 @@ const server = http.createServer(async (req, res) => {
   }
   const device = { id: OTHER, auth_session_id: null };
   if (table === "sp_devices") return as(method === "GET" ? devices : takenOff, device);
-  if (table !== "sp_api_tokens") return method === "GET" ? rows() : say(201, []);
+  if (table !== "sp_api_tokens") return method === "POST" ? say(201) : rows();
   if (method === "POST")
     return rows({ ...token(), id: OTHER, hint: "sp_xxxx", created_at: token().last_used_at });
   return as(method === "GET" ? (looks.shift() ?? "there") : stuck, token());

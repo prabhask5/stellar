@@ -4,6 +4,7 @@ import type { APIRequestContext } from "@playwright/test";
 import { zSync } from "@stellar/shared";
 import { OPERATIONS } from "@stellar/shared/openapi";
 import {
+  asAHand,
   arrived,
   clearLockout,
   ensureConfigured,
@@ -242,12 +243,12 @@ test("Settings: a token is made, shown once, used and stopped", async ({
   await expect(asked).toContainText("Stop “My Shortcut”?");
   await expect(asked).toContainText("Whatever uses it is shut out at once.");
   // (Sooner, and there where "Stop it" was pressed, it is the second press of a double one: twice.ts.)
-  await page.waitForTimeout(450);
+  await asAHand(page);
   await asked.getByRole("button", { name: "Stay" }).click();
   await expect(asked).toHaveCount(0);
   await expect(list).toContainText("My Shortcut");
   await list.getByRole("button", { name: "Stop it: My Shortcut" }).click();
-  await page.waitForTimeout(450);
+  await asAHand(page);
   await asked.getByRole("button", { name: "Stop it" }).click();
   await expect(list).not.toContainText("My Shortcut");
   expect((await request.get(`${V1}/tasks`, { headers: bearer(token) })).status()).toBe(401);

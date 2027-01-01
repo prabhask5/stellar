@@ -5,8 +5,9 @@ import { appleTokensChanged } from "./apple-push";
 import { type ReadyConfig, requireConfig } from "./config";
 import { ApiError, clientIp } from "./http";
 import { endStreams, streamsAreOn } from "./live";
+import { quiet } from "./leaving";
 import { rateLimit } from "./rate-limit";
-import { rowsOf } from "./rows";
+import { away as tokensAway, rowsFrom, rowsOf } from "./rows";
 import { OWNER_EMAIL } from "./setup";
 import { adminClient, decodeJwt, statelessClient } from "./supabase";
 
@@ -25,13 +26,14 @@ const hashOf = (token: string) => createHash("sha256").update(token).digest("hex
 /** `asks`: the token that wants to know, which is marked. */
 export async function listTokens(asks?: string): Promise<ApiToken[]> {
   const config = requireConfig();
-  const { data, error } = await adminClient(config)
-    .from("sp_api_tokens")
-    .select(COLUMNS)
-    .eq("user_id", config.ownerUserId)
-    .order("created_at", { ascending: true });
-  if (error) throw new ApiError("upstream_error", error.message);
-  return data.map((row) => (row.id === asks ? { ...row, current: true } : row));
+  const rows = rowsFrom(
+    await adminClient(config)
+      .from("sp_api_tokens")
+      .select(COLUMNS)
+      .eq("user_id", config.ownerUserId)
+      .order("created_at", { ascending: true }),
+  );
+  return rows.map((row) => (row.id === asks ? { ...row, current: true } : row));
 }
 
 /** Makes a token. This is the only time it can be shown. */
@@ -49,30 +51,53 @@ export async function createToken(name: string): Promise<ApiTokenCreated> {
     .select(COLUMNS)
     .single();
   if (error) throw new ApiError("upstream_error", error.message);
+  // Else it would be shown, and open nothing.
+  if (typeof data.id !== "string") throw tokensAway();
   return { ...data, token };
 }
 
 /**
  * Whoever holds it is refused from the next request on. The device it had registered goes with
- * it, and with that its star and its push tokens. False when there is no such token.
+ * it, and with that its star and its push tokens. False when there is no such token. The token is the last
+ * to go, and the device's row keeps its place until then: asked again by either's id, the rest is done.
  */
 export async function revokeToken(id: string): Promise<boolean> {
   const config = requireConfig();
-  const rows = rowsOf(
-    await adminClient(config)
+  const admin = adminClient(config);
+  const [token] = rowsFrom(
+    await admin
+      .from("sp_api_tokens")
+      .select("id, device_id")
+      .eq("id", id)
+      .eq("user_id", config.ownerUserId),
+  );
+  if (!token) return false;
+  const device = token.device_id;
+  if (device) {
+    await quiet([device]);
+    rowsFrom(
+      await admin
+        .from("sp_devices")
+        .update({ revoked_at: new Date().toISOString() })
+        .eq("id", device)
+        .select("id"),
+    );
+  }
+  const [gone] = rowsFrom(
+    await admin
       .from("sp_api_tokens")
       .delete()
       .eq("id", id)
       .eq("user_id", config.ownerUserId)
-      .select("id, device_id"),
+      .select("id"),
   );
-  // It goes on working then, and nobody may take it for stopped.
-  if (!rows) throw tokensAway();
-  const [gone] = rows;
-  if (!gone) return false;
   endStreams(id);
-  if (gone.device_id) await forgetDevice(gone.device_id);
-  return true;
+  // (It is off the list by now: a row that stays behind is seen by nobody.)
+  if (device)
+    await forgetDevice(device).catch((error: unknown) =>
+      console.warn("[tokens] the row of a stopped token's device stays", error),
+    );
+  return gone !== undefined;
 }
 
 export interface KnownToken {
@@ -116,9 +141,6 @@ export async function knownToken(
   return { id: data.id, deviceId: data.device_id };
 }
 
-/** Not a 401: that tells an app that its token is dead, and only the database can say so. */
-export const tokensAway = () =>
-  new ApiError("upstream_error", "Could not reach Supabase. Try again in a moment.");
 /** How long such a look-up may take: others stand behind it (auth.ts). */
 const LOOK_MS = 3_000;
 
@@ -156,9 +178,11 @@ export async function registerDevice(tokenId: string, name: string): Promise<Dev
   const admin = adminClient(config);
   // One at a time: two calls that cross must not make two devices.
   return inTurn(async () => {
-    const token = await admin.from("sp_api_tokens").select("device_id").eq("id", tokenId).single();
-    if (token.error) throw new ApiError("upstream_error", token.error.message);
-    const known = token.data.device_id;
+    const [token] = rowsFrom(
+      await admin.from("sp_api_tokens").select("id, device_id").eq("id", tokenId),
+    );
+    if (!token) throw new ApiError("unauthorized", "That API token was stopped.");
+    const known = token.device_id;
     const row = { name, last_seen_at: new Date().toISOString(), revoked_at: null };
     const { data, error } = await (
       known
@@ -168,12 +192,20 @@ export async function registerDevice(tokenId: string, name: string): Promise<Dev
       .select(DEVICE)
       .single();
     if (error) throw new ApiError("upstream_error", error.message);
+    if (typeof data.id !== "string") throw tokensAway();
     if (!known) {
-      const linked = await admin
-        .from("sp_api_tokens")
-        .update({ device_id: data.id })
-        .eq("id", tokenId);
-      if (linked.error) throw new ApiError("upstream_error", linked.error.message);
+      const linked = rowsOf(
+        await admin
+          .from("sp_api_tokens")
+          .update({ device_id: data.id })
+          .eq("id", tokenId)
+          .select("id"),
+      );
+      if (!linked?.length) {
+        // Nobody's then, and the next call would make a second one.
+        await admin.from("sp_devices").delete().eq("id", data.id);
+        throw tokensAway();
+      }
       streamsAreOn(tokenId, data.id);
     }
     return { ...data, kind: data.kind as DeviceInfo["kind"], current: true };
@@ -184,8 +216,7 @@ export async function registerDevice(tokenId: string, name: string): Promise<Dev
 export async function forgetDevice(deviceId: string): Promise<void> {
   const config = requireConfig();
   const admin = adminClient(config);
-  const gone = rowsOf(await admin.from("sp_devices").delete().eq("id", deviceId).select("id"));
-  if (!gone) throw tokensAway();
+  rowsFrom(await admin.from("sp_devices").delete().eq("id", deviceId).select("id"));
   const session = sessions.get(deviceId);
   sessions.delete(deviceId);
   if (session) await admin.auth.admin.signOut(session.accessToken, "local").catch(() => {});
