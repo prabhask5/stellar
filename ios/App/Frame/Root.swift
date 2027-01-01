@@ -62,6 +62,8 @@ struct Root: View {
         ClosedPage(by: owner)
       } else if desk.before == .connect {
         ConnectPage(desk: desk).ignoresSafeArea(.keyboard).transition(.opacity)
+      } else if desk.planner.isBroken || desk.planner.isTooOld != nil {
+        BrokenPage(desk: desk).transition(.opacity)
       } else if desk.before == .arriving {
         ArrivingPage(desk: desk).transition(.opacity)
       } else {
@@ -116,6 +118,62 @@ private struct EdgeBack: View {
       )
       .accessibilityHidden(true)
       .ignoresSafeArea()
+  }
+}
+
+/// What is on the iPhone can't be opened: its disk is full, say, or a newer version of the app wrote it.
+private struct BrokenPage: View {
+  let desk: Desk
+  @State private var tries = false
+  var body: some View {
+    let waiting = desk.planner.isTooOld
+    VStack(spacing: 10) {
+      Text(waiting == nil ? "This page hit a problem" : "This app is older than your planner here")
+        .font(.system(.title2, weight: .semibold))
+        .accessibilityAddTraits(.isHeader)
+      Text(about(waiting)).font(.subheadline).foregroundStyle(Hue.label)
+      Group {
+        if waiting == nil {
+          Key("Try again", .main, waits: tries) {
+            tries = true
+            Task {
+              await desk.planner.opened()
+              tries = false
+            }
+          }
+        } else {
+          Key("Install the newer one", .main) { Updates.shared.install() }
+          Key("Go on without it") {
+            do { try desk.planner.startAnew() } catch {
+              desk.say("That did not work.", "Try it once more.")
+            }
+          }
+        }
+      }
+      .frame(maxWidth: 260).padding(.top, 8)
+    }
+    .multilineTextAlignment(.center)
+    .fixedSize(horizontal: false, vertical: true)
+    .foregroundStyle(Hue.text)
+    .skyShade()
+    .padding(.horizontal, 24)
+    .frame(maxHeight: .infinity)
+    .onAppear { desk.sky.go(.broken) }
+    .onDisappear { desk.sky.go(desk.spot) }
+    .accessibilityIdentifier("broken")
+  }
+  private func about(_ waiting: Int?) -> String {
+    guard let waiting else {
+      return
+        "What is on this iPhone can’t be read just now. Its disk may be full. Everything that was sent is safe on your server."
+    }
+    let kept =
+      waiting == 0
+      ? ""
+      : waiting == 1
+        ? " 1 change in it has not been sent yet. It is kept, and comes back with the newer one."
+        : " \(waiting) changes in it have not been sent yet. They are kept, and come back with the newer one."
+    return "A newer version of Stellar wrote what is on this iPhone." + kept
   }
 }
 
