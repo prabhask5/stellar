@@ -6,17 +6,11 @@ import SwiftUI
 struct Root: View {
   let desk: Desk
   @Environment(\.scenePhase) private var phase
-  @State private var high: CGFloat = 0
 
   var body: some View {
     @Bindable var desk = desk
     ZStack {
       Hue.void.ignoresSafeArea()
-        .onGeometryChange(for: CGFloat.self) {
-          $0.frame(in: .global).maxY
-        } action: {
-          high = $0
-        }
       SkyView(sky: desk.sky).ignoresSafeArea(.all).accessibilityHidden(true)
       pages
         .opacity(desk.isHidden || !desk.sky.showsPage ? 0 : 1)
@@ -99,6 +93,7 @@ struct Root: View {
     guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
       let time = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double
     else { return }
+    let high = Over.scene?.screen.bounds.maxY ?? frame.minY
     withAnimation(Moves.by(.smooth(duration: max(0.2, time)))) {
       // (one of a sheet is the sheet's)
       desk.keyboard(stands: desk.sheet == nil ? max(0, high - frame.minY) : 0)
