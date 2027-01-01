@@ -11,6 +11,8 @@ import SwiftUI
     let colour: Color
     /// Something is missing: no moon goes round it.
     let lost: Bool
+    /// Its key is an offer, and nothing is missed without it: it goes by itself after six seconds.
+    let goes: Bool
     /// False: it came to nothing. The word stays, and shakes its head.
     let run: (@MainActor () async -> Bool)?
     var id: String { key }
@@ -34,10 +36,12 @@ import SwiftUI
   /// What wants an answer comes before how things are. The same thing again takes the place of the one before.
   func say(
     _ key: String, _ text: String, _ about: String? = nil, _ verb: String? = nil,
-    _ colour: Color = Hue.gold, lost: Bool = false, run: (@MainActor () async -> Bool)? = nil
+    _ colour: Color = Hue.gold, lost: Bool = false, goes: Bool = false,
+    run: (@MainActor () async -> Bool)? = nil
   ) {
     let new = Word(
-      key: key, text: text, about: about, verb: verb, colour: colour, lost: lost, run: run)
+      key: key, text: text, about: about, verb: verb, colour: colour, lost: lost, goes: goes,
+      run: run)
     line.removeAll { $0.key == key }
     guard let word, word.key != key else { return show(new) }
     if asks || (word.run != nil && new.run == nil && isOpen) { return line.append(new) }
@@ -97,10 +101,11 @@ import SwiftUI
   private func rest() {
     timer?.cancel()
     let wantsAnswer = word?.run != nil
+    let goes = !wantsAnswer || word?.goes == true
     timer = Task {
-      try? await Task.sleep(for: .seconds(wantsAnswer ? 8 : 4))
+      try? await Task.sleep(for: .seconds(!wantsAnswer ? 4 : goes ? 6 : 8))
       guard !Task.isCancelled else { return }
-      if wantsAnswer { isOpen = false } else { next() }
+      if goes { next() } else { isOpen = false }
     }
   }
   private func next() {

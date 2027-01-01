@@ -352,7 +352,8 @@ import Wire
         "refused", "\(kept.what) was not taken.", "It is kept here.", "Look", Hue.danger, lost: true
       ) { [self] in looksAtKept() }
     case .changedElsewhere:
-      island.say("more", "Changed on another device.", nil, "Show", Hue.mint) { [self] in
+      island.say("more", "Changed on another device.", nil, "Show", Hue.mint, goes: true) {
+        [self] in
         bar.toTop()
         return true
       }

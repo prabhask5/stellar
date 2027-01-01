@@ -84,8 +84,12 @@ nonisolated enum Activities {
     guard !isShown, begins, state.isRunning, (state.ends ?? .distantPast) > .now,
       ActivityAuthorizationInfo().areActivitiesEnabled
     else { return }
-    _ = try? Activity.request(
-      attributes: FocusActivityAttributes(), content: content, pushType: .token)
+    // (without a right to pushes there is one all the same, and the app keeps it current)
+    for how in [PushType.token, nil] {
+      let begun = try? Activity.request(
+        attributes: FocusActivityAttributes(), content: content, pushType: how)
+      if begun != nil { return }
+    }
   }
 }
 
