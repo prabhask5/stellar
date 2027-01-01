@@ -49,7 +49,7 @@ struct ConnectPage: View {
     .scrollDismissesKeyboard(.interactively)
     .foregroundStyle(Hue.text)
     .overlay(alignment: .topLeading) {
-      if desk.planner.account != nil {
+      if desk.planner.account != nil, model.token != .right {
         // (a token that was stopped: what is on the phone can go on being read)
         RoundKey(.left, "Back") {
           desk.before = nil
