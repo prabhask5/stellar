@@ -116,6 +116,8 @@ struct IslandView: View {
   let island: Island
   /// The top of the safe area: under 55 the iPhone has no island.
   let top: CGFloat
+  /// Where it is while it can be pressed.
+  let stands: @MainActor (CGRect) -> Void
 
   private enum Form: Equatable { case shut, small, open, face }
   private var form: Form {
@@ -176,6 +178,11 @@ struct IslandView: View {
         if $0.translation.height < -10 { island.putAway() }
       }
     )
+    .onGeometryChange(for: CGRect.self) {
+      $0.frame(in: .global)
+    } action: {
+      stands(form == .open || form == .small ? $0 : .zero)
+    }
     .allowsHitTesting(form == .open || form == .small)
     .accessibilityHidden(form != .open && form != .small)
     .padding(.horizontal, 14)
