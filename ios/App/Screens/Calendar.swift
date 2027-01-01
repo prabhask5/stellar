@@ -27,7 +27,7 @@ nonisolated struct MonthGrid: Hashable, Sendable {
   var weeks: Int { (empty + count + 6) / 7 }
   /// With the days of the months beside it.
   var cells: [Day] { (0..<weeks * 7).map { first - empty + $0 } }
-  var name: String { "\(Names.months[month - 1]) \(String(year))" }
+  var name: String { Words.month(of: first) }
   func contains(_ day: Day) -> Bool { day >= first && day <= last }
   func moved(by months: Int) -> MonthGrid {
     let all = year * 12 + month - 1 + months
@@ -35,46 +35,9 @@ nonisolated struct MonthGrid: Hashable, Sendable {
   }
   var weekdays: [(short: String, long: String)] {
     (0..<7).map {
-      let name = Names.weekdays[($0 + weekStart) % 7]
+      let name = Words.weekday($0 + weekStart)
       return (String(name.prefix(1)), name)
     }
-  }
-}
-
-nonisolated enum Names {
-  static let months = [
-    "January", "February", "March", "April", "May", "June", "July", "August", "September",
-    "October", "November", "December",
-  ]
-  static let weekdays = [
-    "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
-  ]
-}
-
-nonisolated extension Day {
-  /// "Dec 31", with the year where it is another one.
-  func short(from today: Day? = nil) -> String {
-    let (year, month, day) = parts
-    let words = "\(Names.months[month - 1].prefix(3)) \(day)"
-    return today.map { $0.year != year } ?? false ? "\(words), \(year)" : words
-  }
-  /// "Thursday, Dec 31".
-  var long: String { "\(Names.weekdays[weekday]), \(short())" }
-  /// "Today", "Tomorrow", "Yesterday", a weekday of the week to come, or the date.
-  func relative(to today: Day) -> String {
-    switch number - today.number {
-    case 0: "Today"
-    case 1: "Tomorrow"
-    case -1: "Yesterday"
-    case 2...6: Names.weekdays[weekday]
-    default: short(from: today)
-    }
-  }
-}
-nonisolated extension TimeOfDay {
-  /// "3:30 PM".
-  var words: String {
-    "\(hour % 12 == 0 ? 12 : hour % 12):\(minute < 10 ? "0" : "")\(minute) \(hour < 12 ? "AM" : "PM")"
   }
 }
 
@@ -144,7 +107,7 @@ struct MonthDays: View {
     }
     .buttonStyle(Gives())
     .disabled(least.map { day < $0 } ?? false)
-    .accessibilityLabel(day.long + (count > 0 ? ", \(count) due" : ""))
+    .accessibilityLabel(Words.long(day) + (count > 0 ? ", \(count) due" : ""))
     .accessibilityAddTraits(isChosen ? .isSelected : [])
   }
 }
