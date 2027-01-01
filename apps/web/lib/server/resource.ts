@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { ApiError, json, readJson } from "./http";
 import { rateLimit } from "./rate-limit";
+import { away } from "./rows";
 import { type AuthContext, authenticate } from "./supabase";
 
 /**
@@ -89,6 +90,18 @@ export function fail(error: PgError): never {
 export function unwrap<T>(res: PgResult<T>): T {
   if (res.error) fail(res.error);
   return res.data as T;
+}
+
+/** The one row that was changed. Not another, which a gateway's own answer looks like. */
+function same(row: Record<string, unknown> | null | undefined, id: string) {
+  if (row && row.id !== id) throw away();
+  return row ?? null;
+}
+
+/** A row of the database's has its id, also where that is null: a function's "there is none". */
+export function known<T>(row: T, id = "id"): T {
+  if (row && (row as Record<string, unknown>)[id] === undefined) throw away();
+  return row;
 }
 
 export function now(): string {
@@ -218,11 +231,12 @@ export async function create<S extends z.ZodType>(
     unwrap(
       await client.from(table).upsert(row, { onConflict: "id", ignoreDuplicates: true }).select(),
     );
-    return json(unwrap(await client.from(table).select("*").eq("id", row.id).single()), {
-      status: 201,
-    });
+    const made = unwrap(await client.from(table).select("*").eq("id", row.id).single());
+    return json(same(made, row.id), { status: 201 });
   }
-  return json(unwrap(await client.from(table).insert(row).select().single()), { status: 201 });
+  return json(known(unwrap(await client.from(table).insert(row).select().single())), {
+    status: 201,
+  });
 }
 
 export async function update<S extends z.ZodType>(
@@ -235,8 +249,9 @@ export async function update<S extends z.ZodType>(
   const patch = schema.parse(await readJson(req)) as Record<string, unknown>;
   if (Object.keys(patch).length === 0)
     throw new ApiError("bad_request", "Send at least one field to change.");
-  const row = unwrap(
-    await db(auth).from(table).update(patch).eq("id", zId.parse(id)).select().maybeSingle(),
+  const row = same(
+    unwrap(await db(auth).from(table).update(patch).eq("id", zId.parse(id)).select().maybeSingle()),
+    id,
   );
   if (!row) throw new ApiError("not_found", "Not found.");
   return json(row);
@@ -253,7 +268,7 @@ export async function remove(auth: AuthContext, table: string, id: string, soft:
         .is("deleted_at", null)
     : client.from(table).delete().eq("id", zId.parse(id));
   const rows = unwrap(await q.select("id"));
-  if (rows.length === 0) throw new ApiError("not_found", "Not found.");
+  if (!same(rows[0], id)) throw new ApiError("not_found", "Not found.");
   return json({ ok: true });
 }
 
@@ -265,13 +280,16 @@ export async function reorder(req: NextRequest, auth: AuthContext, table: string
   const client = db(auth);
   const updated: Record<string, unknown>[] = [];
   for (const item of items) {
-    const row = unwrap(
-      await client
-        .from(table)
-        .update({ sort_order: item.sort_order })
-        .eq("id", item.id)
-        .select()
-        .maybeSingle(),
+    const row = same(
+      unwrap(
+        await client
+          .from(table)
+          .update({ sort_order: item.sort_order })
+          .eq("id", item.id)
+          .select()
+          .maybeSingle(),
+      ),
+      item.id,
     );
     if (!row) throw new ApiError("not_found", `No row with id ${item.id}.`);
     updated.push(row);

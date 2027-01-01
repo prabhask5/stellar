@@ -1,7 +1,8 @@
 import { revokeToken } from "@/lib/server/api-tokens";
 import { clearSessionCookies, logAuthEvent, proven, signOut } from "@/lib/server/auth";
-import { api, clientIp, json, preflight } from "@/lib/server/http";
-import { adminClient, authenticate, sentToken } from "@/lib/server/supabase";
+import { NotConfiguredError } from "@/lib/server/config";
+import { ApiError, api, clientIp, json, preflight } from "@/lib/server/http";
+import { authenticate, sentToken } from "@/lib/server/supabase";
 
 export const dynamic = "force-dynamic";
 export const OPTIONS = preflight;
@@ -17,18 +18,16 @@ export const POST = api(async (req) => {
     await logAuthEvent("token_revoked", null, clientIp(req));
     return json({ ok: true });
   }
-  try {
-    const auth = await authenticate(req);
-    await signOut(auth.token, "local");
-    if (auth.sessionId) {
-      await adminClient()
-        .from("sp_devices")
-        .update({ revoked_at: new Date().toISOString(), auth_session_id: null })
-        .eq("auth_session_id", auth.sessionId);
-    }
+  const auth = await authenticate(req).catch((error: unknown) => {
+    // Nobody is signed in with what was sent: only the cookies are left to clear. Any other reason is
+    // one to ask again, and the cookies are what it is asked with.
+    if (error instanceof NotConfiguredError) return null;
+    if (error instanceof ApiError && error.code === "unauthorized") return null;
+    throw error;
+  });
+  if (auth) {
+    await signOut(auth);
     await logAuthEvent("signed_out", null, clientIp(req));
-  } catch {
-    // no valid session: still clear cookies below
   }
   await clearSessionCookies();
   return json({ ok: true });

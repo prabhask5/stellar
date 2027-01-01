@@ -2,6 +2,7 @@ import { zListQuery } from "@stellar/shared";
 import { ApiError, api, json, preflight } from "@/lib/server/http";
 import { withOnline } from "@/lib/server/live";
 import { guard, rpc } from "@/lib/server/resource";
+import { away } from "@/lib/server/rows";
 
 export const dynamic = "force-dynamic";
 export const OPTIONS = preflight;
@@ -19,5 +20,7 @@ export const GET = api(async (req) => {
   const sync = await rpc<{ devices: { id: string }[] }>(auth, "sp_sync", {
     p_since: updated_since ?? null,
   });
+  // An app would take it for a planner with nothing in it.
+  if (!Array.isArray(sync?.devices)) throw away();
   return json({ ...sync, devices: withOnline(sync.devices) });
 });

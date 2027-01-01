@@ -4,6 +4,7 @@ import { registerDevice } from "@/lib/server/api-tokens";
 import { ApiError, api, json, preflight, readJson } from "@/lib/server/http";
 import { withOnline } from "@/lib/server/live";
 import { guard } from "@/lib/server/resource";
+import { rowsFrom } from "@/lib/server/rows";
 import { canRunSql } from "@/lib/server/setup";
 import { adminClient, authenticate, DEVICE_COOKIE } from "@/lib/server/supabase";
 
@@ -13,14 +14,15 @@ export const OPTIONS = preflight;
 /** Devices that have signed in, most recently seen first. */
 export const GET = api(async (req) => {
   const auth = await authenticate(req, { tokens: true });
-  const { data, error } = await auth.supabase
-    .from("sp_devices")
-    .select("id, name, kind, last_seen_at, created_at, revoked_at, auth_session_id, star")
-    .order("last_seen_at", { ascending: false });
-  if (error) throw new ApiError("upstream_error", error.message);
+  const rows = rowsFrom(
+    await auth.supabase
+      .from("sp_devices")
+      .select("id, name, kind, last_seen_at, created_at, revoked_at, auth_session_id, star")
+      .order("last_seen_at", { ascending: false }),
+  );
   const store = await cookies();
   const cookieDevice = store.get(DEVICE_COOKIE)?.value ?? null;
-  const devices: DeviceInfo[] = (data ?? []).map((d) => ({
+  const devices: DeviceInfo[] = rows.map((d) => ({
     id: d.id,
     name: d.name,
     kind: d.kind as DeviceInfo["kind"],

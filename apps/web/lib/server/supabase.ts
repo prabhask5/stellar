@@ -9,6 +9,7 @@ import type { Database } from "@stellar/db";
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { type KnownToken, knownToken, ownerAccessToken, TOKEN_PREFIX } from "./api-tokens";
+import { asked } from "./asked";
 import { getConfig, type ReadyConfig, requireConfig } from "./config";
 import { ApiError, isSecure } from "./http";
 import { AUTH_COOKIE, DEVICE_COOKIE } from "./supabase-cookie";
@@ -29,6 +30,7 @@ export function adminClient(
   if (admin?.key === key) return admin.client;
   const client = createClient<Database>(config.supabaseUrl, config.supabaseServiceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: asked },
   });
   admin = { key, client };
   return client;
@@ -40,6 +42,7 @@ export function statelessClient(
 ): Db {
   return createClient<Database>(config.supabaseUrl, config.supabaseAnonKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: asked },
   });
 }
 
@@ -50,7 +53,7 @@ export function tokenClient(
 ): Db {
   return createClient<Database>(config.supabaseUrl, config.supabaseAnonKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { headers: { Authorization: `Bearer ${token}` } },
+    global: { fetch: asked, headers: { Authorization: `Bearer ${token}` } },
   });
 }
 
@@ -116,6 +119,7 @@ export async function cookieClient(
 ): Promise<Db> {
   const store = await cookies();
   return createServerClient<Database>(config.supabaseUrl, config.supabaseAnonKey, {
+    global: { fetch: asked },
     cookieOptions: {
       name: AUTH_COOKIE,
       httpOnly: true,
@@ -214,6 +218,7 @@ export async function authenticate(
     // Ask the auth server, which also rejects revoked sessions.
     const { data, error } = await statelessClient(config).auth.getUser(token);
     if (error) throw noSession(error);
+    if (!data.user.id) throw noSession(null);
     if (data.user.id !== config.ownerUserId) {
       throw new ApiError("unauthorized", "Your session has expired. Enter your passcode again.");
     }
