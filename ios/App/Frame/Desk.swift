@@ -72,11 +72,7 @@ import Wire
     ringer = Ringer(choices)
     connect = ConnectModel(planner)
     self.place = place
-    if planner.account == nil {
-      before = .connect
-    } else if !planner.isWhole {
-      before = nil
-    }
+    if planner.account == nil { before = .connect }
     sky.go(spot, now: true)
   }
 

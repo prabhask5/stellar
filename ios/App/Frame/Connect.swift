@@ -172,7 +172,7 @@ struct ConnectPage: View {
     guard let found else { return look() }
     token = .asks
     Task {
-      do throws(NotConnected) {
+      do throws(Planner.NotConnected) {
         try await planner.connect(
           Account(address: found, token: typed), name: UIDevice.current.name,
           leaving: leaves != nil)

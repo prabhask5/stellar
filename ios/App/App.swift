@@ -49,7 +49,7 @@ private struct Start: View {
     heavens = Heavens(desk: desk)
     outside = Outsider(desk: desk)
     desk.ringer.begins(with: planner)
-    planner.start()
+    planner.start(name: UIDevice.current.name)
     signal.pathUpdateHandler = { path in
       let has = path.status != .unsatisfied
       Task { @MainActor in planner.signal(has) }

@@ -50,9 +50,11 @@
       _ change: (inout Contents) -> Void = { _ in }
     ) -> Desk {
       let planner = Planner(
-        showing: Invented.contents(change), account: account, hasSignal: hasSignal,
-        waiting: waiting, kept: kept, isWhole: isWhole, arriving: arriving, transport: server,
-        now: Invented.now)
+        showing: Invented.contents(change), now: Invented.now, account: account,
+        facts: ServerFacts(version: "1.6.0", takesProof: true, pushKey: "FAKE"), device: "device-0",
+        hasSignal: hasSignal, waiting: waiting, kept: kept,
+        arriving: isWhole ? nil : arriving ?? Arriving(here: 0, of: 0, what: ""),
+        transport: server)
       let desk = Desk(
         planner: planner, lock: lock ?? Lock(in: InventedVault(), rounds: 2),
         choices: Choices(in: nil), place: place,
