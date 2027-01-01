@@ -262,6 +262,10 @@ describe("the nuclear list", () => {
     const found = (url: string) => blockedPatternFor(url, ["example.com"], planner);
     expect(found("https://planner.example.com/focus")).toBeNull();
     expect(found("https://other.example.com/")).toBe("example.com");
+    // Where regexes are refused, its rule is a plain one too, or none of them could be installed.
+    const plain = buildRules(["example.com"], PAGE, "all", planner);
+    expect(plain.every((r) => r.condition.regexFilter === undefined)).toBe(true);
+    expect(plain.at(-1)!.condition.urlFilter).toBe("||planner.example.com^");
     // Nothing covers it, so there is no rule for it.
     expect(buildRules(["x.com"], PAGE, new Set(), planner)).toHaveLength(1);
   });

@@ -57,7 +57,7 @@ export function ProgressBar({ value, label, className, valueText, color }: Progr
     >
       <div
         data-bone="bar"
-        data-none={p === 0 || undefined}
+        data-none={raw === 0 || undefined}
         className={cx(
           "sp-bar min-w-0 flex-1",
           // Thicker under a thumb than under a cursor once it is something to show off.

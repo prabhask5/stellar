@@ -76,7 +76,9 @@ function BlackHole() {
       <div className="hole__back">{gas}</div>
       <i className="hole__lens" />
       <i className="hole__disc" />
-      <div className="hole__front">{gas}</div>
+      <div className="hole__front">
+        <div className="hole__near">{gas}</div>
+      </div>
       <i className="hole__star" />
     </div>
   );

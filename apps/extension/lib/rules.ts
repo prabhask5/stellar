@@ -77,7 +77,11 @@ export function buildRules(
       priority: 2,
       action: { type: "allow" },
       condition: {
-        regexFilter: `^https?://${escapeRegex(planner)}(:[0-9]+)?([/?#].*)?$`,
+        // (The anchors hold it to this host alone, at any port. In the plain form its subdomains
+        // are open as well: a regex may be refused for its length, and then nothing would be blocked.)
+        ...(plain === "all"
+          ? { urlFilter: `||${planner}^` }
+          : { regexFilter: `^https?://${escapeRegex(planner)}(:[0-9]+)?([/?#].*)?$` }),
         resourceTypes: ["main_frame"],
       },
     });
