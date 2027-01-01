@@ -24,6 +24,7 @@ This document explains every part at the level of real names. The rules for chan
 - [The focus timer and the scheduler](#the-focus-timer-and-the-scheduler)
 - [The REST API](#the-rest-api)
 - [The installed app: service worker, push, iPhone](#the-installed-app-service-worker-push-iphone)
+- [The iPhone app](#the-iphone-app)
 - [Stellar Focus, the extension](#stellar-focus-the-extension)
 - [The universe](#the-universe)
 - [The interface in the light of the galaxy](#the-interface-in-the-light-of-the-galaxy)
@@ -275,6 +276,19 @@ There are no accounts: one owner, one passcode.
 **iPhone rules**: safe areas only through `env(safe-area-inset-*)` (`--sat/--sar/--sab/--sal`), nothing to read within `--edge` below the status bar (from version 26 on, iOS blurs the top of an installed app, a little further than the status bar; `--page-top` and `--bar-h` count it in, and `sp-insets-installed` shows it in tests), `dvh`/`svh` instead of `100vh`, inputs at least 16 px (or Safari zooms), the install hint only in iOS Safari outside the installed app, no field that hides its own letters (iOS asks to save it as a password, over the whole app), haptics through the native switch trick on iOS and `navigator.vibrate` elsewhere (`lib/client/haptics.ts`).
 
 **Apple push**, for an iPhone app (`lib/server/apple-push.ts`): HTTP/2 to Apple, signed with the owner's own key, which comes from `PUT /api/v1/push/apple/key` (stored in the encrypted config) or from `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID` and `APPLE_TEAM_ID`. The app registers its tokens with `POST /api/v1/push/apple`, for its own device. `notify()` sends the same message to browsers and iPhones. A Live Activity follows the timer whichever device moves it: while an activity token is registered, each scheduler tick compares the timer's version and sends what changed. Tokens Apple no longer knows are removed, and one registered for the wrong environment is moved to the other. What an iPhone app needs from the API is written down in [docs/iphone-app.md](docs/iphone-app.md).
+
+## The iPhone app
+
+`ios/` is a whole client of the same server, in Swift and Metal with no third-party code. An address and an API token are all it is given ([docs/iphone-app.md](docs/iphone-app.md) is how it uses the API). [standards](https://github.com/prabhask5/standards/blob/main/docs/iphone.md) makes its Xcode project, tests it on GitHub's Macs, signs and delivers it; `[iphone]` in `tests/ci.toml` is all there is to say of that.
+
+- **`ios/Core`** has no screen and is tested on Linux. `Planner` is what the pages see: its `contents` are what the server said, and over them what was done here, field by field. A deed changes them at once, goes into a file on the phone and then into a queue that is sent in order. The file, the queue, the live stream and every request are standards' module `Wire`. The rules (recurrence, streaks, the timer, what counts as a website) are the third copy of those in `packages/shared` and SQL, and are held to it by answers recorded from the web app's own code (`ios/Tests/Core/golden.mjs`).
+- **What happens in the sky follows from the contents.** `Contents.sky(to:)` compares before and after and says what the sky plays, whoever did it and wherever, so no press has to remember it. `Heavens` (`ios/App/Frame`) is the one place that hands it on.
+- **`ios/App/Motion`** draws the sky in Metal as a function of the time: the galaxy, the day's planets, the eclipse and the collision, with the numbers of the web's engine. It stops when nothing moves or nobody looks.
+- **Two windows.** Pages and sheets are in one. Over it lies another that takes touches only where something of it is: the lock, a question, the planner's passcode, and what comes out of the Dynamic Island. So they are above every sheet, and a sheet that was open under the lock is there again as it was.
+- **The lock is the phone's own**: a slow salted hash in the keychain of this device. It touches no connection, and where the keychain does not answer the app stays shut.
+- **What a token may not ask alone** is sent with the planner's passcode (`proof`), typed each time and kept nowhere. An older server is told apart by `/instance`, and the app says so.
+- **Outside the app**: widgets, controls and the Live Activity read a small copy (`Glance`) in the shared keychain, and what is pressed there goes straight to the server (`Errand`). The Live Activity's type, `FocusActivityAttributes`, and its fields are what the server sends and can't change.
+- **Every screen and state is a step** (`ios/App/Demo/steps.json`) on an invented planner. None of it is in what is installed.
 
 ## Stellar Focus, the extension
 
