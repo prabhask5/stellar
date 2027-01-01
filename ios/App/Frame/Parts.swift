@@ -186,8 +186,9 @@ private struct Glassy: ViewModifier {
 private struct Shakes: ViewModifier {
   let times: Int
   func body(content: Content) -> some View {
+    let isStill = Moves.isStill
     content.keyframeAnimator(initialValue: CGFloat.zero, trigger: times) { view, x in
-      view.offset(x: Moves.isStill ? 0 : x)
+      view.offset(x: isStill ? 0 : x)
     } keyframes: { _ in
       KeyframeTrack {
         LinearKeyframe(-9, duration: 0.06)

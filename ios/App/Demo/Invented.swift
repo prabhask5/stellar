@@ -184,14 +184,14 @@
       for (n, site) in [
         "youtube.com", "x.com", "instagram.com", "news.example.com",
       ].enumerated() {
-        it.sites["focus-\(site)"] = BlockedSite(
-          id: "focus-\(site)", list: .focus, site: site, createdAt: at(today - 20 - n, 9))
+        let one = BlockedSite(list: .focus, site: site, createdAt: at(today - 20 - n, 9))
+        it.sites[one.id] = one
       }
       for (n, site) in [
         "tiktok.com", "reddit.com", "discord.com", "netflix.com", "twitch.tv",
       ].enumerated() {
-        it.sites["nuclear-\(site)"] = BlockedSite(
-          id: "nuclear-\(site)", list: .nuclear, site: site, createdAt: at(today - 20 - n, 9))
+        let one = BlockedSite(list: .nuclear, site: site, createdAt: at(today - 20 - n, 9))
+        it.sites[one.id] = one
       }
     }
 

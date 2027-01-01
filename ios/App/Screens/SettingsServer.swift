@@ -268,7 +268,7 @@ struct DeviceSettings: View {
           "To sign out everywhere, your planner’s passcode"
         ) { try await desk.server().signOutEverywhere(passcode: $0) }
         guard done else { return }
-        await desk.ringer.forgets()
+        desk.ringer.forgets()
         do { try await desk.planner.signOutHere() } catch {
           return desk.say("This iPhone could not be emptied.", "Try it once more.")
         }
@@ -876,7 +876,7 @@ struct DataSettings: View {
           Haptics.shared.play(.success)
           desk.say(count == 0 ? "Nothing in it was new." : "\(count.formatted()) came in.")
         } catch {
-          if case .refused(let no) = error, no.status == 400 {
+          if let trouble = error as? Trouble, case .refused(let no) = trouble, no.status == 400 {
             words = "That file is not a Stellar export."
           } else {
             words = said(error)

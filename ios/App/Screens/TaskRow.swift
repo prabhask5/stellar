@@ -16,7 +16,8 @@ struct TaskRow: View {
     // As it is now: a page may show it a moment longer where it was.
     let it = desk.contents.todos[todo.id] ?? todo
     SwipeRow(
-      id: todo.id, isDone: it.isDone, move: it.list == nil ? { open(.reschedule(it.id)) } : nil,
+      id: todo.id, isDone: it.isDone,
+      move: it.list == nil ? { @MainActor in open(.reschedule(it.id)) } : nil,
       done: { desk.tick(it, from: at.circle) }, delete: { desk.delete(it, from: at.middle) }
     ) {
       HStack(spacing: 4) {

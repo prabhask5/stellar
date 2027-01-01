@@ -264,6 +264,7 @@ private struct Orb: View {
     let isStill = Moves.isStill
     TimelineView(.animation(minimumInterval: 1 / 30, paused: lost || isStill || phase != .active)) {
       time in
+      let now = time.date.timeIntervalSinceReferenceDate
       Canvas { @Sendable [colour, lost] at, size in
         let u = size.width / 34
         at.translateBy(x: size.width / 2, y: size.height / 2)
@@ -279,7 +280,7 @@ private struct Orb: View {
         let turn =
           isStill
           ? 0.6
-          : time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4
+          : now.truncatingRemainder(dividingBy: 1.4) / 1.4
             * 2 * .pi
         let moon = CGPoint(x: 14 * u * cos(turn), y: 5.4 * u * sin(turn))
         at.fill(

@@ -77,7 +77,7 @@ nonisolated enum Sign: String, CaseIterable, Sendable {
 struct Glyph: View {
   let sign: Sign
   let weight: CGFloat
-  @ScaledMetric(relativeTo: .body) private var side: CGFloat
+  @ScaledMetric private var side: CGFloat
 
   init(_ sign: Sign, _ size: CGFloat = 22, weight: CGFloat = 1.8) {
     self.sign = sign

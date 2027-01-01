@@ -191,7 +191,12 @@ extension Desk {
 
 extension EnvironmentValues {
   /// How what is in a sheet opens another one over it. Nil: it lies on a page.
-  @Entry var opensOver: (@MainActor @Sendable (Sheet) -> Void)?
+  @Entry var opensOver: Opener?
+}
+/// What was opened out of a sheet: `opensOver?(.goal(…))`.
+@MainActor @Observable final class Opener {
+  var sheet: Sheet?
+  func callAsFunction(_ sheet: Sheet) { self.sheet = sheet }
 }
 
 /// Where something stands on the screen, asked at the moment it is pressed and never while it scrolls.

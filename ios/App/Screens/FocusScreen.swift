@@ -47,7 +47,9 @@ struct FocusScreen: View {
             "Notify me when a phase ends", sign: .bell, waits: desk.presses.shows("ring")
           ) {
             desk.presses.press("ring") {
-              do { try await desk.ringer.letItRing() } catch { desk.say(error.why) }
+              do throws(Ringer.Silent) { try await desk.ringer.letItRing() } catch {
+                desk.say(error.why)
+              }
             }
           }
           .padding(.top, 12)
@@ -558,8 +560,7 @@ struct SitesSheet: View {
   }
   private func add() {
     desk.touched = at.middle
-    var out = Sites.Added()
-    withAnimation(Moves.by(.slide)) { out = desk.planner.addSites(typed, to: list) }
+    let out = withAnimation(Moves.by(.slide)) { desk.planner.addSites(typed, to: list) }
     said = out.words
     isWrong = !out.wrong.isEmpty || (out.new.isEmpty && out.there.isEmpty)
     // (what is no website stays in the field)
@@ -592,7 +593,7 @@ struct TimerSettings: View {
         minutes("Long break", it.longBreak, by: 5) { $0.longBreak = $1 }
         Row("Rounds before a long break") {
           NumberSteps("Rounds before a long break", Double(it.rounds), in: 1...12) { by in
-            change { $0.rounds = min(12, max(1, $0.rounds + Int(by))) }
+            changeFocus { $0.rounds = min(12, max(1, $0.rounds + Int(by))) }
           }
         }
       }
@@ -600,11 +601,11 @@ struct TimerSettings: View {
         RowSwitch(
           "Start breaks automatically",
           "Otherwise the timer waits for you after each focus phase.", isOn: it.startsBreaks
-        ) { on in change { $0.startsBreaks = on } }
+        ) { on in changeFocus { $0.startsBreaks = on } }
         RowSwitch(
           "Start focus automatically", "Begins the next focus phase as soon as a break ends.",
           isOn: it.startsFocus
-        ) { on in change { $0.startsFocus = on } }
+        ) { on in changeFocus { $0.startsFocus = on } }
       }
     }
     .task(id: typed) {
@@ -624,7 +625,7 @@ struct TimerSettings: View {
     Row(name, "Minutes") {
       NumberSteps(name, Double(now), in: 1...600) { way in
         let new = way > 0 ? (now / size + 1) * size : ((now - 1) / size) * size
-        change { set(&$0, min(600, max(1, new))) }
+        changeFocus { set(&$0, min(600, max(1, new))) }
       }
     }
   }

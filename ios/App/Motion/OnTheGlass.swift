@@ -118,7 +118,7 @@ struct LockDots: View {
       .scaleEffect(isOn ? 1.18 : 1)
       .animation(.spring(response: 0.16, dampingFraction: 0.63), value: isOn)
       // right: they hop one after another, and all of it flies through you
-      .keyframeAnimator(initialValue: 0.0, trigger: isGone) { one, y in
+      .keyframeAnimator(initialValue: 0.0, trigger: isGone) { [isGone, reduceMotion] one, y in
         one.offset(y: isGone && !reduceMotion ? y : 0)
       } keyframes: { _ in
         KeyframeTrack {

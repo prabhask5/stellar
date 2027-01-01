@@ -245,7 +245,7 @@ struct ListForm: View {
         hint: tasks ? "Name this list" : "Name this goal list", wrong: wrong)
       FormKeys(
         old != nil ? "Save" : tasks ? "Add list" : "Add goal list",
-        delete: old.map { list in { desk.askToDelete(list) } }, save: save
+        delete: old.map { list -> @MainActor () -> Void in { desk.askToDelete(list) } }, save: save
       )
       .padding(.top, 6)
     }

@@ -91,13 +91,14 @@ final class SkyPrinter {
 
     enum Blend { case none, adds, darkens, covers }
     func made(
-      _ vertex: String, _ fragment: String, _ blend: Blend, _ format: MTLPixelFormat = light,
+      _ vertex: String, _ fragment: String, _ blend: Blend,
+      _ format: MTLPixelFormat = SkyPrinter.light,
       deep: Bool = true
     ) -> (any MTLRenderPipelineState)? {
       let how = MTLRenderPipelineDescriptor()
       how.vertexFunction = library.makeFunction(name: vertex)
       how.fragmentFunction = library.makeFunction(name: fragment)
-      if deep { how.depthAttachmentPixelFormat = depth }
+      if deep { how.depthAttachmentPixelFormat = Self.depth }
       let colour = how.colorAttachments[0]
       colour?.pixelFormat = format
       colour?.isBlendingEnabled = blend != .none
@@ -459,7 +460,7 @@ final class SkyPrinter {
 
   private func made(_ size: CGSize) -> Sheets? {
     if let sheets, sheets.size == size { return sheets }
-    func sheet(_ by: Int, _ format: MTLPixelFormat = light) -> (any MTLTexture)? {
+    func sheet(_ by: Int, _ format: MTLPixelFormat = SkyPrinter.light) -> (any MTLTexture)? {
       let how = MTLTextureDescriptor.texture2DDescriptor(
         pixelFormat: format, width: max(2, Int(size.width) / by),
         height: max(2, Int(size.height) / by), mipmapped: false)

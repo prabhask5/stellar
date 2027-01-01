@@ -273,7 +273,7 @@ import Wire
       "Sign out here?",
       "Your planner is taken off this iPhone. It stays in your Supabase." + lost, verb: "Sign out"
     ) { [self] in
-      await ringer.forgets()
+      ringer.forgets()
       do { try await planner.signOutHere() } catch {
         return say("This iPhone could not be emptied.", "Try it once more.")
       }

@@ -5,12 +5,12 @@ import SwiftUI
 struct SheetView: View {
   let sheet: Sheet
   @Environment(Desk.self) private var desk
-  @State private var over: Sheet?
+  @State private var over = Opener()
 
   var body: some View {
     content
-      .environment(\.opensOver, { over = $0 })
-      .sheet(item: $over) { SheetView(sheet: $0).environment(desk) }
+      .environment(\.opensOver, over)
+      .sheet(item: $over.sheet) { SheetView(sheet: $0).environment(desk) }
   }
 
   @ViewBuilder private var content: some View {

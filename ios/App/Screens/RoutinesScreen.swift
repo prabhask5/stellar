@@ -407,7 +407,8 @@ struct RoutineForm: View {
       next(it)
       FormKeys(
         old == nil ? "Add routine" : "Save",
-        delete: old.map { routine in { desk.askToDelete(routine) } }, save: save)
+        delete: old.map { routine -> @MainActor () -> Void in { desk.askToDelete(routine) } },
+        save: save)
     }
     .onAppear(perform: read)
     .onChange(of: name) { if wrong == .name { wrong = nil } }

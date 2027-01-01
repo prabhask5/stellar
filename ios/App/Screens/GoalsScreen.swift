@@ -441,7 +441,7 @@ struct GoalForm: View {
       }
       FormKeys(
         old == nil ? "Add goal" : "Save",
-        delete: old.map { goal in
+        delete: old.map { goal -> @MainActor () -> Void in
           {
             dismiss()
             desk.delete(goal)
@@ -644,7 +644,7 @@ struct EventForm: View {
       }
       FormKeys(
         old == nil ? "Add event" : "Save",
-        delete: old.map { event in
+        delete: old.map { event -> @MainActor () -> Void in
           {
             dismiss()
             desk.delete(event)
