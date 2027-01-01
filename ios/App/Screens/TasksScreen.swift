@@ -58,13 +58,11 @@ struct TasksScreen: View {
     .environment(open)
     .onScrollPhaseChange { _, phase in if phase == .interacting { open.id = nil } }
     .onChange(of: look) { open.id = nil }
-    .onChange(of: desk.composing == nil) {
-      // The plus beside the bar begins with the day that is looked at, too.
-      if let draft = desk.composing, !draft.choseDay, draft.due == nil, draft.list == nil {
-        desk.composing?.due = pageDay
-      }
+    .onChange(of: pageDay, initial: true) { Draft.pageDay = look == .calendar ? pageDay : nil }
+    .onDisappear {
+      Draft.pageDay = nil
+      if isOpen { opens(false) }
     }
-    .onDisappear { if isOpen { opens(false) } }
   }
 
   private var pageDay: Day { look == .calendar ? chosen ?? desk.today : desk.today }

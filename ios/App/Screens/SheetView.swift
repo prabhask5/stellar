@@ -9,7 +9,7 @@ struct SheetView: View {
 
   var body: some View {
     content
-      .environment(\.opensOver) { over = $0 }
+      .environment(\.opensOver, { over = $0 })
       .sheet(item: $over) { SheetView(sheet: $0).environment(desk) }
   }
 

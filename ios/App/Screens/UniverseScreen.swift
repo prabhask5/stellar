@@ -77,10 +77,10 @@ private struct TodayTiles: View {
       let part = numbers.routines
       tile(
         "Routines", small: (part ?? 0) >= 1,
-        spoken: part.map { "\(Progress.percent($0)) percent" } ?? "None"
+        spoken: part.map { "\(Core.Progress.percent($0)) percent" } ?? "None"
       ) {
         if let part {
-          number(Progress.percent(part))
+          number(Core.Progress.percent(part))
           unit("%")
         } else {
           unit("None")

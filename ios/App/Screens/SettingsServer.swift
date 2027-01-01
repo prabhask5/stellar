@@ -633,12 +633,10 @@ struct ConnectionSettings: View {
         return
       }
       guard database.updatesItself else {
-        var text: String?
-        await desk.withPasscode("To see what to run, your planner’s passcode") {
-          text = try await desk.server().sql(passcode: $0)
-        }
         words = nil
-        if let text { desk.sheet = .sql(text) }
+        await desk.withPasscode("To see what to run, your planner’s passcode") {
+          desk.sheet = .sql(try await desk.server().sql(passcode: $0))
+        }
         return
       }
       do {
@@ -660,7 +658,7 @@ struct ConnectionSettings: View {
     ]
     let tables = database.map {
       [
-        "Tables \($0.tables.map(String.init) ?? "?") of \($0.latest), database \($0.isReachable ? "answers" : "does not answer")"
+        "Tables \($0.tables.map { "\($0)" } ?? "?") of \($0.latest), database \($0.isReachable ? "answers" : "does not answer")"
       ]
     }
     let last = it.crossings.suffix(12).map {
@@ -698,16 +696,13 @@ struct SQLSheet: View {
         }
         Key("Check again", .main, waits: desk.presses.shows("sql")) {
           desk.presses.press("sql") {
-            var isFine = false
-            let asked = await desk.withPasscode("To look again, your planner’s passcode") {
-              isFine = try await desk.server().verifyTables(passcode: $0)
-            }
-            guard asked else { return }
-            if isFine {
-              dismiss()
-              desk.say("The tables are up to date.")
-            } else {
-              words = "Not all of them are there yet."
+            await desk.withPasscode("To look again, your planner’s passcode") {
+              if try await desk.server().verifyTables(passcode: $0) {
+                dismiss()
+                desk.say("The tables are up to date.")
+              } else {
+                words = "Not all of them are there yet."
+              }
             }
           }
         }

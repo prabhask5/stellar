@@ -200,7 +200,7 @@ struct DayPanel: View {
         Spacer()
         if let part, !isToCome {
           HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text(Progress.percent(part), format: .number)
+            Text(Core.Progress.percent(part), format: .number)
               .font(.system(.largeTitle, weight: .semibold)).monospacedDigit()
               .contentTransition(.numericText(value: part))
             Text("%").font(.title3.weight(.semibold))

@@ -155,7 +155,7 @@ private struct TimeCard: View {
       Text(name).foregroundStyle(Hue.faint).frame(minWidth: 52, alignment: .leading)
       if let part {
         GoldBar(part, colour)
-        Text("\(Progress.percent(part))%").font(.system(.body, weight: .semibold))
+        Text("\(Core.Progress.percent(part))%").font(.system(.body, weight: .semibold))
           .monospacedDigit().frame(minWidth: 44, alignment: .trailing)
       } else {
         Button("Add your birthdate", action: addBirthdate)

@@ -83,7 +83,13 @@ struct ComposeBar: View {
     .padding(.horizontal, 8)
     .padding(.bottom, desk.keyboard > 0 ? desk.keyboard + 8 : 34)
     .ignoresSafeArea(.container, edges: .bottom)
-    .onAppear { writes = true }
+    .onAppear {
+      // (the plus beside the bar knows of no day)
+      if !draft.choseDay, draft.due == nil, draft.list == nil {
+        desk.composing?.due = Draft.pageDay ?? desk.today
+      }
+      writes = true
+    }
     .sheet(item: $chooses, onDismiss: { writes = true }) { sheet($0).environment(desk) }
   }
 

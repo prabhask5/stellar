@@ -46,7 +46,9 @@ struct FocusScreen: View {
           Key(
             "Notify me when a phase ends", sign: .bell, waits: desk.presses.shows("ring")
           ) {
-            desk.presses.press("ring") { await desk.ringer.letItRing() }
+            desk.presses.press("ring") {
+              do { try await desk.ringer.letItRing() } catch { desk.say(error.why) }
+            }
           }
           .padding(.top, 12)
         }
