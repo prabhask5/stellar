@@ -71,17 +71,20 @@ nonisolated struct Solid {
     if let first = line.first { line.append(first) }
     var s = Solid()
     let rounds = 5
+    let inner: Float = 0.74
     var rows: [[Corner]] = []
     for side in [Float(1), -1] {
       let steps = side > 0 ? Array(0...rounds) : Array((0...rounds).reversed())
       for k in steps {
         let a = Float(k) / Float(rounds) * .pi / 2
         let z = side * (0.08 + 0.2 * cos(a))
+        // (It grows towards its edge, which is the icon's: the points stay sharp.)
+        let wide = inner + (1 - inner) * sin(a)
         rows.append(
           line.map { p, out in
-            let q = p + out * (0.1 * sin(a))
-            return Corner(
-              at: V3(q.x, q.y, z), normal: V3(out.x * sin(a), out.y * sin(a), side * cos(a)).unit)
+            Corner(
+              at: V3(p.x * wide, p.y * wide, z),
+              normal: V3(out.x * sin(a), out.y * sin(a), side * max(0.15, cos(a))).unit)
           })
       }
     }
@@ -90,7 +93,7 @@ nonisolated struct Solid {
       let normal = V3(0, 0, side)
       for (a, b) in zip(line, line.dropFirst()) {
         for p in [SIMD2<Float>(), a.0, b.0] {
-          s.put(Corner(at: V3(p.x, p.y, side * 0.28), normal: normal))
+          s.put(Corner(at: V3(p.x * inner, p.y * inner, side * 0.28), normal: normal))
         }
       }
     }
