@@ -27,6 +27,7 @@ export const GET = api(async (req) => {
     passcode_version: c.passcodeVersion,
     passkeys: c.configured ? passkeyIds(req) : [],
     apple_push: c.configured && c.applePush !== null,
+    proof: ["passcode"],
     supabaseUrl: c.configured ? c.supabaseUrl : null,
     supabaseAnonKey: c.configured ? c.supabaseAnonKey : null,
     apiVersion: API_VERSION,

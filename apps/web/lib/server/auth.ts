@@ -4,15 +4,19 @@ import type { Session } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { type ReadyConfig, requireConfig, updateStoredConfig } from "./config";
-import { ApiError, clientIp, isSecure } from "./http";
+import { ApiError, clientIp, isSecure, MAX_BODY_BYTES, readJson } from "./http";
+import { type KnownToken, tokensAway, tokenStands } from "./api-tokens";
 import { clearLockout, readLockout, recordFailure, remainingLockMs } from "./lockout";
 import { hashPasscode, isValidPasscode, verifyPasscode } from "./passcode";
 import { checkPasskey } from "./passkeys";
 import { limit } from "./rate-limit";
+import { rowsOf } from "./rows";
 import { OWNER_EMAIL, runSql } from "./setup";
 import {
   adminClient,
+  type AuthContext,
   AUTH_COOKIE,
+  authenticate,
   cookieClient,
   decodeJwt,
   DEVICE_COOKIE,
@@ -58,54 +62,185 @@ function lockedError(ms: number): ApiError {
   return new ApiError("locked", `Too many attempts. Try again in ${wait}.`, seconds);
 }
 
+/** `hash`: what it was held against. */
+type Tried = { kind: "ok"; hash: string } | { kind: "locked" | "failed"; ms: number };
+/** Throws when whoever tries may not any more: then nothing is looked at, or nothing of it counts. */
+type Stands = () => Promise<void>;
+
 /**
- * Checks a passcode under the escalating lockout. Throws generic errors only, so a
- * caller learns nothing beyond "that didn't work".
+ * Passcodes are tried one at a time, and changed in the same line. It is one for the whole process, which
+ * is the only one: a route may be a bundle of its own, with modules of its own.
  */
-export async function checkPasscode(
+interface Line {
+  last: Promise<unknown>;
+  /** Until then Supabase is taken to be away, as somebody in the line has just found it. */
+  away: number;
+}
+declare global {
+  var __stellarPasscodes: Line | undefined;
+}
+const line = (globalThis.__stellarPasscodes ??= { last: Promise.resolve(), away: 0 });
+/** For how long those behind such a one are told the same at once, and don't each wait for it again. */
+const AWAY_MS = 2_000;
+
+function inLine<T>(work: () => Promise<T>): Promise<T> {
+  const turn = line.last.then(work);
+  line.last = turn.catch(() => undefined);
+  return turn;
+}
+
+/** Asks in the line, where everybody waits behind it: the page where one signs in, too. */
+async function askInLine(stands: Stands): Promise<void> {
+  if (Date.now() < line.away) throw tokensAway();
+  await stands().catch((error: unknown) => {
+    if (error instanceof ApiError && error.code === "upstream_error")
+      line.away = Date.now() + AWAY_MS;
+    throw error;
+  });
+}
+
+/** Looks at a passcode under the lockout, which counts everybody's tries together. */
+async function tryPasscode(
   req: NextRequest,
   passcode: string,
   deviceKind: string | null,
-): Promise<ReadyConfig> {
-  const ip = clientIp(req);
+  stands?: Stands,
+): Promise<Tried> {
   limit(req, "passcode", 20);
-
-  const config = requireConfig();
-  // One guess at a time. The lock is read before the (slow) hash check and written after
-  // it, so guesses sent in parallel would all be checked before any of them counted.
-  // Queueing them makes "five attempts" mean five, however they arrive.
-  const turn = passcodeQueue.then(async () => {
-    const locked = remainingLockMs(readLockout(), Date.now());
-    if (locked > 0) return { kind: "locked" as const, ms: locked };
-    const ok = isValidPasscode(passcode) && (await verifyPasscode(config.passcodeHash, passcode));
-    if (ok) {
+  requireConfig();
+  const waits = (): Tried | null => {
+    const ms = remainingLockMs(readLockout(), Date.now());
+    return ms > 0 ? { kind: "locked", ms } : null;
+  };
+  // The lock is read before the (slow) hash and written after it, so tries sent together would all be
+  // looked at before any of them counted. In a line, five are five, however they arrive. While all have to
+  // wait nobody stands in it.
+  const outcome =
+    waits() ??
+    (await inLine(async (): Promise<Tried> => {
+      const waiting = waits();
+      if (waiting) return waiting;
+      if (stands) await askInLine(stands);
+      // Read here and not before: it may have been changed, or taken away, meanwhile.
+      const config = requireConfig();
+      const ok = isValidPasscode(passcode) && (await verifyPasscode(config.passcodeHash, passcode));
+      if (stands) await askInLine(stands);
+      if (!ok) return { kind: "failed", ms: remainingLockMs(recordFailure(), Date.now()) };
       clearLockout();
       // Set before its length was kept: from here on it is known.
       if (config.passcodeLength !== passcode.length)
         updateStoredConfig({ passcodeLength: passcode.length });
-      return { kind: "ok" as const };
-    }
-    return { kind: "failed" as const, ms: remainingLockMs(recordFailure(), Date.now()) };
-  });
-  passcodeQueue = turn.then(
-    () => undefined,
-    () => undefined,
-  );
-  const outcome = await turn;
+      return { kind: "ok", hash: config.passcodeHash };
+    }));
+  // (Nobody waits behind this look.)
   if (outcome.kind === "locked") {
-    await logAuthEvent("passcode_locked", deviceKind, ip);
-    throw lockedError(outcome.ms);
+    await stands?.();
+    await logAuthEvent("passcode_locked", deviceKind, clientIp(req));
   }
-  if (outcome.kind === "failed") {
-    await logAuthEvent("passcode_failure", deviceKind, ip);
-    if (outcome.ms > 0) throw lockedError(outcome.ms);
-    throw new ApiError("unauthorized", "Not that one.");
-  }
-  return config;
+  if (outcome.kind === "failed") await logAuthEvent("passcode_failure", deviceKind, clientIp(req));
+  return outcome;
 }
 
-/** Serialises passcode checks within this process (the app runs as a single instance). */
-let passcodeQueue: Promise<void> = Promise.resolve();
+const notThatOne = () => new ApiError("unauthorized", "Not that one.");
+
+/**
+ * Checks one for signing in. The caller learns only that it did not work, or how long to wait. Answers the
+ * hash it was held against.
+ */
+export async function checkPasscode(
+  req: NextRequest,
+  passcode: string,
+  deviceKind: string | null = null,
+): Promise<string> {
+  const outcome = await tryPasscode(req, passcode, deviceKind);
+  if (outcome.kind === "ok") return outcome.hash;
+  throw outcome.ms > 0 ? lockedError(outcome.ms) : notThatOne();
+}
+
+/** Too many from one address, right or wrong: to an app with a token that is the same wait. */
+const asWait = (error: unknown): unknown =>
+  error instanceof ApiError && error.code === "rate_limited"
+    ? new ApiError("wait", error.message, error.retryAfterSeconds, false)
+    : error;
+
+/**
+ * The passcode beside an API token. Its answers are words of their own and never a 401, which tells an
+ * app that its token is no good any more. Answers the hash it was held against.
+ */
+async function checkProof(req: NextRequest, proof: unknown, stands: Stands): Promise<string> {
+  const passcode = (proof as { passcode?: unknown } | null | undefined)?.passcode;
+  if (typeof passcode !== "string" || !passcode)
+    throw new ApiError("needs_proof", "This needs your passcode.");
+  const outcome = await tryPasscode(req, passcode, null, stands).catch((error: unknown) => {
+    throw asWait(error);
+  });
+  if (outcome.kind === "ok") return outcome.hash;
+  if (outcome.ms > 0) {
+    const { message, retryAfterSeconds } = lockedError(outcome.ms);
+    throw new ApiError("wait", message, retryAfterSeconds, outcome.kind === "failed");
+  }
+  throw new ApiError("wrong_passcode", "Not that one.");
+}
+
+/** How long the body of such a request may take. It is a name and a passcode. */
+const BODY_MS = 10_000;
+
+export interface Proven {
+  auth: AuthContext;
+  /** A token without the passcode, which the route takes as it is. */
+  alone: boolean;
+  /** What was sent, without the proof. */
+  body: () => Promise<unknown>;
+  /** With a token: the hash its passcode was held against, and whether it is there still. */
+  hash?: string;
+  stands?: Stands;
+}
+
+/**
+ * Who asks for what an API token alone may not do: a session, as ever, or a token that has the passcode
+ * in the body of this very request. Nothing is kept of it, so the next request needs it again; and it is
+ * out of the body before anything else reads that, so no error can say it.
+ *
+ * A token can be stopped while its request is on the way, and a body can be sent as slowly as somebody
+ * likes. So it is looked up again when all of that has come, right before the passcode is tried, once more
+ * before the try is counted, and last of all before the route begins.
+ *
+ * `enough`: what this token may do without it, where nothing was sent as a proof.
+ */
+export async function proven(
+  req: NextRequest,
+  enough: (token: KnownToken) => boolean = () => false,
+): Promise<Proven> {
+  let rest: unknown;
+  let alone = false;
+  let hash: string | undefined;
+  let stands: Stands | undefined;
+  const auth = await authenticate(req, {
+    verify: true,
+    proof: async (token) => {
+      const still = (stands = () => tokenStands(token.id));
+      // One that was stopped is told so before it hears what is wrong with what it sent.
+      const sent = await readJson(req, MAX_BODY_BYTES, BODY_MS).then(
+        (body) => ({ body }),
+        (wrong: unknown) => ({ wrong }),
+      );
+      await still();
+      if ("wrong" in sent) throw sent.wrong;
+      const { proof, ...others } = (sent.body ?? {}) as Record<string, unknown>;
+      rest = others;
+      alone = (proof ?? null) === null && enough(token);
+      if (!alone) hash = await checkProof(req, proof, still);
+    },
+  });
+  await stands?.();
+  return {
+    auth,
+    alone,
+    hash,
+    stands,
+    body: async () => (auth.via === "token" ? rest : readJson(req)),
+  };
+}
 
 function toTokens(session: Session, userId: string): SessionTokens {
   return {
@@ -287,12 +422,16 @@ export async function signOut(token: string, scope: "local" | "global" = "local"
 export async function revokeDevice(deviceId: string): Promise<boolean> {
   const config = requireConfig();
   const admin = adminClient(config);
-  const { data: device } = await admin
-    .from("sp_devices")
-    .select("id, auth_session_id")
-    .eq("id", deviceId)
-    .eq("user_id", config.ownerUserId)
-    .maybeSingle();
+  const rows = rowsOf(
+    await admin
+      .from("sp_devices")
+      .select("id, auth_session_id")
+      .eq("id", deviceId)
+      .eq("user_id", config.ownerUserId),
+  );
+  if (!rows)
+    throw new ApiError("upstream_error", "Could not read the device. Try again in a moment.");
+  const [device] = rows;
   if (!device) return false;
   const session = device.auth_session_id;
   if (session) {
@@ -333,20 +472,36 @@ export async function signOutEverywhere(token: string): Promise<void> {
     .is("revoked_at", null);
 }
 
+/** What the passcode that somebody showed was held against, and for a token, whether it is there still. */
+interface Shown {
+  hash: string;
+  stands?: Stands;
+}
+
+/**
+ * Whoever asks has shown the passcode there is. Nobody is signed out, and Supabase hears nothing of it.
+ * It is written in the line where passcodes are tried, and only while the one that was shown is still the
+ * one there is: of two at once the second has shown an old one.
+ */
 export async function changePasscode(
   req: NextRequest,
-  currentPasscode: string,
+  { hash, stands }: Shown,
   newPasscode: string,
 ): Promise<number> {
-  await checkPasscode(req, currentPasscode, null);
   if (!isValidPasscode(newPasscode))
     throw new ApiError("bad_request", "Your passcode must be 6 to 12 digits.");
-  const passcodeVersion = requireConfig().passcodeVersion + 1;
-  updateStoredConfig({
-    passcodeHash: await hashPasscode(newPasscode),
-    passcodeLength: newPasscode.length,
-    passcodeVersion,
+  const passcodeHash = await hashPasscode(newPasscode);
+  const version = await inLine(async () => {
+    // (It may have been stopped while it stood in the line.)
+    if (stands) await askInLine(stands);
+    const config = requireConfig();
+    if (config.passcodeHash !== hash) return null;
+    const passcodeVersion = config.passcodeVersion + 1;
+    updateStoredConfig({ passcodeHash, passcodeLength: newPasscode.length, passcodeVersion });
+    return passcodeVersion;
   });
+  if (version === null)
+    throw stands ? new ApiError("wrong_passcode", "Not that one.") : notThatOne();
   await logAuthEvent("passcode_changed", null, clientIp(req));
-  return passcodeVersion;
+  return version;
 }

@@ -16,17 +16,23 @@ const STATUS: Record<ErrorCode, number> = {
   not_configured: 503,
   upstream_error: 502,
   internal_error: 500,
+  needs_proof: 403,
+  wrong_passcode: 403,
+  wait: 429,
 };
 
 /** An error that maps onto the `{ error: { code, message } }` envelope. */
 export class ApiError extends Error {
   readonly code: ErrorCode;
   readonly retryAfterSeconds?: number;
-  constructor(code: ErrorCode, message: string, retryAfterSeconds?: number) {
+  /** With `wait`: whether this passcode was looked at and was wrong. */
+  readonly wrong?: boolean;
+  constructor(code: ErrorCode, message: string, retryAfterSeconds?: number, wrong?: boolean) {
     super(message);
     this.name = "ApiError";
     this.code = code;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.wrong = wrong;
   }
 }
 
@@ -37,6 +43,7 @@ export function errorResponse(
   code: ErrorCode,
   message: string,
   retryAfterSeconds = COME_AGAIN[code],
+  wrong?: boolean,
 ): NextResponse {
   const headers: Record<string, string> = { "Cache-Control": "no-store" };
   if (retryAfterSeconds) headers["Retry-After"] = String(retryAfterSeconds);
@@ -46,6 +53,7 @@ export function errorResponse(
         code,
         message: sentence(message),
         ...(retryAfterSeconds ? { retry_after_seconds: retryAfterSeconds } : {}),
+        ...(wrong === undefined ? {} : { wrong }),
       },
     },
     { status: STATUS[code], headers },
@@ -63,7 +71,8 @@ export function json<T>(
 }
 
 export function toErrorResponse(err: unknown): NextResponse {
-  if (err instanceof ApiError) return errorResponse(err.code, err.message, err.retryAfterSeconds);
+  if (err instanceof ApiError)
+    return errorResponse(err.code, err.message, err.retryAfterSeconds, err.wrong);
   if (err instanceof ZodError) return errorResponse("bad_request", explain(err));
   if (err instanceof NotConfiguredError) return errorResponse("not_configured", err.message);
   if (err instanceof DecryptError) return errorResponse("internal_error", err.message);
@@ -190,14 +199,46 @@ export function clientIp(req: NextRequest): string {
 /** Largest JSON body an ordinary endpoint accepts (import passes its own, larger limit). */
 export const MAX_BODY_BYTES = 1_000_000;
 
-export async function readJson(req: NextRequest, maxBytes = MAX_BODY_BYTES): Promise<unknown> {
-  // Refuse oversized bodies before buffering them where the length is declared.
-  if (Number(req.headers.get("content-length") ?? 0) > maxBytes)
+/**
+ * The body as text, and no more of it than `largest` bytes, nor for longer than `ms`. What is still to come
+ * then is not read: the caller has its answer, and nobody keeps taking in what it sends.
+ */
+async function textOf(req: NextRequest, largest: number, ms?: number): Promise<string> {
+  // Refused before anything is read, where the length is said.
+  if (Number(req.headers.get("content-length") ?? 0) > largest)
     throw new ApiError("bad_request", "The request is too large.");
-  const text = await req.text();
-  if (text.length > maxBytes) throw new ApiError("bad_request", "The request is too large.");
-  if (!text) return {};
-  return JSON.parse(text, mended);
+  const reader = req.body?.getReader();
+  if (!reader) return "";
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, refuse) => {
+    if (ms)
+      timer = setTimeout(
+        () => refuse(new ApiError("bad_request", "The request was not sent whole.")),
+        ms,
+      );
+  });
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await Promise.race([reader.read(), late]);
+      if (done) return new TextDecoder().decode(Buffer.concat(parts));
+      size += value.byteLength;
+      if (size > largest) throw new ApiError("bad_request", "The request is too large.");
+      parts.push(value);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function readJson(
+  req: NextRequest,
+  maxBytes = MAX_BODY_BYTES,
+  ms?: number,
+): Promise<unknown> {
+  const text = await textOf(req, maxBytes, ms);
+  return text ? JSON.parse(text, mended) : {};
 }
 
 /**

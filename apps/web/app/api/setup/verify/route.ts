@@ -6,6 +6,6 @@ export const dynamic = "force-dynamic";
 
 /** Checks sp_schema_version through the service role and records the result. */
 export const POST = api(async (req) => {
-  await guardSetup(req);
+  await guardSetup(req, { proof: true });
   return json(await verifySchema());
 });
