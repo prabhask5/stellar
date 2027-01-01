@@ -77,6 +77,18 @@ final class ScreensTests: XCTestCase {
     XCTAssertTrue(app.buttons["tab-tasks"].wait(for: \.isSelected, toEqual: true, timeout: 5))
   }
 
+  /// As it is installed: no step, its own store, the keychain.
+  @MainActor func testTheAppItselfBeginsWithTheAddress() {
+    let app = XCUIApplication()
+    app.launchArguments = []
+    app.launch()
+    let address = app.textFields["Address"]
+    sees(address, 40)
+    address.tap()
+    address.typeText("localhost:9\n")
+    sees(app.staticTexts["address-said"], 30)
+  }
+
   @MainActor func testAQuestionIsAnsweredWithStay() {
     let app = open("question")
     sees(app.buttons["Stay"])

@@ -50,6 +50,16 @@ import Wire
     #expect(it.place == .gone && it.composing == nil)
   }
 
+  @Test func aQuestionThatAsksAnotherOneLeavesItThere() {
+    let it = desk()
+    it.ask("One?", "", verb: "Yes") {}
+    let first = it.question?.id
+    it.stay(first)
+    it.ask("Two?", "", verb: "Yes") {}
+    it.stay(first)
+    #expect(it.question?.title == "Two?")
+  }
+
   @Test func undoStandsStillUnderASheet() {
     let it = desk(.tasks)
     it.sheet = .timerSettings

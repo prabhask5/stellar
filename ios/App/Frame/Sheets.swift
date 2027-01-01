@@ -124,7 +124,8 @@ struct FromBelow: View {
           .transition(.opacity)
       }
       if let question = desk.question {
-        QuestionSheet(question: question) { desk.stay() }.id(question.id).transition(rise)
+        QuestionSheet(question: question) { desk.stay(question.id) }.id(question.id).transition(
+          rise)
       }
       if let proof = desk.proof {
         ProofSheet(proof: proof, digits: desk.planner.facts.passcodeLength)

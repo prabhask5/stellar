@@ -56,7 +56,9 @@ struct Root: View {
         ClosedPage(by: owner)
       } else if desk.before == .connect {
         ConnectPage(desk: desk).ignoresSafeArea(.keyboard).transition(.opacity)
-      } else if desk.planner.isBroken || desk.planner.isTooOld != nil {
+      } else if desk.planner.account != nil,
+        desk.planner.isBroken || desk.planner.isTooOld != nil
+      {
         BrokenPage(desk: desk).transition(.opacity)
       } else if desk.before == .arriving {
         ArrivingPage(desk: desk).transition(.opacity)

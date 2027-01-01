@@ -214,7 +214,8 @@ import Wire
     Sounds.shared.play(.open)
     question = Question(title: title, line: line, verb: verb, no: no, run: run)
   }
-  func stay() { question = nil }
+  /// Takes this question away, and none that its own work has asked since.
+  func stay(_ id: Question.ID? = nil) { if id == nil || question?.id == id { question = nil } }
 
   /// What the server keeps from a token alone: asks for the planner's passcode and runs `work` with it. Wrong tries and
   /// waits are the page's. True when it is done. `failed`: what to say when nobody knows whether it was done.
