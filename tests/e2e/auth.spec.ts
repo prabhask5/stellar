@@ -62,9 +62,7 @@ test.describe("signing in", () => {
     // There is clear space between what it says and the keys.
     const line = (await said(page).boundingBox())!;
     const keys = (await page.getByTestId("keypad").boundingBox())!;
-    expect(keys.y - (line.y + line.height)).toBeGreaterThanOrEqual(
-      info.project.name.includes("landscape") ? 8 : 16,
-    );
+    expect(keys.y - (line.y + line.height)).toBeGreaterThanOrEqual(16);
     await expect(dots(page)).toHaveAccessibleName("0 of 6 digits");
 
     await enterPasscode(page, PASSCODE, info.project.name);

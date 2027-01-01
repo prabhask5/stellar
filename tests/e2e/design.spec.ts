@@ -161,8 +161,15 @@ async function evenOut(page: Page): Promise<void> {
   });
 }
 
+/** The quote of the day and the greeting of the hour: how smooth a letter is drawn depends on which it is. */
 async function quoteOf(page: Page): Promise<void> {
   await page.evaluate(() => {
+    const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (words.nextNode()) {
+      const node = words.currentNode as Text;
+      if (node.parentElement?.closest("h1"))
+        node.data = node.data.replace(/morning|evening/, "afternoon");
+    }
     const [text, author] = [
       document.querySelector("blockquote"),
       document.querySelector("figcaption"),
@@ -267,6 +274,8 @@ test.describe("the design", () => {
         // What the app says in other words, or in two pieces, is for the films to compare.
         const [same] = ours.filter((w) => w.text === word.text).sort((a, b) => away(a) - away(b));
         if (!same) continue;
+        // (The two can be a minute apart: what counts down says another number then, and this is one from elsewhere.)
+        if (/^\d+$/.test(word.text) && away(same) > 40) continue;
         found++;
         ours.splice(ours.indexOf(same), 1);
         const off = same.at.map((v, i) => v - word.at[i]!);

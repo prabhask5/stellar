@@ -263,6 +263,15 @@ function flash(s: Stage, at: Float32Array, c: Rgb, light: number, size = 0.12): 
   s.particles.add(at[0]!, at[1]!, at[2]!, WHITE, light * 1.2, size * 0.35);
 }
 
+/** How far a blast has come: fast at once, and slower with all it sweeps up (Sedov and Taylor's law). */
+const blast = (f: number): number => clamp01(f) ** 0.4;
+
+/**
+ * How far something has turned that falls in and keeps its swing: with what is `left` of its way
+ * out (1…0) it goes round faster and faster, as a skater does who draws the arms in.
+ */
+const swing = (left: number, by: number): number => by * (1 / (left + 0.13) - 1 / 1.13);
+
 /** A shell of coloured gas that grows, thins and is gone. */
 function remnant(
   s: Stage,
@@ -277,7 +286,7 @@ function remnant(
   const f = t / duration;
   if (f >= 1) return;
   reseed(seed);
-  const r = radius * easeOut(f);
+  const r = radius * blast(f);
   const light = (1 - f) ** 1.6 * clamp01(t * 3);
   for (let i = 0; i < 230; i++) {
     const y = random() * 2 - 1;
@@ -307,7 +316,7 @@ function born(e: Effect, t: number, s: Stage): void {
     for (let i = 0; i < 170; i++) {
       const d = random() * 0.45;
       const u = easeInOut(clamp01(t - d));
-      const th = random() * TAU + u * 5;
+      const th = random() * TAU + swing(1 - u, 0.72);
       const r = (0.07 + 0.2 * random()) * (1 - u);
       const far = 1 - u;
       const b = star ? 0 : far * 0.25;
@@ -398,8 +407,10 @@ function swallowed(e: Effect, t: number, s: Stage): void {
   for (let i = 0; i < 260; i++) {
     const d = random() * 0.9;
     const f = clamp01((t - d) / 1.7);
-    const r = (0.16 + 0.08 * random()) * (1 - easeIn(f));
-    const th = random() * TAU + 13 * f * f + 2 * f;
+    // It loses height a little at first and then all at once, and the closer the faster it goes round.
+    const left = Math.sqrt(1 - f);
+    const r = (0.16 + 0.08 * random()) * left;
+    const th = random() * TAU + 15 * (1 - Math.sqrt(left));
     if (f <= 0 || f >= 1) continue;
     s.particles.add(
       TO[0]! + Math.cos(th) * r,
@@ -414,24 +425,63 @@ function swallowed(e: Effect, t: number, s: Stage): void {
   if (t > 2.3) flash(s, TO, C.ember, 2.4 * fade((t - 2.3) * 7), 0.1);
 }
 
-/** A comet falls in, swings round the core and leaves, its tail longer with the count. */
+/** The comet's orbit: an ellipse round the core, how wide and how long, and where it comes and goes. */
+const WIDE = 0.35;
+const LONG = 0.76;
+const COMES = 2.55;
+const TILT = 0.36;
+const PLACES = 256;
+/**
+ * How far round it is at equal steps of time. The line to the core sweeps equal areas in equal
+ * times (Kepler), so it hangs far out and races past the core.
+ */
+const ROUND = (() => {
+  const at = (i: number) => -COMES + (2 * COMES * i) / 4000;
+  const swept = new Float32Array(4001);
+  for (let i = 1; i <= 4000; i++)
+    swept[i] = swept[i - 1]! + 1 / (1 + LONG * Math.cos(at(i - 0.5))) ** 2;
+  const out = new Float32Array(PLACES + 2);
+  for (let k = 0, i = 0; k <= PLACES + 1; k++) {
+    while (i < 4000 && swept[i]! < (swept[4000]! * k) / PLACES) i++;
+    out[k] = at(i);
+  }
+  return out;
+})();
+
+/** Where the comet is at a share of its time. */
+function cometAt(f: number, out: Float32Array): void {
+  const k = clamp01(f) * PLACES;
+  const i = Math.floor(k);
+  const round = lerp(ROUND[i]!, ROUND[i + 1]!, k - i);
+  const r = WIDE / (1 + LONG * Math.cos(round));
+  const across = Math.sin(round + 0.5) * r;
+  out[0] = Math.cos(round + 0.5) * r;
+  out[1] = -across * Math.sin(TILT);
+  out[2] = across * Math.cos(TILT);
+}
+
+/**
+ * A comet falls in, races round the core and leaves, its tail longer with the count. The tail is what
+ * it lost a while ago: the core's light has driven that outwards since, so it points away from it.
+ */
 function comet(e: Effect, t: number, s: Stage): void {
-  const f = clamp01(t / 4.6);
-  const at = easeInOut(f) * 0.55 + f * 0.45;
-  const n = 380;
-  const length = 0.12 + Math.min(0.22, e.amount * 0.03);
-  const light = bell(clamp01(f * 1.04)) ** 0.3;
+  const T = 4.6;
+  const f = clamp01(t / T);
+  const n = 460;
+  const lost = 0.55 + Math.min(1, e.amount * 0.14);
+  const light = bell(clamp01(f * 1.02)) ** 0.3;
   for (let i = 0; i < n; i++) {
     const k = i / n;
-    const u = at - k * length;
-    if (u < 0) break;
-    const th = -2.5 + u * 5.6;
-    const r = (0.3 / (1 + 0.86 * Math.cos(-2.5 + u * 5))) * 1.1;
-    const j = k * 0.06;
+    const ago = k * lost;
+    if (t < ago) break;
+    cometAt((t - ago) / T, P);
+    const r = Math.hypot(P[0]!, P[1]!, P[2]!);
+    const driven = 1 + (0.34 * ago * ago) / (r * r + 0.05);
+    const j = k * 0.05;
     s.particles.add(
-      Math.cos(th) * r + Math.sin(i * 12.9) * j,
-      0.24 * Math.cos(u * 5) + Math.sin(i * 7.7) * j,
-      Math.sin(th) * r + Math.cos(i * 4.3) * j,
+      P[0]! * driven + Math.sin(i * 12.9) * j,
+      P[1]! * driven + Math.sin(i * 7.7) * j,
+      P[2]! * driven + Math.cos(i * 4.3) * j,
       i % 3 ? C.sky : C.sea,
       (i ? 0.62 : 5) * (1 - k) ** 2 * light,
       i ? 0.011 + 0.02 * k : 0.07,
@@ -465,7 +515,7 @@ function armLight(e: Effect, t: number, s: Stage): void {
 }
 
 /** Two of its passes, close enough for sparks: when. */
-const CLOSE = [2.6, 4.9] as const;
+const CLOSE = [2.55, 4.6] as const;
 
 /**
  * The great one: the neighbour falls into us. Each time the two are close, stars are born
@@ -475,7 +525,7 @@ function collide(e: Effect, t: number, s: Stage): void {
   if (once(e, FIRST, 0, t)) s.collision?.begin();
   const c = s.collision;
   if (!c?.on) return;
-  const { core, light, pull } = c;
+  const { core, light, born } = c;
   TO[0] = core[0]!;
   TO[1] = core[1]!;
   TO[2] = core[2]!;
@@ -484,22 +534,6 @@ function collide(e: Effect, t: number, s: Stage): void {
   s.particles.add(TO[0], TO[1], TO[2], C.cream, 2.4 * light, 0.07);
   FROM.fill(0);
   if (t < MERGE_S) {
-    // Gas drawn out between them.
-    reseed(e.seed);
-    const between = clamp01((pull - 0.18) * 2.4);
-    for (let i = 0; i < 320 * between; i++) {
-      const along = (random() + t * (0.12 + 0.2 * random())) % 1;
-      const wide = (0.05 + 0.16 * bell(along)) * (random() - 0.5);
-      const other = (random() - 0.5) * 0.1;
-      s.particles.add(
-        TO[0] * along - TO[2] * wide,
-        TO[1] * along + other * bell(along),
-        TO[2] * along + TO[0] * wide,
-        i % 3 ? (i % 2 ? C.sky : C.lilac) : C.rose,
-        0.16 * between * bell(along),
-        0.03 + 0.05 * random(),
-      );
-    }
     for (let k = 0; k < CLOSE.length; k++)
       if (once(e, SECOND << k, CLOSE[k]!, t)) {
         s.boost = 0.5 + 0.3 * k;
@@ -508,11 +542,15 @@ function collide(e: Effect, t: number, s: Stage): void {
   }
   // Stars are born all over both while they pull at each other, and for a while after.
   const after = t - MERGE_S;
-  const born = after < 0 ? clamp01((pull - 0.2) * 1.8) : 1.2 * fade(after * 0.7);
   reseed(e.seed + Math.floor(t * 12));
   for (let i = 0; i < 34 * born; i++) {
-    armPoint(s, 0.2 + 0.85 * random(), random() < 0.5 ? 0 : Math.PI, P);
-    P[1] = (random() - 0.5) * 0.12;
+    // Around either core, where the gas is thick, and between the two.
+    const near = random();
+    const th = random() * TAU;
+    const far = 0.07 + 0.4 * random() ** 1.5;
+    P[0] = TO[0] * near + Math.cos(th) * far;
+    P[1] = TO[1] * near + (random() - 0.5) * 0.16;
+    P[2] = TO[2] * near + Math.sin(th) * far;
     flash(
       s,
       P,
@@ -585,7 +623,7 @@ function meteorShower(e: Effect, t: number, s: Stage): void {
         if (u > 1) continue;
         s.particles.add(
           lerp(TO[0]! + 0.7, TO[0]!, u),
-          lerp(1.25, 0, u),
+          1.25 * (1 - u * (0.55 + 0.45 * u)),
           lerp(TO[2]! - 0.5, TO[2]!, u),
           c,
           0.85 * (1 - j / 64) ** 2 * (j ? 0.42 : 2.4),
@@ -634,11 +672,12 @@ function merger(e: Effect, t: number, s: Stage): void {
   TO[2] = 0.12;
   if (t < D) {
     const f = t / D;
-    const r = 0.13 * (1 - f) ** 0.5;
-    const th = 14 / (1.06 - f) ** 0.8;
+    // What they lose to the waves they make: slow for long, and then ever faster (Peters' law).
+    const r = 0.13 * (1 - f) ** 0.25;
+    const th = -58 * (1 - f) ** 0.625;
     for (let i = 0; i < 40; i++)
       for (let k = 0; k < 2; k++) {
-        const a = th + ARMS[k]! - i * 0.07 * (1 + f);
+        const a = th + ARMS[k]! - i * Math.min(0.14, 0.03 / (1.04 - f) ** 0.375);
         s.particles.add(
           TO[0]! + Math.cos(a) * r,
           TO[1]!,
@@ -755,12 +794,15 @@ function focusStart(e: Effect, t: number, s: Stage): void {
     const th = random() * TAU;
     const d = random() * 0.5;
     const f = clamp01(t - d);
-    const r = lerp(0.9 * random() + 0.25, 0, easeIn(f));
+    // Let go of, it falls: slowly at first, and with all its swing.
+    const left = (1 - f * f) ** (2 / 3);
+    const r = (0.9 * random() + 0.25) * left;
+    const turned = th + swing(left, 0.6);
     if (f <= 0 || f >= 1) continue;
     s.particles.add(
-      Math.cos(th + 3 * f) * r,
-      (random() - 0.5) * 0.12 * (1 - f),
-      Math.sin(th + 3 * f) * r,
+      Math.cos(turned) * r,
+      (random() - 0.5) * 0.12 * left,
+      Math.sin(turned) * r,
       random() < 0.5 ? C.sun : C.lilac,
       0.5 * bell(f),
       0.01,
