@@ -82,7 +82,7 @@ struct Key: View {
       .padding(.vertical, kind == .small ? 6 : 10)
       .frame(maxWidth: kind == .small || kind == .words ? nil : .infinity)
       .frame(minHeight: kind == .small ? 38 : 50)
-      .waits(waits, ink)
+      .waits(waits)
       .background {
         switch kind {
         case .main: Capsule().fill(Hue.key)
@@ -156,10 +156,6 @@ extension View {
     glassy(tint, in: .rect(cornerRadius: corner), gives: false)
   }
 
-  /// A moon goes round a star in place of its words, from 120 ms on, and it keeps its size.
-  func waits(_ waits: Bool, _ colour: Color = Hue.gold) -> some View {
-    modifier(Waits(waits: waits, colour: colour))
-  }
   /// It shakes its head, each time the number grows.
   func shakes(_ times: Int) -> some View {
     modifier(Shakes(times: times))
@@ -182,24 +178,6 @@ private struct Glassy: ViewModifier {
       content.glassEffect(gives ? .regular.tint(tint).interactive() : .regular.tint(tint), in: shape)
         .contentShape(shape)
     }
-  }
-}
-
-private struct Waits: ViewModifier {
-  let waits: Bool
-  let colour: Color
-  @State private var shows = false
-  func body(content: Content) -> some View {
-    content
-      .opacity(shows ? 0 : 1)
-      .overlay { if shows { WaitMark().foregroundStyle(colour) } }
-      .animation(.easeOut(duration: 0.15), value: shows)
-      .task(id: waits) {
-        guard waits else { return shows = false }
-        if !Standards.still { try? await Task.sleep(for: .milliseconds(120)) }
-        if !Task.isCancelled { shows = true }
-      }
-      .accessibilityValue(waits ? "Waiting" : "")
   }
 }
 
@@ -281,7 +259,7 @@ struct Page<Accessory: View, Content: View>: View {
       } action: { _, y in
         if (y > 46) != isUp { isUp = y > 46 }
         desk.bar.scrolled(to: y)
-        desk.sky.scrolled = y
+        desk.sky.scroll = y
       }
       .onChange(of: desk.bar.tops) {
         withAnimation(Moves.by(.settle)) { reader.scrollTo("top", anchor: .bottom) }

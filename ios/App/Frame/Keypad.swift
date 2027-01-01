@@ -99,7 +99,7 @@ struct CodePad: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      LockDots(filled: code.count, of: digits, shaken: shaken, checking: checks, gone: gone)
+      LockDots(filled: code.count, of: digits, shaken: shaken, isChecking: checks, isGone: gone)
         .frame(height: 30)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(code.count) of \(digits) digits")

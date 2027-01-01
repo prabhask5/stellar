@@ -38,7 +38,7 @@ struct LockPage: View {
     .animation(Moves.by(.settle), value: looks)
     .task { await looksAtYou() }
     .onChange(of: phase) { if phase == .active, lock.face == .no { Task { await looksAtYou() } } }
-    .onChange(of: code.count) { desk.sky.nearer = Double(code.count) / Double(lock.digits) }
+    .onChange(of: code.count) { desk.sky.nears = Double(code.count) / Double(lock.digits) }
     .onChange(of: lock.face) { _, face in
       desk.island.face = face == .looks ? .looks : face == .knew ? .knew : .none
       switch face {
@@ -59,8 +59,7 @@ struct LockPage: View {
   }
   private func failed() {
     said = "Not recognised."
-    Haptics.shared.play(.error)
-    Sounds.shared.play(.wrong)
+    desk.sky.play(.refused)
     AccessibilityNotification.Announcement(said).post()
   }
 
@@ -76,13 +75,10 @@ struct LockPage: View {
   private func opens() {
     guard !gone else { return }
     gone = true
-    Haptics.shared.play(.success)
-    Sounds.shared.play(.back)
     desk.unlocks()
   }
   private func wrong(_ text: String) {
-    Haptics.shared.play(.error)
-    Sounds.shared.play(.wrong)
+    desk.sky.play(.refused)
     shaken += 1
     if !text.isEmpty {
       said = text
