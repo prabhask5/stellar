@@ -53,7 +53,7 @@ nonisolated struct Chance {
 nonisolated extension SIMD3 where Scalar == Float {
   func dot(_ o: V3) -> Float { (self * o).sum() }
   var length: Float { dot(self).squareRoot() }
-  var unit: V3 { self / max(1e-9, length) }
+  var unit: V3 { self / Swift.max(1e-9, length) }
   func cross(_ o: V3) -> V3 {
     V3(y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x)
   }
