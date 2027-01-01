@@ -53,6 +53,7 @@ final class Ringer {
   /// At each launch everything once more: tokens and addresses change.
   func renews() async {
     await looks()
+    guard choices.rings else { return await takesBack() }
     guard stand == .on else { return }
     try? await registers()
   }
@@ -83,13 +84,21 @@ final class Ringer {
   }
   func off() async {
     choices.rings = false
+    // (from now on iOS lets none through, also where the planner can't be reached just now)
+    UIApplication.shared.unregisterForRemoteNotifications()
+    token = nil
     await looks()
-    guard let kept = Kept.all, let planner else { return }
-    for one in kept.endpoints.values {
-      _ = try? await planner.ask("DELETE", "push/app", ["endpoint": .text(one)])
+    await takesBack()
+  }
+  /// The addresses are given back. What could not be told is told at the next launch.
+  private func takesBack() async {
+    guard var kept = Kept.all, let planner else { return }
+    for (name, one) in kept.endpoints {
+      let isTold = (try? await planner.ask("DELETE", "push/app", ["endpoint": .text(one)])) != nil
       await Relay.forgets(one)
+      if isTold { kept.endpoints[name] = nil }
     }
-    Kept.forgets()
+    if kept.endpoints.isEmpty { Kept.forgets() } else { kept.keeps() }
   }
   /// The server is none of ours any more.
   func forgets() {

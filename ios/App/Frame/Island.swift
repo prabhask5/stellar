@@ -116,12 +116,15 @@ struct IslandView: View {
   let island: Island
   /// The top of the safe area: under 55 the iPhone has no island.
   let top: CGFloat
+  /// The app is locked: nothing of what it says is for whoever holds the iPhone.
+  let isLocked: Bool
   /// Where it is while it can be pressed.
   let stands: @MainActor (CGRect) -> Void
 
   private enum Form: Equatable { case shut, small, open, face }
   private var form: Form {
     if island.face != .none { return .face }
+    if isLocked { return .shut }
     if island.isOpen, island.word != nil { return .open }
     if island.word != nil || island.kept != nil { return .small }
     return .shut
@@ -253,9 +256,10 @@ private struct Orb: View {
   let lost: Bool
   @Environment(\.scenePhase) private var phase
   var body: some View {
-    TimelineView(.animation(minimumInterval: 1 / 30, paused: lost || Moves.isStill || phase != .active))
-    { time in
-      Canvas { at, size in
+    let isStill = Moves.isStill
+    TimelineView(.animation(minimumInterval: 1 / 30, paused: lost || isStill || phase != .active)) {
+      time in
+      Canvas { @Sendable [colour, lost] at, size in
         let u = size.width / 34
         at.translateBy(x: size.width / 2, y: size.height / 2)
         at.fill(
@@ -268,7 +272,7 @@ private struct Orb: View {
           style: .init(lineWidth: 1.4 * u, dash: lost ? [2 * u, 4 * u] : []))
         guard !lost else { return }
         let turn =
-          Moves.isStill
+          isStill
           ? 0.6
           : time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4
             * 2 * .pi

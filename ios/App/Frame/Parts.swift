@@ -254,6 +254,7 @@ struct Page<Accessory: View, Content: View>: View {
       .scrollIndicators(.hidden)
       .scrollDismissesKeyboard(.interactively)
       .scrollEdgeEffectStyle(.soft, for: .top)
+      .overlay(alignment: .bottom) { Dissolve(high: desk.toast.shown == nil ? 118 : 184) }
       .onScrollGeometryChange(for: CGFloat.self) {
         ($0.contentOffset.y + $0.contentInsets.top).rounded()
       } action: { _, y in
@@ -283,6 +284,25 @@ struct Page<Accessory: View, Content: View>: View {
   }
   private var backKey: some View {
     RoundKey(.left, "Back") { desk.back() }.accessibilityIdentifier("back")
+  }
+}
+
+/// What runs under the bar and under a message grows dark before them: words behind words can't be read.
+private struct Dissolve: View {
+  let high: CGFloat
+  var body: some View {
+    LinearGradient(
+      stops: [
+        .init(color: Color(hex: 0x060512).opacity(0), location: 0),
+        .init(color: Color(hex: 0x060512).opacity(0.72), location: 0.34),
+        .init(color: Color(hex: 0x060512).opacity(0.94), location: 0.6),
+        .init(color: Color(hex: 0x060512).opacity(0.94), location: 1),
+      ], startPoint: .top, endPoint: .bottom
+    )
+    .frame(height: high)
+    .ignoresSafeArea()
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
   }
 }
 

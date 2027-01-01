@@ -54,6 +54,8 @@ import Wire
   private(set) var proof: Proof?
   /// How high the keyboard stands, 0 when it is away.
   private(set) var keyboard: CGFloat = 0
+  /// A new token stands on the page: no picture for the app switcher is taken of it.
+  var showsSecret = false
   /// The app is not in front, and has a lock: the sky alone shows.
   var isCovered = false
   /// The island's place on the screen while it speaks: the window over everything takes touches there alone.
@@ -116,7 +118,10 @@ import Wire
     trail = []
     if to != place { move(to) }
   }
+  /// Where a link leads that came while the app was locked.
+  @ObservationIgnored private var later: URL?
   func openLink(_ link: URL) {
+    guard !lock.isLocked else { return later = link }
     let host = link.scheme == "stellar" ? link.host() : nil
     if host == "new-task" {
       open(place.tab == nil ? .universe : place)
@@ -240,7 +245,7 @@ import Wire
       connect.forget()
       place = .universe
       trail = []
-      before = planner.isWhole ? nil : .arriving
+      withAnimation(Moves.by(.settle)) { before = planner.isWhole ? nil : .arriving }
       sky.go(spot)
       try? await Task.sleep(for: .milliseconds(1100))
       await ringer.asksOnce()
@@ -278,8 +283,10 @@ import Wire
     sheet = nil
     composing = nil
     trail = []
-    place = .universe
-    before = .connect
+    withAnimation(Moves.by(.settle)) {
+      place = .universe
+      before = .connect
+    }
     sky.go(spot)
   }
 
@@ -293,6 +300,10 @@ import Wire
       withAnimation(Moves.by(.settle)) { lock.opened() }
       sky.nears = 0
       sky.go(spot)
+      if let later {
+        self.later = nil
+        openLink(later)
+      }
     }
   }
   /// The pages and what lies over them are not to be seen.
@@ -327,7 +338,7 @@ import Wire
       ) { [self] in
         sheet = nil
         composing = nil
-        before = .connect
+        withAnimation(Moves.by(.settle)) { before = .connect }
         sky.go(spot)
         return true
       }

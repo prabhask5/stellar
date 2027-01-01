@@ -11,7 +11,14 @@ struct LockPage: View {
   @Environment(\.scenePhase) private var phase
 
   private var lock: Lock { desk.lock }
-  private var looks: Bool { lock.face == .looks || lock.face == .knew }
+  /// Face ID looks, or is about to: no keys then, from the first frame on.
+  private var looks: Bool {
+    switch lock.face {
+    case .looks, .knew: true
+    case .no: lock.usesFace && lock.hasFace
+    case .failed, .putAway: false
+    }
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -49,6 +56,17 @@ struct LockPage: View {
     }
     .onDisappear { desk.island.face = .none }
     .task(id: lock.rests) { await counts() }
+    .task {
+      while lock.isUnread, !Task.isCancelled {
+        said = "The lock can’t be read just now. It is tried again."
+        try? await Task.sleep(for: .seconds(1))
+        lock.readsAgain()
+        if !lock.isUnread {
+          said = ""
+          await looksAtYou()
+        }
+      }
+    }
   }
 
   private func looksAtYou() async {

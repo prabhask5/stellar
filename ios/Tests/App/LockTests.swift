@@ -103,3 +103,43 @@ import Wire
     #expect(Lock.spoken(seconds) == words)
   }
 }
+
+/// What the lock has to hold where the keychain or whoever holds the iPhone does something else.
+@MainActor @Suite struct LockHoldsTests {
+  @Test func aKeychainThatDoesNotAnswerOpensNothing() async throws {
+    let memory = try #require(UserDefaults(suiteName: "stellar-tests-\(UUID().uuidString)"))
+    let vault = InventedVault()
+    vault.set(Data("{}".utf8), for: Account.key)
+    let first = Lock(in: vault, rounds: 2, biometry: InventedFace(who: .none), memory: memory)
+    #expect(await first.choose("123456"))
+    let kept = try #require(vault.data(for: "lock"))
+    vault.set(nil, for: "lock")
+    let next = Lock(in: vault, rounds: 2, biometry: InventedFace(who: .none), memory: memory)
+    #expect(next.isLocked && next.isUnread)
+    #expect(await next.enter("123456") == .rests)
+    vault.set(kept, for: "lock")
+    next.readsAgain()
+    #expect(await next.enter("123456") == .right)
+  }
+  @Test func aPhoneMadeOutOfABackupIsNotLockedForEver() throws {
+    let memory = try #require(UserDefaults(suiteName: "stellar-tests-\(UUID().uuidString)"))
+    memory.set(true, forKey: "lock")
+    let it = Lock(
+      in: InventedVault(), rounds: 2, biometry: InventedFace(who: .none), memory: memory)
+    #expect(!it.isLocked)
+  }
+  @Test func aLinkThatComesWhileItIsLockedWaits() async {
+    let lock = Lock(in: InventedVault(), rounds: 2, biometry: InventedFace(who: .none))
+    _ = await lock.choose("123456")
+    lock.close()
+    let desk = Desk(
+      planner: Planner(
+        showing: Invented.contents(), now: Invented.now, account: Invented.account,
+        transport: InventedServer()), lock: lock, choices: Choices(in: nil))
+    desk.openLink(Doorway.newTask)
+    #expect(desk.composing == nil, "no keyboard over the lock")
+    desk.unlocks()
+    for _ in 0..<40 where desk.composing == nil { try? await Task.sleep(for: .milliseconds(50)) }
+    #expect(desk.composing != nil)
+  }
+}

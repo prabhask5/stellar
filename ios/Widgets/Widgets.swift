@@ -82,7 +82,7 @@ private struct OnSky<Content: View>: View {
 private struct Night: View {
   let seed: Int
   var body: some View {
-    Canvas { at, size in
+    Canvas { @Sendable [seed] at, size in
       at.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Hue.void))
       let heart = CGPoint(x: size.width * 0.86, y: size.height * 0.16)
       let far = max(size.width, size.height)
@@ -197,7 +197,7 @@ private struct Orbits: View {
   let count: Int
   let late: Int
   var body: some View {
-    Canvas { at, size in
+    Canvas { @Sendable [count, late] at, size in
       at.translateBy(x: size.width / 2, y: size.height / 2)
       at.rotate(by: .degrees(-20))
       let sun = CGRect(x: -9, y: -9, width: 18, height: 18)

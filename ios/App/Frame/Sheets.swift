@@ -166,9 +166,9 @@ private struct QuestionSheet: View {
           size.isAccessibilitySize
           ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
         layout {
-          Key(question.no) { if !runs { stay() } }
           Key(question.verb, question.no == "Stay" ? .red : .main, waits: runs) { go() }
             .accessibilityIdentifier("yes")
+          Key(question.no) { if !runs { stay() } }
         }
         .padding(.top, 12)
       }

@@ -23,6 +23,15 @@ import SwiftUI
     self.window = window
   }
 
+  /// A keyboard of its own types into the lock, and into nothing under it.
+  func takesKeys(_ takes: Bool) {
+    if takes {
+      window?.makeKey()
+    } else {
+      Self.scene?.windows.first { !($0 is PassingWindow) }?.makeKey()
+    }
+  }
+
   /// What lies over the page is hidden with it, and stays as it is: nothing that was typed is lost.
   static func hidesSheets(_ hides: Bool) {
     guard let scene else { return }
@@ -52,14 +61,18 @@ private struct OverView: View {
   var body: some View {
     GeometryReader { room in
       ZStack {
-        if desk.lock.isLocked {
-          LockPage(desk: desk).transition(.opacity)
-        } else {
-          FromBelow(desk: desk)
-        }
-        IslandView(island: desk.island, top: room.safeAreaInsets.top) { desk.islandAt = $0 }
-          .opacity(desk.isCovered ? 0 : 1)
+        // (a passcode that is being looked at goes on under the lock: it is hidden, and never begun anew)
+        FromBelow(desk: desk)
+          .opacity(desk.isHidden ? 0 : 1).disabled(desk.isHidden)
+          .accessibilityHidden(desk.isHidden)
+        if desk.lock.isLocked { LockPage(desk: desk).transition(.opacity) }
+        IslandView(
+          island: desk.island, top: room.safeAreaInsets.top, isLocked: desk.isHidden
+        ) { desk.islandAt = $0 }
       }
+    }
+    .onChange(of: desk.lock.isLocked || desk.proof != nil, initial: true) { _, takes in
+      Over.shared.takesKeys(takes)
     }
     .environment(desk)
     .preferredColorScheme(.dark)

@@ -17,10 +17,11 @@ struct Root: View {
         } action: {
           high = $0
         }
-      SkyView(sky: desk.sky).ignoresSafeArea().accessibilityHidden(true)
+      SkyView(sky: desk.sky).ignoresSafeArea(.all).accessibilityHidden(true)
       pages
         .opacity(desk.isHidden || !desk.sky.showsPage ? 0 : 1)
         .allowsHitTesting(!desk.isHidden && desk.sky.showsPage)
+        .disabled(desk.isHidden)
         .accessibilityHidden(desk.isHidden || desk.question != nil || desk.proof != nil)
         .animation(Moves.by(.easeOut(duration: 0.5)), value: desk.sky.showsPage)
       SkyLights(sky: desk.sky).ignoresSafeArea().allowsHitTesting(false)
@@ -34,7 +35,6 @@ struct Root: View {
         Opening(sky: desk.sky) { desk.opens = false }.ignoresSafeArea()
       }
     }
-    .ignoresSafeArea(.keyboard)
     .environment(desk)
     .preferredColorScheme(.dark)
     .tint(Hue.gold)
@@ -47,7 +47,8 @@ struct Root: View {
       NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)
     ) { keyboard($0) }
     .onChange(of: phase, initial: true) {
-      desk.isCovered = phase != .active && desk.lock.isOn && desk.lock.face != .looks
+      desk.isCovered =
+        phase != .active && (desk.lock.isOn || desk.showsSecret) && desk.lock.face != .looks
       desk.sky.isPaused = phase == .background
     }
     .onChange(of: desk.isHidden, initial: true) { Over.hidesSheets(desk.isHidden) }
@@ -60,7 +61,7 @@ struct Root: View {
       if let owner = Updates.shared.closed {
         ClosedPage(by: owner)
       } else if desk.before == .connect {
-        ConnectPage(desk: desk).transition(.opacity)
+        ConnectPage(desk: desk).ignoresSafeArea(.keyboard).transition(.opacity)
       } else if desk.before == .arriving {
         ArrivingPage(desk: desk).transition(.opacity)
       } else {
@@ -70,9 +71,13 @@ struct Root: View {
           .overlay(alignment: .leading) {
             if case .settings = desk.place { EdgeBack(desk: desk) }
           }
-        FootBar(desk: desk)
-        ComposeBar()
-        ToastView(messages: desk.toast, keyboard: desk.keyboard)
+        // (the page makes room for the keyboard by itself; these know how high it stands)
+        Group {
+          FootBar(desk: desk)
+          ComposeBar()
+          ToastView(messages: desk.toast, keyboard: desk.keyboard)
+        }
+        .ignoresSafeArea(.keyboard)
       }
     }
   }

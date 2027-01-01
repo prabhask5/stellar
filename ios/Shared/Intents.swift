@@ -81,7 +81,8 @@ nonisolated enum Activities {
       isShown = true
       if state.version > one.content.state.version { await one.update(content) }
     }
-    guard !isShown, begins, state.isRunning, ActivityAuthorizationInfo().areActivitiesEnabled
+    guard !isShown, begins, state.isRunning, (state.ends ?? .distantPast) > .now,
+      ActivityAuthorizationInfo().areActivitiesEnabled
     else { return }
     _ = try? Activity.request(
       attributes: FocusActivityAttributes(), content: content, pushType: .token)

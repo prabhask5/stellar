@@ -113,7 +113,7 @@ struct ConnectPage: View {
 
   /// Is a planner there? Asked as the field is left. With no signal it is asked again by itself.
   func look() {
-    guard address == .open, !addressText.trimmingCharacters(in: .whitespaces).isEmpty else {
+    guard address == .open || address == .wrong, !addressText.trimmingCharacters(in: .whitespaces).isEmpty else {
       return
     }
     let at: Address
@@ -165,7 +165,7 @@ struct ConnectPage: View {
 
   /// This iPhone becomes a device of the owner's: the answer is whether the token is right.
   func connect(_ desk: Desk) {
-    guard token == .open || leaves != nil, !tokenText.isEmpty else { return }
+    guard token == .open || token == .wrong, !tokenText.isEmpty else { return }
     guard let typed = Account.token(typed: tokenText, begins: "sp_") else {
       return refuse("That is not a token. It begins with sp_.")
     }

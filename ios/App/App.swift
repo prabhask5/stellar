@@ -44,7 +44,7 @@ private struct Start: View {
   private init() {
     let folder = URL.applicationSupportDirectory.appending(path: "Stellar")
     let planner = Planner(in: folder, vault: Standards.shared)
-    let desk = Desk(planner: planner, lock: Lock(in: Standards.shared))
+    let desk = Desk(planner: planner, lock: Lock(in: Standards.shared, memory: .standard))
     self.desk = desk
     heavens = Heavens(desk: desk)
     outside = Outsider(desk: desk)
