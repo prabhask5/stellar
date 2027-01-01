@@ -157,7 +157,10 @@ final class SkyPrinter {
   private func generate() async {
     let g = await Self.galaxy()
     take(g)
+    made?()
   }
+  /// The stars are there: a sky that stands still has to be drawn once more.
+  var made: (() -> Void)?
   @concurrent private nonisolated static func galaxy() async -> Galaxy { Galaxy.make() }
   private func take(_ g: Galaxy) {
     func layer(_ l: Galaxy.Layer) -> Layer? {

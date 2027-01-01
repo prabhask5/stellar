@@ -41,6 +41,7 @@ final class SkyDriver: NSObject, MTKViewDelegate {
   func begin(_ view: MTKView) {
     self.view = view
     sky.wakes = { [weak self] in self?.wake() }
+    SkyPrinter.shared?.made = { [weak self] in self?.wake() }
     let all = NotificationCenter.default
     all.addObserver(
       self, selector: #selector(goesBehind), name: UIApplication.didEnterBackgroundNotification,
