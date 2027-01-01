@@ -572,7 +572,8 @@ struct ConnectionSettings: View {
     .accessibilityElement(children: .combine)
   }
   private static func name(_ it: Crossing) -> String {
-    let first = String(it.path.split(separator: "/").first ?? "")
+    let parts = it.path.split(separator: "/").map(String.init).filter { $0 != "api" && $0 != "v1" }
+    let first = parts.first ?? ""
     return switch first {
     case "sync": "What changed"
     case "live": "The live line"
@@ -588,6 +589,7 @@ struct ConnectionSettings: View {
     case "devices": "Devices"
     case "instance": "What your server is"
     case "push": "Notifications"
+    case "setup": "Where your data is"
     default: it.path
     }
   }

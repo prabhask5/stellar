@@ -39,8 +39,19 @@ import Observation
       }
     }
     sky.hasNeighbours = contents.preferences.skyNeighbours
+    sky.quality =
+      desk.choices.savesBattery ? .low : Self.quality(contents.preferences.quality)
     sky.isCalm = desk.isAlone && desk.place == .focus
     burns()
+  }
+
+  private static func quality(_ it: Preferences.Quality) -> Sky.Quality {
+    switch it {
+    case .auto: .auto
+    case .cinematic: .high
+    case .balanced: .balanced
+    case .minimal: .low
+    }
   }
 
   private func burns() {

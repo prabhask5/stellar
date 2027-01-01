@@ -94,7 +94,7 @@ private struct GlassFromBelow<Content: View>: View {
     }
     .frame(maxWidth: .infinity)
     .foregroundStyle(Hue.text)
-    .glassy(Color(hex: 0x18133C).opacity(0.75), in: shape, gives: false)
+    .glassy(Color(hex: 0x18133C).opacity(0.5), in: shape, gives: false)
     .offset(y: pulled > 0 ? pulled : pulled * 0.12)
     .gesture(
       DragGesture()

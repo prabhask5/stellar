@@ -137,7 +137,7 @@ struct ToastView: View {
       if let end = messages.goesAt { RunsOut(until: end).id(message.text) }
     }
     .clipShape(.rect(cornerRadius: 27))
-    .glassy(Color(hex: 0x18133C).opacity(0.75), in: .rect(cornerRadius: 27), gives: false)
+    .glassy(Color(hex: 0x18133C).opacity(0.5), in: .rect(cornerRadius: 27), gives: false)
   }
 }
 

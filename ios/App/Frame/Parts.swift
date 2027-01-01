@@ -257,7 +257,9 @@ struct Page<Accessory: View, Content: View>: View {
       .scrollIndicators(.hidden)
       .scrollDismissesKeyboard(.interactively)
       .scrollEdgeEffectStyle(.soft, for: .top)
-      .overlay(alignment: .bottom) { if desk.place.tab != nil { Dissolve(high: desk.toast.shown == nil ? 124 : 190) } }
+      .overlay(alignment: .bottom) {
+        if desk.place.tab != nil { Dissolve(high: desk.toast.shown == nil ? 124 : 190) }
+      }
       .onScrollGeometryChange(for: CGFloat.self) {
         ($0.contentOffset.y + $0.contentInsets.top).rounded()
       } action: { _, y in
@@ -691,16 +693,11 @@ struct NumberSteps: View {
     HStack(spacing: 0) {
       side("−", "Less", -1).disabled(value <= range.lowerBound)
       if shows {
-        Button {
-          type?()
-        } label: {
-          Text(Say.amount(value)).font(.system(.body, weight: .semibold)).monospacedDigit()
-            .contentTransition(.numericText(value: value))
-            .lineLimit(1).minimumScaleFactor(0.6)
-            .frame(minWidth: 34, minHeight: 38)
+        if let type {
+          Button(action: type) { number }.buttonStyle(.plain)
+        } else {
+          number
         }
-        .buttonStyle(.plain)
-        .disabled(type == nil)
       } else {
         Color.white.opacity(0.14).frame(width: 1, height: 18)
       }
@@ -715,6 +712,12 @@ struct NumberSteps: View {
       if way == .increment, value < range.upperBound { step(1) }
       if way == .decrement, value > range.lowerBound { step(-1) }
     }
+  }
+  private var number: some View {
+    Text(Say.amount(value)).font(.system(.body, weight: .semibold)).monospacedDigit()
+      .contentTransition(.numericText(value: value))
+      .lineLimit(1).minimumScaleFactor(0.6)
+      .frame(minWidth: 34, minHeight: 38)
   }
   private func side(_ sign: String, _ word: String, _ by: Double) -> some View {
     Button {

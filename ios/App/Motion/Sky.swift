@@ -130,6 +130,20 @@ import SwiftUI
       wake()
     }
   }
+  /// How richly it is drawn. `auto` takes what this iPhone keeps up with.
+  enum Quality: Sendable {
+    case auto, high, balanced, low
+    /// Of `SkyPrinter.scale`.
+    var level: Int? {
+      switch self {
+      case .auto: nil
+      case .high: 0
+      case .balanced: 1
+      case .low: 2
+      }
+    }
+  }
+  @ObservationIgnored var quality = Quality.auto { didSet { if quality != oldValue { wake() } } }
   /// Something opaque covers it, or the app is not in front.
   @ObservationIgnored var isPaused = false { didSet { wake() } }
   /// The timer has the screen for itself: half as many pictures.

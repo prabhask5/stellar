@@ -76,6 +76,7 @@ final class SkyDriver: NSObject, MTKViewDelegate {
   func draw(in view: MTKView) {
     let room = view.bounds.size
     guard room.width > 1, let printer = SkyPrinter.shared else { return }
+    let level = sky.quality.level ?? level
     let scale = printer.scale(level)
     let pixels = CGSize(
       width: (room.width * scale).rounded(), height: (room.height * scale).rounded())
@@ -100,7 +101,7 @@ final class SkyDriver: NSObject, MTKViewDelegate {
 
   /// An older phone that can't keep up gets fewer stars and pixels, never a slower movement.
   private func measure(_ seconds: Double, _ rate: Int) {
-    guard rate >= 60, level < 2, seconds > 0, seconds < 0.2 else { return }
+    guard rate >= 60, level < 2, sky.quality == .auto, seconds > 0, seconds < 0.2 else { return }
     slow.frames += 1
     slow.seconds += seconds
     guard slow.seconds >= 2 else { return }

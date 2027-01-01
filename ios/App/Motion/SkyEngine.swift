@@ -472,6 +472,8 @@ nonisolated final class SkyEngine {
 
   func move(_ seconds: Double) {
     let dt = Float(min(seconds, 0.05))
+    // (a still sky is drawn once for each change, with no time between)
+    if isStill { settle() }
     guard dt > 0 else { return }
     clock += Double(dt)
     if film == nil, !isStill {
