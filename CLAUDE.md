@@ -16,6 +16,7 @@ Pillars, used to break ties in this order: **speed first** (nothing the user tap
 | `packages/db`        | Migrations, the embedded bundle and runner, generated table types                             |
 | `packages/ui-tokens` | `tokens.json` → CSS variables and the Tailwind theme; the ring, curves and font both apps use |
 | `packages/universe`  | The galaxy: WebGL2 renderer in a worker, cosmic events, the event bus                         |
+| `ios/`               | The iPhone app: `Core` (no screen, tested on Linux), `App`, `Shared`, `Widgets`; `App/Frame/README.md` and `App/Motion/README.md` say what there is |
 | `dev/`               | Local Supabase stacks ([dev/README.md](dev/README.md))                                        |
 | `tests/`             | Every test ([tests/README.md](tests/README.md)); `ci.toml` says what its suites need          |
 
