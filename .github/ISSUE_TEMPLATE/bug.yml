@@ -14,7 +14,7 @@ body:
     attributes:
       label: Version
       description: Settings → About, or what /api/health says
-      placeholder: "1.5.0"
+      placeholder: "1.5.1"
     validations:
       required: true
   - type: dropdown
