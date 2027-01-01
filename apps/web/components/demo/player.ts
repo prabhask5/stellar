@@ -4,7 +4,7 @@
 import { flushSync } from "react-dom";
 import { queryClient, keys, type FocusCache } from "@/lib/client/cache";
 import { takeAnew } from "@/lib/client/anew";
-import { isWide } from "@/lib/client/wide";
+import { isWide, SIDE } from "./wide";
 import { hold, isRushed, now as time, real, rush, wind } from "./clock";
 import type { Browser } from "./extension";
 import { type Ghost, makeGhost, quick } from "./ghost";
@@ -233,14 +233,12 @@ const noFile = (e: Event): void => {
 };
 /** A phone on its side asks to be turned, and nothing is seen of the journey: it waits, as it does where somebody
     stopped it. Asked at every turn, and whenever a journey begins. */
-const SIDE = matchMedia(
-  "(orientation: landscape) and (min-width: 540px) and (max-height: 500px) and (pointer: coarse)",
-);
-const stands = (): void => hold(SIDE.matches || (playing?.held === true && !playing.going));
+const side = matchMedia(SIDE);
+const stands = (): void => hold(side.matches || (playing?.held === true && !playing.going));
 function windUp(): void {
   if (unwind) return;
   document.addEventListener("click", noFile, true);
-  SIDE.addEventListener("change", stands);
+  side.addEventListener("change", stands);
   const back = wind();
   const unmind = minding();
   // Safari lets a page copy only when a finger has pressed. (And what the owner has copied stays.)
@@ -255,7 +253,7 @@ function windUp(): void {
   });
   ghost ??= makeGhost();
   unwind = () => {
-    SIDE.removeEventListener("change", stands);
+    side.removeEventListener("change", stands);
     unmind();
     Reflect.deleteProperty(navigator, "clipboard");
     takeAnew(undefined);
