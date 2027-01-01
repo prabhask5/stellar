@@ -231,9 +231,21 @@ function letTimeGo(): void {
 const noFile = (e: Event): void => {
   if ((e.target as Element | null)?.closest?.("a[download]")) e.preventDefault();
 };
+/** A phone on its side asks to be turned, and nothing is seen of the journey: it waits. (It would not find its way
+    either: so wide a page is laid out as a computer's.) */
+const SIDE = matchMedia(
+  "(orientation: landscape) and (min-width: 540px) and (max-height: 500px) and (pointer: coarse)",
+);
+let waitsForTurn = false;
+function turned(): void {
+  if (SIDE.matches ? !playing || playing.held : !waitsForTurn) return;
+  waitsForTurn = SIDE.matches;
+  player.stand(waitsForTurn);
+}
 function windUp(): void {
   if (unwind) return;
   document.addEventListener("click", noFile, true);
+  SIDE.addEventListener("change", turned);
   const back = wind();
   const unmind = minding();
   // Safari lets a page copy only when a finger has pressed. (And what the owner has copied stays.)
@@ -248,6 +260,8 @@ function windUp(): void {
   });
   ghost ??= makeGhost();
   unwind = () => {
+    SIDE.removeEventListener("change", turned);
+    waitsForTurn = false;
     unmind();
     Reflect.deleteProperty(navigator, "clipboard");
     takeAnew(undefined);

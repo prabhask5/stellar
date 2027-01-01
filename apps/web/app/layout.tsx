@@ -68,7 +68,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           }}
           suppressHydrationWarning
         />
-        {/* Before anything is painted: how tall it is, whether it is locked, and how it opens. */}
+        {/* Before anything is painted: how tall it is, whether it is locked, and how it opens. What stops the keys of a
+            phone on its side is first: of two that listen on the window, the first to ask hears a key first. */}
         <script
           dangerouslySetInnerHTML={{
             __html: [
