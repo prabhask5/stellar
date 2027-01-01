@@ -109,15 +109,15 @@ import Wire
   @Test func aKeychainThatDoesNotAnswerOpensNothing() async throws {
     let memory = try #require(UserDefaults(suiteName: "stellar-tests-\(UUID().uuidString)"))
     let vault = InventedVault()
-    vault.set(Data("{}".utf8), for: Account.key)
+    _ = vault.set(Data("{}".utf8), for: Account.key)
     let first = Lock(in: vault, rounds: 2, biometry: InventedFace(who: .none), memory: memory)
     #expect(await first.choose("123456"))
     let kept = try #require(vault.data(for: "lock"))
-    vault.set(nil, for: "lock")
+    _ = vault.set(nil, for: "lock")
     let next = Lock(in: vault, rounds: 2, biometry: InventedFace(who: .none), memory: memory)
     #expect(next.isLocked && next.isUnread)
     #expect(await next.enter("123456") == .rests)
-    vault.set(kept, for: "lock")
+    _ = vault.set(kept, for: "lock")
     next.readsAgain()
     #expect(await next.enter("123456") == .right)
   }
