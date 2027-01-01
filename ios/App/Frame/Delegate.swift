@@ -93,7 +93,7 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
   static func does(_ type: String) {
     if type == "start" {
       Doorway.leave(Doorway.focus)
-      Task { await Timer.does(.start) }
+      Task { try? await Outdoors.timer(.start) }
     } else if let to = URL(string: type) {
       Doorway.leave(to)
     }

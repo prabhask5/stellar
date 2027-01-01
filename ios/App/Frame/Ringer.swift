@@ -264,19 +264,19 @@ private enum Relay {
       "endpoint": old.map(JSON.text) ?? .null,
     ]
     guard let (status, answer) = await ask("POST", .object(body)) else {
-      throw .init(why: "Your dashboard didn't answer. Try again.")
+      throw .init(why: "Your dashboard didn’t answer. Try again.")
     }
     if status == 200, let at = answer["endpoint"]?.text { return at }
     switch (status, answer["why"]?.text) {
     case (409, "unknown"):
       throw .init(
         why:
-          "Your dashboard doesn't know this iPhone yet. Open the app's page there once in Safari.")
+          "Your dashboard doesn’t know this iPhone yet. Open the app's page there once in Safari.")
     case (409, _):
       throw .init(why: "Your dashboard has no key from Apple yet, so nothing can ring.")
     case (404, _): throw .init(why: "Your dashboard is older. Update it, and try again.")
     case (403, _): throw .init(why: "This app is not shared with this iPhone any more.")
-    default: throw .init(why: "Your dashboard didn't answer. Try again.")
+    default: throw .init(why: "Your dashboard didn’t answer. Try again.")
     }
   }
   static func forgets(_ endpoint: String) async {
