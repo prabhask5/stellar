@@ -187,11 +187,13 @@ export async function authenticate(
     await opts.proof?.(known);
     if (!opts.tokens && !opts.proof)
       throw new ApiError("forbidden", "An API token can't do this. Sign in with your passcode.");
-    const token = await ownerAccessToken(config, deviceId);
+    // Read anew: a proof may have taken a while.
+    const now = requireConfig();
+    const token = await ownerAccessToken(now, deviceId);
     return {
-      supabase: tokenClient(token, config),
+      supabase: tokenClient(token, now),
       token,
-      userId: config.ownerUserId,
+      userId: now.ownerUserId,
       sessionId: null,
       via: "token",
       tokenId,

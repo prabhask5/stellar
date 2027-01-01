@@ -326,6 +326,35 @@ test.describe("an API token with the passcode", () => {
     expect(failures()).toBe(0);
   });
 
+  test("five tries are five, whichever routes they come by at once", async ({ request }) => {
+    // (Each route may be a bundle of its own in the server that is built.)
+    const ways = [
+      ["POST", "/tokens"],
+      ["DELETE", `/tokens/${mine.id}`],
+      ["POST", "/auth/passkeys/read"],
+      ["POST", "/auth/passcode/change"],
+    ] as const;
+    const guesses = await Promise.all(
+      Array.from({ length: 30 }, async (_, n) => {
+        const way = ways[n % 5];
+        if (way)
+          return program(request, mine.token).with(WRONG, way[0], way[1], {
+            name: "Guessed",
+            ...{ new_passcode: "135790" },
+          });
+        const page = await request.post(`${V1}/auth/passcode`, {
+          headers: { "x-forwarded-for": uniqueIp() },
+          data: { passcode: WRONG, device: { name: "Page", kind: "ios" } },
+        });
+        return { status: page.status(), data: await page.json() };
+      }),
+    );
+    const codes = guesses.map((g) => g.data.error.code as string);
+    expect(codes.filter((c) => c === "wrong_passcode" || c === "unauthorized")).toHaveLength(4);
+    expect(codes.filter((c) => c === "wait" || c === "locked")).toHaveLength(26);
+    expect(failures()).toBe(5);
+  });
+
   test("the passcode changed by a token: nobody is signed out, and Supabase hears nothing", async ({
     request,
     baseURL,

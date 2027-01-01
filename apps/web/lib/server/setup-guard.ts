@@ -3,7 +3,7 @@ import { getConfig } from "./config";
 import { proven } from "./auth";
 import { ApiError } from "./http";
 import { limit } from "./rate-limit";
-import { authenticate } from "./supabase";
+import { authenticate, sentToken } from "./supabase";
 
 /**
  * Connection and migration endpoints are open only during first-run setup.
@@ -15,7 +15,8 @@ export async function guardSetup(
   req: NextRequest,
   opts: { tokens?: boolean; proof?: boolean } = {},
 ): Promise<void> {
-  limit(req, "setup", 40);
+  // A token with the passcode has the passcode's own limit, and its word for it.
+  if (!opts.proof || !sentToken(req)) limit(req, "setup", 40);
   const c = getConfig();
   if (c.setupCompletedAt === null) return;
   if (!c.configured) throw new ApiError("forbidden", "Create your passcode first.");

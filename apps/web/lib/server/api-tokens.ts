@@ -89,8 +89,7 @@ export async function knownToken(
     .eq("token_hash", hashOf(token))
     .eq("user_id", config.ownerUserId)
     .maybeSingle();
-  if (error)
-    throw new ApiError("upstream_error", "Could not reach Supabase. Try again in a moment.");
+  if (error) throw tokensAway();
   if (!data) {
     const limited = rateLimit(`token:${clientIp(req)}`, UNKNOWN_PER_MINUTE, 60_000);
     if (!limited.allowed)
@@ -111,12 +110,22 @@ export async function knownToken(
   return { id: data.id, deviceId: data.device_id };
 }
 
+/** Not a 401: that tells an app that its token is dead, and only the database can say so. */
+export const tokensAway = () =>
+  new ApiError("upstream_error", "Could not reach Supabase. Try again in a moment.");
+/** How long such a look-up may take: others stand behind it (auth.ts). */
+const LOOK_MS = 3_000;
+
 /** Throws for a token that was stopped since its request began. */
 export async function tokenStands(id: string): Promise<void> {
-  const known = await stillKnown([id]).catch(() => {
-    throw new ApiError("upstream_error", "Could not reach Supabase. Try again in a moment.");
-  });
-  if (!known.has(id)) throw new ApiError("unauthorized", "That API token was stopped.");
+  const { data, error } = await adminClient()
+    .from("sp_api_tokens")
+    .select("id")
+    .eq("id", id)
+    .abortSignal(AbortSignal.timeout(LOOK_MS))
+    .maybeSingle();
+  if (error) throw tokensAway();
+  if (!data) throw new ApiError("unauthorized", "That API token was stopped.");
 }
 
 /** Of these tokens, the ones that have not been revoked. */
@@ -176,11 +185,13 @@ export async function forgetDevice(deviceId: string): Promise<void> {
 
 /** The token that has registered this device, when one has. */
 export async function tokenOf(deviceId: string): Promise<string | null> {
-  const { data } = await adminClient()
+  const { data, error } = await adminClient()
     .from("sp_api_tokens")
     .select("id")
     .eq("device_id", deviceId)
     .maybeSingle();
+  // Else its device goes, and the token that brings it back lives on.
+  if (error) throw tokensAway();
   return data?.id ?? null;
 }
 

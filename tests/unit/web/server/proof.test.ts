@@ -17,17 +17,28 @@ const isThere = async () => {
 process.env.STELLAR_DATA_DIR = mkdtempSync(join(tmpdir(), "stellar-proof-"));
 let passcodeHash = "";
 let [first, second] = ["", ""];
+/** Quick: what is tried here is who asks what, and when. The real one is tried in e2e/proof.spec.ts. */
+vi.mock("@web/lib/server/passcode", async (original) => {
+  const { createHash } = await import("node:crypto");
+  const quick = (text: string) => `quick ${createHash("sha256").update(text).digest("hex")}`;
+  return {
+    ...(await original<object>()),
+    hashPasscode: async (text: string) => quick(text),
+    verifyPasscode: async (hash: string, text: string) => hash === quick(text),
+  };
+});
 vi.mock("@web/lib/server/config", async (original) => ({
   ...(await original<object>()),
   getConfig: () => ({ passcodeHash, passcodeLength: 12, ownerUserId: "owner" }),
   requireConfig: () => {
-    if (!passcodeHash) throw new Error("no passcode");
+    if (!passcodeHash) throw new NotConfiguredError();
     return { passcodeHash, passcodeLength: 12, ownerUserId: "owner" };
   },
 }));
 vi.mock("@web/lib/server/api-tokens", async () => {
   const { ApiError } = await import("@web/lib/server/http");
   return {
+    tokensAway: () => new ApiError("upstream_error", "Away."),
     tokenStands: async () => {
       if (!(await isThere())) throw new ApiError("unauthorized", "That API token was stopped.");
     },
@@ -54,6 +65,7 @@ vi.mock("@web/lib/server/supabase", async () => {
   };
 });
 
+const { NotConfiguredError } = await import("@web/lib/server/config");
 const { api, json } = await import("@web/lib/server/http");
 const { proven } = await import("@web/lib/server/auth");
 const { hashPasscode } = await import("@web/lib/server/passcode");
@@ -191,26 +203,58 @@ describe("the passcode beside an API token", () => {
     expect((await next).status).toBe(200);
   });
 
-  it("counts nothing where there is no passcode", async () => {
+  it("counts nothing where there is no passcode, and says so", async () => {
     passcodeHash = "";
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    expect((await sent(RIGHT)).status).not.toBe(200);
+    const answer = await sent(RIGHT);
+    expect([answer.status, JSON.parse(answer.text).error.code]).toEqual([503, "not_configured"]);
     expect(readLockout().failures).toBe(0);
     expect(seen).toEqual([]);
-    vi.mocked(console.error).mockRestore();
   });
 
-  it("does not wait for ever for a body", async () => {
+  it("does not wait for ever for a body, and reads none of it afterwards", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const never = new ReadableStream({ start: (to) => to.enqueue(new TextEncoder().encode("{")) });
+    let more: ReadableStreamDefaultController<Uint8Array>;
+    let pulled = 0;
+    const slow = new ReadableStream<Uint8Array>(
+      { start: (to) => void (more = to), pull: () => void pulled++ },
+      { highWaterMark: 0 },
+    );
     let answer: Awaited<ReturnType<typeof ask>> | undefined;
-    void ask(never).then((is) => (answer = is));
-    await vi.advanceTimersByTimeAsync(9_000);
+    void ask(slow).then((is) => (answer = is));
+    for (let n = 0; n < 9; n++) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      more!.enqueue(new TextEncoder().encode(" "));
+    }
     expect(answer).toBeUndefined();
     await vi.advanceTimersByTimeAsync(2_000);
     vi.useRealTimers();
     await vi.waitFor(() => expect(answer?.status).toBe(400));
+    const before = pulled;
+    for (let n = 0; n < 5; n++) {
+      more!.enqueue(new TextEncoder().encode(" "));
+      await new Promise((soon) => setTimeout(soon));
+    }
+    // (The one read it was in the middle of is all that may end yet.)
+    expect(pulled - before).toBeLessThanOrEqual(1);
     expect(readLockout().failures).toBe(0);
+  });
+
+  it("reads no more of a body than may be sent, though its length was not said", async () => {
+    let pieces = 0;
+    const endless = new ReadableStream<Uint8Array>(
+      { pull: (to) => void (pieces++, to.enqueue(new Uint8Array(100_000).fill(32))) },
+      { highWaterMark: 0 },
+    );
+    expect((await ask(endless)).status).toBe(400);
+    expect(pieces).toBe(11);
+  });
+
+  it("says that the token was stopped before it says what is wrong with the body", async () => {
+    for (const body of [`{"proof": `, "x".repeat(1_000_001)]) {
+      expect((await ask(body)).status).toBe(400);
+      looked = [true, false];
+      expect((await ask(body)).status).toBe(401);
+    }
   });
 
   it("is a wait, and no other word, when one address asks too often", async () => {

@@ -199,14 +199,46 @@ export function clientIp(req: NextRequest): string {
 /** Largest JSON body an ordinary endpoint accepts (import passes its own, larger limit). */
 export const MAX_BODY_BYTES = 1_000_000;
 
-export async function readJson(req: NextRequest, maxBytes = MAX_BODY_BYTES): Promise<unknown> {
-  // Refuse oversized bodies before buffering them where the length is declared.
-  if (Number(req.headers.get("content-length") ?? 0) > maxBytes)
+/**
+ * The body as text, and no more of it than `largest` bytes, nor for longer than `ms`. What is still to come
+ * then is not read: the caller has its answer, and nobody keeps taking in what it sends.
+ */
+async function textOf(req: NextRequest, largest: number, ms?: number): Promise<string> {
+  // Refused before anything is read, where the length is said.
+  if (Number(req.headers.get("content-length") ?? 0) > largest)
     throw new ApiError("bad_request", "The request is too large.");
-  const text = await req.text();
-  if (text.length > maxBytes) throw new ApiError("bad_request", "The request is too large.");
-  if (!text) return {};
-  return JSON.parse(text, mended);
+  const reader = req.body?.getReader();
+  if (!reader) return "";
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, refuse) => {
+    if (ms)
+      timer = setTimeout(
+        () => refuse(new ApiError("bad_request", "The request was not sent whole.")),
+        ms,
+      );
+  });
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await Promise.race([reader.read(), late]);
+      if (done) return new TextDecoder().decode(Buffer.concat(parts));
+      size += value.byteLength;
+      if (size > largest) throw new ApiError("bad_request", "The request is too large.");
+      parts.push(value);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function readJson(
+  req: NextRequest,
+  maxBytes = MAX_BODY_BYTES,
+  ms?: number,
+): Promise<unknown> {
+  const text = await textOf(req, maxBytes, ms);
+  return text ? JSON.parse(text, mended) : {};
 }
 
 /**

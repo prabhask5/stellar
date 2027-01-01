@@ -1110,7 +1110,7 @@ export function buildOpenApi(version = "1.0.0"): Record<string, unknown> {
       },
     };
     const errors = new Set([
-      ...(op.body || op.query ? [400] : []),
+      ...(op.body || op.query || op.proof ? [400] : []),
       ...(op.public ? [] : [401, 429, 503]),
       ...(op.session || op.proof ? [403] : []),
       ...(op.errors ?? []),
