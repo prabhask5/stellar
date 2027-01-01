@@ -168,6 +168,13 @@ public struct RoutineLog: Hashable, Sendable {
       self.routine = routine
       self.day = day
     }
+    /// As the server writes it: `id:2026-12-31`.
+    var text: String { routine + ":" + day.text }
+    init?(_ text: String) {
+      guard let at = text.lastIndex(of: ":"), let day = Day(String(text[text.index(after: at)...]))
+      else { return nil }
+      self.init(routine: String(text[..<at]), day: day)
+    }
   }
   public let key: Key
   public var isDone: Bool
@@ -206,15 +213,13 @@ public enum BlockList: String, CaseIterable, Hashable, Sendable {
 }
 
 public struct BlockedSite: Identifiable, Hashable, Sendable {
-  public let id: String
+  /// `focus:youtube.com`: a list has a site once, whoever added it.
+  public var id: String { list.rawValue + ":" + site }
   public let list: BlockList
   /// `youtube.com`: it and everything below it.
   public let site: String
   public var createdAt: Moment
-  public init(
-    id: String = Ident.make(), list: BlockList, site: String, createdAt: Moment = .now()
-  ) {
-    self.id = id
+  public init(list: BlockList, site: String, createdAt: Moment = .now()) {
     self.list = list
     self.site = site
     self.createdAt = createdAt
@@ -413,6 +418,13 @@ public struct KeptWords: Identifiable, Hashable, Sendable {
   /// *Send it again* can work. False where its row was deleted meanwhile.
   public let canSend: Bool
   public let at: Moment
+  /// Of words that were changed twice: where the kept ones would go.
+  var target: Target?
+  struct Target: Hashable, Codable, Sendable {
+    let table: String
+    let row: String
+    let field: String
+  }
   public init(
     id: String, what: String, words: String, why: Why, canSend: Bool = true, at: Moment = .now()
   ) {
