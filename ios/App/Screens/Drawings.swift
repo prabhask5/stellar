@@ -14,7 +14,7 @@ struct OrbitMark: View {
   var body: some View {
     let count = min(total, 9)
     let lit = total > 9 ? Int((Double(done) / Double(total) * 9).rounded()) : done
-    Canvas { at, size in
+    Canvas { @Sendable at, size in
       let unit = size.width / 32
       at.translateBy(x: size.width / 2, y: size.height / 2)
       at.scaleBy(x: unit, y: unit)

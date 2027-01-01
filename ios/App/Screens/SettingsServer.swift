@@ -74,7 +74,7 @@ struct PasscodeSettings: View {
         }
       }
       Key("Add a passkey", sign: .plus) {
-        guard let at = desk.planner.account?.address.url("settings/passcode") else { return }
+        guard let at = desk.planner.account?.address.url("settings") else { return }
         openURL(at)
         desk.say("Opens in Safari.")
       }
@@ -85,6 +85,12 @@ struct PasscodeSettings: View {
       Says("Forgotten your passcode? Start the container once with RESET_PASSCODE=1.")
     }
     .sheet(isPresented: $chooses) { NewWebPasscode().environment(desk) }
+    #if STEPS
+      .task {
+        guard Standards.demo != nil, Standards.still else { return }
+        keys = try? await desk.server().passkeys(passcode: "123456")
+      }
+    #endif
   }
   private func about(_ key: Passkey) -> String {
     [
@@ -278,8 +284,8 @@ struct TokenSettings: View {
   @Environment(Desk.self) private var desk
   @State private var tokens: [APIToken]?
   @State private var made: APIToken?
-  @State private var name = ""
-  @State private var wrong: String?
+  @State private var names = false
+  @Environment(\.scenePhase) private var phase
 
   var body: some View {
     Page("API tokens", back: true) {
@@ -304,11 +310,15 @@ struct TokenSettings: View {
           RowKey("Show them", "Your planner asks for its passcode first.") { read() }
         }
       }
-      Card(inset: 16) {
-        Field("What is the new one for?", "iPhone app", text: $name, wrong: wrong)
-        Key("Make a token", .main) { make() }.padding(.top, 14)
-      }
+      Key("Make a token", .main) { names = true }.accessibilityIdentifier("make-token")
     }
+    .sheet(isPresented: $names) { TokenName { make($0) } }
+    #if STEPS
+      .task {
+        guard Standards.demo != nil, Standards.still else { return }
+        tokens = try? await desk.server().tokens(passcode: "123456")
+      }
+    #endif
   }
   private func new(_ token: APIToken, _ whole: String) -> some View {
     Card(Hue.warm, inset: 18) {
@@ -325,8 +335,9 @@ struct TokenSettings: View {
     HStack {
       VStack(alignment: .leading, spacing: 1) {
         Text(name).font(.small).foregroundStyle(Hue.faint)
-        Text(value).font(.subheadline).lineLimit(1).truncationMode(.middle)
-          .privacySensitive(secret)
+        // (the app switcher keeps a picture of the page)
+        Text(secret && phase != .active ? "••••••••" : value).font(.subheadline).lineLimit(1)
+          .truncationMode(.middle)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       Button {
@@ -357,12 +368,7 @@ struct TokenSettings: View {
       }
     }
   }
-  private func make() {
-    guard let name = Typed.kept(name) else {
-      wrong = "Say what it is for."
-      return Haptics.shared.play(.error)
-    }
-    wrong = nil
+  private func make(_ name: String) {
     Task {
       await desk.withPasscode(
         "To make a token, your planner’s passcode",
@@ -372,7 +378,6 @@ struct TokenSettings: View {
         withAnimation(Moves.by(.settle)) {
           made = token
           tokens?.append(token)
-          self.name = ""
         }
         Haptics.shared.play(.success)
       }
@@ -395,6 +400,27 @@ struct TokenSettings: View {
           tokens?.removeAll { $0.id == token.id }
           if made?.id == token.id { made = nil }
         }
+      }
+    }
+  }
+}
+
+/// What a new token is for.
+private struct TokenName: View {
+  let make: @MainActor (String) -> Void
+  @Environment(\.dismiss) private var dismiss
+  @State private var name = ""
+  @State private var wrong: String?
+  var body: some View {
+    SheetBody("A new token") {
+      Field("What is the new one for?", "iPhone app", text: $name, wrong: wrong)
+      Key("Make a token", .main) {
+        guard let name = Typed.kept(name) else {
+          wrong = "Say what it is for."
+          return Haptics.shared.play(.error)
+        }
+        dismiss()
+        make(name)
       }
     }
   }

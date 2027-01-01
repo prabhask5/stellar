@@ -485,10 +485,10 @@ private struct AboutSettings: View {
 /// The mark: a star with its ring and two moons.
 private struct MarkPicture: View {
   var body: some View {
-    Canvas { at, size in
+    Canvas { @Sendable at, size in
       let unit = size.width / 512
       at.scaleBy(x: unit, y: unit)
-      func ring(_ from: Double, _ to: Double) {
+      func ring(_ at: GraphicsContext, _ from: Double, _ to: Double) {
         var it = at
         it.translateBy(x: 256, y: 256)
         it.rotate(by: .degrees(-22))
@@ -499,7 +499,7 @@ private struct MarkPicture: View {
           clockwise: false)
         it.stroke(line, with: .color(Hue.violet), style: .init(lineWidth: 20, lineCap: .round))
       }
-      ring(180, 360)
+      ring(at, 180, 360)
       at.fill(
         Path(
           drawn:
@@ -508,7 +508,7 @@ private struct MarkPicture: View {
         with: .linearGradient(
           Gradient(colors: [Color(hex: 0xFFE0A0), Color(hex: 0xF6BD58)]),
           startPoint: CGPoint(x: 160, y: 92), endPoint: CGPoint(x: 350, y: 420)))
-      ring(0, 180)
+      ring(at, 0, 180)
       at.fill(
         Path(ellipseIn: CGRect(x: 403, y: 116, width: 68, height: 68)),
         with: .color(Color(hex: 0xC3B8FF)))

@@ -531,12 +531,14 @@ struct AmountSheet: View {
   let set: @MainActor (Double) -> Void
   @Environment(\.dismiss) private var dismiss
   @State private var typed = ""
+  /// Letters that are not kept yet. Without them nothing is written, so that what another device did stays.
+  @State private var isNew = false
   @FocusState private var writes: Bool
 
   var body: some View {
     SheetBody(title) {
       HStack(alignment: .firstTextBaseline, spacing: 6) {
-        TextField("Amount", text: $typed, prompt: Text(Typed.words(amount)))
+        TextField("Amount", text: letters, prompt: Text(Typed.words(amount)))
           .font(.system(size: 54, weight: .semibold)).monospacedDigit()
           .keyboardType(.decimalPad).focused($writes).tint(Hue.gold)
           .multilineTextAlignment(.trailing).minimumScaleFactor(0.5)
@@ -552,6 +554,7 @@ struct AmountSheet: View {
         NumberSteps(title, Typed.number(typed) ?? amount) { by in
           let new = max(0, (Typed.number(typed) ?? amount) + by)
           typed = Typed.words(new)
+          isNew = false
           set(new)
         }
         Spacer()
@@ -564,8 +567,19 @@ struct AmountSheet: View {
     }
     .onAppear { typed = Typed.words(amount) }
     .onDisappear { keep() }
+    .onChange(of: amount) { if !isNew, !writes { typed = Typed.words(amount) } }
+  }
+  private var letters: Binding<String> {
+    Binding(
+      get: { typed },
+      set: {
+        isNew = isNew || $0 != typed
+        typed = $0
+      })
   }
   private func keep() {
+    guard isNew else { return }
+    isNew = false
     if let new = Typed.number(typed), new >= 0, new != amount { set(new) }
   }
 }
