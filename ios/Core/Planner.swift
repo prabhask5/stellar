@@ -178,15 +178,14 @@ public final class Planner {
   private func took(_ told: Told) {
     switch told {
     case .kept(let it):
-      if waiting != it.waiting { waiting = it.waiting }
-      var rows = it.rows
-      for row in it.rows { if let key = RoutineLog.Key(row) { rows.insert(key.routine) } }
-      if queued != rows { queued = rows }
       if kept != it.words { kept = it.words }
       if isWhole != it.isWhole { isWhole = it.isWhole }
       if device != it.device { device = it.device }
       // (something was done since: what comes after it has that, too)
       guard it.deeds >= deeds else { return }
+      if waiting != it.waiting { waiting = it.waiting }
+      let rows = Self.named(it.rows)
+      if queued != rows { queued = rows }
       if contents != it.contents { contents = it.contents }
     case .clock(let ahead):
       clock = ahead
@@ -243,13 +242,11 @@ public final class Planner {
     let events = before.sky(to: new, now: now)
     if !events.isEmpty { happens.yield(events) }
     if let news = new.news(after: before.timer, now) { say.yield(news) }
-    guard !isShown else {
-      if !isReached {
-        waiting += changes.count
-        queued.formUnion(changes.flatMap(\.touches).map(\.row))
-      }
-      return
+    if !isShown || !isReached {
+      waiting += changes.count
+      queued.formUnion(Self.named(Set(changes.flatMap(\.touches).map(\.row))))
     }
+    guard !isShown else { return }
     let (last, opening) = (doing, opening)
     doing = Task {
       await last?.value
@@ -261,6 +258,10 @@ public final class Planner {
     }
   }
   private var at: Date { stands?.date ?? Date() }
+  /// A day of a routine is the routine's, too.
+  private static func named(_ rows: Set<String>) -> Set<String> {
+    rows.union(rows.compactMap { RoutineLog.Key($0)?.routine })
+  }
 
   /// A small ring stands at it: it is not sent yet, and cannot be just now. Of a routine, one of its days.
   public func isQueued(_ id: String) -> Bool {
@@ -446,8 +447,9 @@ public final class Planner {
     }
     let patch = Deeds.differ(old.row, it.row)
     guard !patch.isEmpty else { return nil }
-    // (what follows from its kind and its total is the server's to say)
-    let derived: Set<String> = ["current_amount", "completed", "completed_at"]
+    // (what follows from its total is the server's to say; that one counted up is not done as a tick, is said)
+    var derived: Set<String> = ["current_amount", "completed", "completed_at"]
+    if !it.measure.isCounted { derived.remove("completed") }
     act([
       Deeds.update(
         Table.goals, it.id, patch.filter { !derived.contains($0.key) }, seen: patch, also: needs,

@@ -17,6 +17,7 @@ final class Served: Sendable {
     var steps: Set<String> = []
     var tokens: [String: String?] = [World.token: nil]
     var last: Int64 = 0
+    var changes = 0
     var lines: [Int: (token: String, tap: AsyncThrowingStream<Data, any Error>.Continuation)] = [:]
     var count = 0
     var asked: [String] = []
@@ -129,9 +130,9 @@ final class Served: Sendable {
           return (World.Desk.no(401, "unauthorized", "This token is not known."), false, false)
         }
       }
-      let was = it.last
+      let was = it.changes
       let reply = one(&it, method, path, query, body, by: token.flatMap { it.tokens[$0] ?? nil }, token)
-      return (reply, it.loses?(what) ?? false, it.last != was)
+      return (reply, it.loses?(what) ?? false, it.changes != was)
     }
     if changed { tell() }
     if loses { throw URLError(.networkConnectionLost) }
@@ -164,7 +165,7 @@ final class Served: Sendable {
       head: Reply(status: 200, headers: ["Content-Type": "text/event-stream"]), pieces: pieces)
   }
   private func event(_ name: String) -> Data {
-    let time = Self.text(state.withLock { max($0.last, now.ms * 1000) })
+    let time = state.withLock { stamp(&$0) }
     return Data("event: \(name)\ndata: {\"server_time\":\"\(time)\"}\n\n".utf8)
   }
   private func tell() {
@@ -217,12 +218,14 @@ final class Served: Sendable {
       row["completed_at"] =
         isDone ? (row["completed_at"]?.text == nil ? .text(now.text) : row["completed_at"]) : .null
     }
+    it.changes += 1
     row["updated_at"] = .text(stamp(&it))
     row["changed_by"] = .maybe(by)
     it.tables[table, default: [:]][id] = row
     return row
   }
   private func drop(_ it: inout State, _ table: String, _ id: String) {
+    it.changes += 1
     _ = stamp(&it)
     guard let row = it.tables[table]?.removeValue(forKey: id) else { return }
     it.gone.append((table, table == Table.sites ? row["id"]?.text ?? id : id, it.last))
@@ -247,7 +250,7 @@ final class Served: Sendable {
       return Desk.yes(.object(row), 201)
     case ("DELETE", "devices", 2) where parts[1] == by:
       it.tables[Table.devices]?[parts[1]] = nil
-      _ = stamp(&it)
+      it.changes += 1
       return Desk.yes(["ok": true])
     case ("GET", "sync", 1):
       let since = Pull.micros(query["updated_since"]).map { $0 - 5_000_000 }
@@ -262,7 +265,7 @@ final class Served: Sendable {
       let one = it.tables[Table.one] ?? [:]
       let online = Set(it.lines.values.compactMap { it.tokens[$0.token] ?? nil })
       return Desk.yes([
-        "server_time": .text(Self.text(max(it.last, now.ms * 1000))), "reset": .bool(since == nil),
+        "server_time": .text(stamp(&it)), "reset": .bool(since == nil),
         "device_id": .maybe(by), "settings": .object(one[Table.settings] ?? [:]),
         "focus": [
           "state": .object(one[Table.timer] ?? [:]),

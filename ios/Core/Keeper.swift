@@ -317,7 +317,7 @@ actor Keeper {
     let outbox = await shelf.outbox(
       most: 1, first: pace.first, longest: pace.longest,
       send: { [weak self] in try await self?.send($0) ?? [:] },
-      drained: { [weak self] in _ = await self?.pull($0) })
+      drained: { [weak self] _ in await self?.pull() })
     self.outbox = outbox
     let live = Live(
       Connection(address: account.address, token: account.token, transport: counted),
@@ -366,7 +366,7 @@ actor Keeper {
     let isLate = Date().timeIntervalSince(change.at) > pace.late / .seconds(1)
     if isLate, !isCaughtUp, !(await pull()) { throw Trouble.notAnswering }
     do throws(Trouble) {
-      try await send(change, server, isLate: isLate)
+      try await send(change, server)
     } catch {
       guard case .refused(let no) = error, !error.isPassing else { throw error }
       switch no.status {
@@ -379,14 +379,14 @@ actor Keeper {
     return [change.id: .taken]
   }
 
-  private func send(_ change: Change, _ server: Server, isLate: Bool) async throws(Trouble) {
+  private func send(_ change: Change, _ server: Server) async throws(Trouble) {
     let body = change.body
     switch change.kind {
     case Deeds.timer: try await press(change, server)
     case Deeds.overdue:
-      // After midnight others are overdue, and today is another day: then these alone, to the day it was.
+      // After midnight today is another day: then these alone, to the day it was.
       let today = contents.today(now)
-      if body["day"]?.text == today.text, !isLate {
+      if body["day"]?.text == today.text {
         _ = try await server.ask("POST", "v1/tasks/postpone-overdue", [:], JSON.object([:]).data)
       } else {
         try await move(body, server)
@@ -580,16 +580,16 @@ actor Keeper {
 
   /// Everything that is new, up to now. Asked while it runs, it runs once more.
   @discardableResult
-  func pull(_ asked: Arrival.Asked? = nil, anew: Bool = false) async -> Bool {
+  func pull(anew: Bool = false) async -> Bool {
     guard account != nil, !isOver, !isStopped else { return false }
     let wanted = pulls.begun + 1
     while let pulling {
       _ = try? await pulling.value
       await Task.yield()
-      if asked == nil, !anew, pulls.ended >= wanted { return isCaughtUp }
+      if !anew, pulls.ended >= wanted { return isCaughtUp }
     }
     pulls.begun += 1
-    let task = Task { try await self.pullOnce(asked, anew: anew) }
+    let task = Task { try await self.pullOnce(anew: anew) }
     pulling = task
     var went = false
     do {
@@ -605,11 +605,10 @@ actor Keeper {
     return went
   }
 
-  private func pullOnce(_ given: Arrival.Asked?, anew: Bool) async throws {
+  private func pullOnce(anew: Bool) async throws {
     guard let server, hasSignal else { throw Trouble.noSignal }
     let takes = takes
-    let asked: Arrival.Asked
-    if let given { asked = given } else { asked = await shelf.asks() }
+    let asked = await shelf.asks()
     var query: [String: String] = [:]
     if !anew, isWhole, let cursor = marks["cursor"]?.text { query["updated_since"] = cursor }
     let from = Date()
