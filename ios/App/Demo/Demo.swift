@@ -20,6 +20,7 @@
       .transaction { if Standards.still { $0.animation = nil } }
       .task(id: step) {
         let made = await Self.make(step)
+        made.begins(film: step == "opening")
         heavens = Heavens(desk: made)
         desk = made
       }
@@ -83,9 +84,7 @@
       let today = Invented.today
       switch step {
       case "opening":
-        let it = desk(.universe)
-        it.opens = true
-        return it
+        return desk(.universe)
       case "universe": return desk(.universe)
       case "universe-morning": return desk(.universe, hour: 9)
       case "universe-evening": return desk(.universe, hour: 20)

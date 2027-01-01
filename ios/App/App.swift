@@ -88,8 +88,8 @@ private struct Live: View {
     Root(desk: desk)
       .onOpenURL { app.open($0) }
       .onAppear {
-        desk.opens =
-          !desk.lock.isLocked && desk.before == nil && !app.cameByLink && !Moves.isStill
+        desk.begins(
+          film: !desk.lock.isLocked && desk.before == nil && !app.cameByLink && !Moves.isStill)
       }
       .onReceive(NotificationCenter.default.publisher(for: Doorway.opened)) { _ in takeLeft() }
       .onChange(of: phase, initial: true) { came(phase) }

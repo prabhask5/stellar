@@ -43,6 +43,11 @@ import Wire
   }
   /// The opening runs.
   var opens = false
+  /// A cold start: with the film, or at once.
+  func begins(film: Bool) {
+    opens = film
+    if !film { sky.endFilm() }
+  }
   /// The page has stepped aside: for the timer that is left alone, or for the day in the open.
   var isAlone = false
   private(set) var question: Question?
@@ -104,7 +109,7 @@ import Wire
   /// From outside: a widget, a link, Siri, a notification.
   func open(_ to: Place) {
     guard before != .connect else { return }
-    opens = false
+    begins(film: false)
     question = nil
     sheet = nil
     composing = nil

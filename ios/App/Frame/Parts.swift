@@ -259,7 +259,7 @@ struct Page<Accessory: View, Content: View>: View {
       } action: { _, y in
         if (y > 46) != isUp { isUp = y > 46 }
         desk.bar.scrolled(to: y)
-        desk.sky.scroll = y
+        desk.sky.scroll = Double(y)
       }
       .onChange(of: desk.bar.tops) {
         withAnimation(Moves.by(.settle)) { reader.scrollTo("top", anchor: .bottom) }
