@@ -64,9 +64,10 @@ public enum Words {
   public static func amount(_ n: Double) -> String {
     let size = abs(n)
     if size >= 1e15 {
-      let text = String(format: "%.1e", n)
-      let parts = text.split(separator: "e")
-      return parts[0].replacingOccurrences(of: ".0", with: "") + "e\(Int(parts[1]) ?? 0)"
+      var power = Int(log10(size).rounded(.down))
+      var digits = (size / pow(10, Double(power)) * 10).rounded()
+      if digits >= 100 { (digits, power) = (10, power + 1) }
+      return (n < 0 ? "-" : "") + trim(String(format: "%.1f", digits / 10)) + "e\(power)"
     }
     if size >= 1e12 { return grouped(n / 1e12, 2) + "T" }
     if size > 0, size < 0.1 {
