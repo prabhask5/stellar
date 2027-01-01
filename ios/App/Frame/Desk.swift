@@ -53,6 +53,8 @@ import Wire
   var isCovered = false
   /// The island's place on the screen while it speaks: the window over everything takes touches there alone.
   @ObservationIgnored var islandAt = CGRect.zero
+  /// Where the finger was as it did something: the spark into the sky begins there. Used once.
+  @ObservationIgnored var touched: CGPoint?
   /// What has just come under the finger takes no second press of the same thumb.
   @ObservationIgnored private var came = JustCame(at: .now - .seconds(1))
   /// A moment at which the clock stands, for a picture. Nil: it runs.
