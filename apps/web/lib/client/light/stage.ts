@@ -195,6 +195,8 @@ export function grow(root: ParentNode, delay = 0, rows = true): void {
   // A bar runs in from its left end, which hides what has not come out yet.
   seen(".sp-bar > i").forEach((el, i) => {
     const bar = el.parentElement!;
+    // (What has only begun is its star alone: that has no way to go, and would be cut at the end it stands on.)
+    if (Number(bar.style.getPropertyValue("--v")) < 0.02) return;
     const run = play(el, [{ transform: "translateX(calc(-100% + 8px))" }, { transform: "none" }], {
       duration: 1100,
       delay: delay + i * 60,

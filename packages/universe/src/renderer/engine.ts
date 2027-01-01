@@ -13,6 +13,7 @@
 import { type PageView, runState, scrollShare } from "../modes.ts";
 import type { FromEngine, ProbeResult, ToEngine } from "../protocol.ts";
 import { Collision } from "./collision.ts";
+import { Tide, TIDE_FS, TIDE_OUT, TIDE_VS } from "./tide.ts";
 import { Camera, FOV, nearestTurn } from "./camera.ts";
 import { Devices, MAX_DEVICES, starPosition } from "./devices.ts";
 import { drawDevices, EffectPlayer, Particles, type Stage } from "./effects.ts";
@@ -94,7 +95,6 @@ const RESIZE_REST_MS = 140;
 const WARM = 5;
 const BLACK: Rgb = [0, 0, 0];
 const CENTRE = new Float32Array(3);
-const UPRIGHT = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 const NO_WAVES = new Float32Array(16);
 /** Radii of the two blur rounds of the bloom, in its own pixels. */
 const BLOOM_ROUNDS = [1, 2.4] as const;
@@ -122,6 +122,7 @@ interface Programs {
   composite: Program;
   copy: Program;
   frost: Program;
+  tide: Program;
 }
 
 interface Targets {
@@ -175,6 +176,8 @@ export class Engine {
   private fxPoints: PointBuffer | null = null;
   private galaxy: Galaxy | null = null;
   private around: Around | null = null;
+  /** The stars of a collision, for as long as there is one. */
+  private tide: Tide | null = null;
   private surroundings = true;
   private hdr = false;
   private maxPointSize = 64;
@@ -572,6 +575,7 @@ export class Engine {
       composite: beginProgram(gl, QUAD_VS, COMPOSITE_FS),
       copy: beginProgram(gl, QUAD_VS, COPY_FS),
       frost: beginProgram(gl, QUAD_VS, FROST_FS),
+      tide: beginProgram(gl, TIDE_VS, TIDE_FS, TIDE_OUT),
     };
     this.quad = gl.createVertexArray();
     gl.bindVertexArray(this.quad);
@@ -646,6 +650,7 @@ export class Engine {
   private buildAround(): void {
     const gl = this.gl;
     const old = this.around;
+    this.endTide();
     if (old) {
       for (const p of [
         old.web,
@@ -760,6 +765,7 @@ export class Engine {
     this.fadeStart = -1;
     this.stars = this.haze = this.knots = this.dust = this.sky = this.fxPoints = null;
     this.around = null;
+    this.tide = null;
     try {
       this.build();
     } catch {
@@ -851,8 +857,8 @@ export class Engine {
         const next = lerp(this.focusLevel, this.focusTarget, 1 - Math.exp(-FOCUS_RATE * dt));
         this.focusLevel = Math.abs(next - this.focusTarget) < 0.002 ? this.focusTarget : next;
       }
-      // A focus phase turns the galaxy at half speed. One that is pulled at turns faster.
-      this.time += dt * lerp(1, 0.5, this.focusLevel) * (1 + 4 * (collision?.pull ?? 0));
+      // A focus phase turns the galaxy at half speed.
+      this.time += dt * lerp(1, 0.5, this.focusLevel);
       stage.now += dt;
       stage.boost *= Math.exp(-BOOST_RATE * dt);
       if (stage.pulse >= 0) {
@@ -1015,6 +1021,8 @@ export class Engine {
     /** Nearer than this, points fade: the web has no galaxy of ours in it. */
     near = 0,
     dust = false,
+    /** Where its points are instead, in a collision. */
+    vao: WebGLVertexArrayObject = points.vao,
   ): void {
     const gl = this.gl;
     const u = this.programs.star.uniforms;
@@ -1025,7 +1033,7 @@ export class Engine {
     gl.uniform1f(u.uLilac ?? null, lilac);
     gl.uniform1f(u.uNear ?? null, near);
     if (tint) gl.uniform3f(u.uTint ?? null, tint[0], tint[1], tint[2]);
-    gl.bindVertexArray(points.vao);
+    gl.bindVertexArray(vao);
     gl.drawArrays(gl.POINTS, 0, count);
   }
 
@@ -1055,6 +1063,7 @@ export class Engine {
     const gl = this.gl;
     const g = this.galaxy;
     const t = this.targets;
+    this.fall();
     if (!g || !t || !this.stars || !this.haze || !this.knots || !this.dust || !this.sky) return;
     const tier = TIERS[this.plan.current];
     const around = this.around;
@@ -1078,7 +1087,7 @@ export class Engine {
     this.colour(u.uLil, PALETTE.lilac);
     // From far out the stars of our own sky give way to the web.
     const out = clamp01((this.camera.distance - 3.4) / 5);
-    this.stand(null);
+    this.stand(null, 0);
     gl.uniform4fv(u.uW ?? null, NO_WAVES);
     gl.uniform4fv(u.uWc ?? null, this.waves.look);
     this.drawLayer(this.sky, g.sky.count, 0.5 * (1 - out), 0);
@@ -1087,25 +1096,23 @@ export class Engine {
       this.drawLayer(around.webGlow, around.webGlowCount, 0.017 * out, 0, PALETTE.lilac, 0, 15);
     }
     const collision = this.stage.collision?.on ? this.stage.collision : null;
-    if (collision && collision.light > 0.01) this.drawIntruder(collision, tier.starLight);
+    const tide = collision ? this.tide : null;
+    if (collision && tide && collision.light > 0.005)
+      this.drawIntruder(collision, tide, tier.starLight);
     gl.uniform4fv(u.uW ?? null, this.waves.shape);
-    if (collision) {
-      gl.uniform4f(
-        u.uPull ?? null,
-        collision.towards[0]!,
-        collision.towards[1]!,
-        collision.towards[2]!,
-        Math.max(1e-4, collision.pull * 0.62),
-      );
-      gl.uniform1f(u.uTwist ?? null, collision.twist);
-    }
+    if (collision && tide) this.stand(collision, 0);
     const haze = 0.03 * Math.sqrt(22_000 / g.haze.count);
-    this.drawLayer(this.haze, g.haze.count, haze, this.time, null, 0.62);
-    this.drawLayer(this.stars, g.stars.count, tier.starLight, this.time, null, 0.12);
+    const { stars, dust, knots, time } = this;
+    const far = tide?.layer(0, 0);
+    this.drawLayer(this.haze, g.haze.count, haze, time, null, 0.62, 0, false, far);
+    const near = tide?.layer(0, 1);
+    this.drawLayer(stars, g.stars.count, tier.starLight, time, null, 0.12, 0, false, near);
     gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
-    this.drawLayer(this.dust, g.dust.count, PALETTE.dust * 0.5, this.time, BLACK, 0, 0, true);
+    const dark = tide?.layer(0, 3);
+    this.drawLayer(dust, g.dust.count, PALETTE.dust * 0.5, time, BLACK, 0, 0, true, dark);
     gl.blendFunc(gl.ONE, gl.ONE);
-    this.drawLayer(this.knots, g.knots.count, 0.13, this.time, PALETTE.hii);
+    const pink = tide?.layer(0, 2);
+    this.drawLayer(knots, g.knots.count, 0.13, time, PALETTE.hii, 0, 0, false, pink);
 
     if (around && neighbour) {
       const fx = this.programs.fx;
@@ -1126,52 +1133,77 @@ export class Engine {
     gl.disable(gl.BLEND);
   }
 
-  /** Where the disk that is drawn next lies: ours, or the one that comes in. */
-  private stand(other: Collision | null): void {
-    const gl = this.gl;
-    const u = this.programs.star.uniforms;
-    gl.uniformMatrix3fv(u.uM ?? null, false, other ? other.turned : UPRIGHT);
-    if (other) {
-      const { core, towards, pull } = other;
-      gl.uniform4f(u.uAt ?? null, core[0]!, core[1]!, core[2]!, other.scale);
-      // Ours is that way, and the heavier of the two.
-      gl.uniform4f(
-        u.uPull ?? null,
-        -towards[0]!,
-        -towards[1]!,
-        -towards[2]!,
-        Math.max(1e-4, pull * 1.4),
+  /** Before a frame of a collision: its stars fall a little further. */
+  private fall(): void {
+    const { collision } = this.stage;
+    const { galaxy: g, stars, haze, knots, dust, tide } = this;
+    if (!collision?.on || !g || !stars || !haze || !knots || !dust) {
+      if (tide) this.endTide();
+      return;
+    }
+    if (tide) tide.step(collision, this.time);
+    else {
+      const all = (points: PointBuffer, count: number) => ({ points, count });
+      // The other galaxy is some of our own stars again: as rich as what is there.
+      this.tide = new Tide(
+        this.gl,
+        this.programs.tide,
+        [
+          all(haze, g.haze.count),
+          all(stars, g.stars.count),
+          all(knots, g.knots.count),
+          all(dust, g.dust.count),
+        ],
+        [
+          all(haze, Math.floor(g.haze.count * 0.9)),
+          all(stars, Math.floor(g.stars.count * 0.4)),
+          all(knots, g.knots.count),
+        ],
       );
-      gl.uniform1f(u.uTwist ?? null, other.twist * 1.2);
-    } else {
-      gl.uniform4f(u.uAt ?? null, 0, 0, 0, 1);
-      gl.uniform4f(u.uPull ?? null, 0, 0, 0, 0);
-      gl.uniform1f(u.uTwist ?? null, 0);
+      this.tide.begin(collision, this.time);
     }
   }
 
-  /** The other galaxy of a collision: some of our own stars again, in cooler colours. */
-  private drawIntruder(other: Collision, starLight: number): void {
+  private endTide(): void {
+    this.tide?.dispose();
+    this.tide = null;
+  }
+
+  /** What is drawn next are the stars of our disk (0) or of the other one (1) in a collision. */
+  private stand(c: Collision | null, galaxy: 0 | 1): void {
+    const gl = this.gl;
+    const u = this.programs.star.uniforms;
+    const landing = c?.landing ?? -1;
+    // Those that land are kept where they are in the world, the others around their own core.
+    const own = c && galaxy === 1 && landing < 0 ? c.core : CENTRE;
+    gl.uniform3f(u.uAt ?? null, own[0]!, own[1]!, own[2]!);
+    if (!c) gl.uniform4f(u.uSim ?? null, 0, 0, 0, 0);
+    else {
+      const since = Math.max(0, landing);
+      gl.uniform4f(u.uSim ?? null, landing < 0 ? 1 : 2, since, this.tide?.landedAt ?? 0, c.born);
+    }
+  }
+
+  /** The other galaxy of a collision, in cooler colours. */
+  private drawIntruder(other: Collision, tide: Tide, starLight: number): void {
     const g = this.galaxy;
     if (!g || !this.stars || !this.haze || !this.knots) return;
     const u = this.programs.star.uniforms;
-    this.stand(other);
+    this.stand(other, 1);
     this.colour(u.uYoung, PALETTE.sky);
     this.colour(u.uDisk, PALETTE.lilac);
     this.colour(u.uLil, PALETTE.rose);
     const light = other.light;
-    const haze = 0.04 * Math.sqrt(22_000 / g.haze.count);
-    this.drawLayer(this.haze, Math.floor(g.haze.count * 0.9), haze * light, this.time, null, 0.5);
-    this.drawLayer(
-      this.stars,
-      Math.floor(g.stars.count * 0.4),
-      starLight * light * 1.7,
-      this.time,
-      null,
-      0.35,
-    );
-    this.drawLayer(this.knots, g.knots.count, 0.16 * light, this.time, PALETTE.sea);
-    this.stand(null);
+    const { time, haze, stars, knots } = this;
+    const glow = 0.04 * Math.sqrt(22_000 / g.haze.count) * light;
+    let vao = tide.layer(1, 0);
+    this.drawLayer(haze, Math.floor(g.haze.count * 0.9), glow, time, null, 0.5, 0, false, vao);
+    const many = Math.floor(g.stars.count * 0.4);
+    vao = tide.layer(1, 1);
+    this.drawLayer(stars, many, starLight * light * 1.7, time, null, 0.35, 0, false, vao);
+    vao = tide.layer(1, 2);
+    this.drawLayer(knots, g.knots.count, 0.16 * light, time, PALETTE.sea, 0, 0, false, vao);
+    this.stand(null, 0);
     this.colour(u.uYoung, PALETTE.young);
     this.colour(u.uDisk, PALETTE.disk);
     this.colour(u.uLil, PALETTE.lilac);
