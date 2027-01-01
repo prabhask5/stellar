@@ -239,7 +239,7 @@ actor Keeper {
   private func words() -> [KeptWords] {
     let both = twice.map {
       KeptWords(
-        id: $0.id, what: $0.what, words: $0.other, why: .twice(stands: $0.stands), at: $0.at,
+        twice: $0.id, what: $0.what, words: $0.other, stands: $0.stands, at: $0.at,
         target: $0.target)
     }
     return (refused.map(words) + both).sorted { $0.at > $1.at }
@@ -365,10 +365,10 @@ actor Keeper {
     guard let change = changes.first, let server, hasSignal else { throw Trouble.noSignal }
     let isLate = Date().timeIntervalSince(change.at) > pace.late / .seconds(1)
     if isLate, !isCaughtUp, !(await pull()) { throw Trouble.notAnswering }
-    do {
+    do throws(Trouble) {
       try await send(change, server, isLate: isLate)
-    } catch let trouble as Trouble {
-      guard case .refused(let no) = trouble, !trouble.isPassing else { throw trouble }
+    } catch {
+      guard case .refused(let no) = error, !error.isPassing else { throw error }
       switch no.status {
       // It is gone already, or there already.
       case 404 where change.kind == Deeds.delete, 409: break

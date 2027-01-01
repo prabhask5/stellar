@@ -435,6 +435,10 @@ public struct KeptWords: Identifiable, Hashable, Sendable {
     self.canSend = canSend
     self.at = at
   }
+  init(twice id: String, what: String, words: String, stands: String, at: Moment, target: Target) {
+    self.init(id: id, what: what, words: words, why: .twice(stands: stands), at: at)
+    self.target = target
+  }
 }
 
 /// What the planner has to say by itself, out of the Dynamic Island. `words` has the sentences.
