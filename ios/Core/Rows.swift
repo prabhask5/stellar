@@ -256,7 +256,8 @@ extension FocusSession: Rowed {
       let phase = row.text("phase").flatMap(Phase.init)
     else { return nil }
     self.init(
-      id: id, startedAt: from, endedAt: to, phase: phase, planned: row.whole("planned_seconds") ?? 0,
+      id: id, startedAt: from, endedAt: to, phase: phase,
+      planned: row.whole("planned_seconds") ?? 0,
       actual: row.whole("actual_seconds") ?? 0, isComplete: row.flag("completed") ?? false,
       round: row.whole("round") ?? 1)
   }

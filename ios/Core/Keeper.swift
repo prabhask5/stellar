@@ -108,7 +108,9 @@ actor Keeper {
     self.tell = tell
     twiceFile = folder.appendingPathComponent("twice.json")
     twice =
-      (try? Data(contentsOf: twiceFile)).flatMap { try? JSONDecoder().decode([Twice].self, from: $0) }
+      (try? Data(contentsOf: twiceFile)).flatMap {
+        try? JSONDecoder().decode([Twice].self, from: $0)
+      }
       ?? []
   }
 
@@ -191,13 +193,15 @@ actor Keeper {
 
   /// With what it was done on: which version of the row, and what its fields said before.
   private func known(_ change: Change, _ now: Holding) -> Change {
-    guard change.kind == Deeds.update || change.kind == Deeds.delete, let touch = change.touches.first,
+    guard change.kind == Deeds.update || change.kind == Deeds.delete,
+      let touch = change.touches.first,
       var body = change.body.object, let row = now.rows(touch.table)[touch.row]
     else { return change }
     body["base"] = row["updated_at"] ?? .null
     body["called"] = row["name"] ?? row["text"] ?? .null
     if change.kind == Deeds.update, let patch = body["b"]?.object {
-      body["was"] = .object(Dictionary(uniqueKeysWithValues: patch.keys.map { ($0, row[$0] ?? .null) }))
+      body["was"] = .object(
+        Dictionary(uniqueKeysWithValues: patch.keys.map { ($0, row[$0] ?? .null) }))
     }
     return Change(
       id: change.id, kind: change.kind, body: .object(body), touches: change.touches, at: change.at)
@@ -633,22 +637,25 @@ actor Keeper {
       let had = isWhole
       let old = await shelf.now
       var pull = pull
-      let sites = old.rows(Table.sites)
+      // The server calls a site by its row, the shelf by its name: one that is taken off here is hidden by then, and its
+      // name would not be found among the rows.
+      var names = isReset ? [:] : marks["sites"]?.object ?? [:]
+      for (id, row) in pull.rows[Table.sites] ?? [:] {
+        if let its = row["id"]?.text { names[its] = .text(id) }
+      }
       for (table, ids) in pull.gone {
         // What was deleted and made again may be in both.
         var gone = ids.filter { pull.rows[table]?[$0] == nil }
         if table == Table.sites {
-          let names = Dictionary(
-            sites.compactMap { key, row in row["id"]?.text.map { ($0, key) } },
-            uniquingKeysWith: { $1 })
-          gone = gone.compactMap { names[$0] }.filter { pull.rows[table]?[$0] == nil }
+          gone = gone.compactMap { names.removeValue(forKey: $0)?.text }
+            .filter { pull.rows[table]?[$0] == nil }
         }
         pull.gone[table] = gone
       }
       pull.gone[Table.devices] = old.rows(Table.devices).keys.filter {
         pull.rows[Table.devices]?[$0] == nil
       }
-      var new: Row = ["cursor": .text(pull.time), "whole": true]
+      var new: Row = ["cursor": .text(pull.time), "whole": true, "sites": .object(names)]
       if let device = pull.device ?? marks["device"]?.text { new["device"] = .text(device) }
 
       var touched: Set<Spot> = []
@@ -712,7 +719,8 @@ actor Keeper {
     var played = events.filter { $0.star != nil || $0.kind == .eat || $0.about == .timer }
     for it in played {
       switch it.about {
-      case .todo(let id), .goal(let id, _), .routine(let id), .date(let id), .list(let id): changed.insert(id)
+      case .todo(let id), .goal(let id, _), .routine(let id), .date(let id), .list(let id):
+        changed.insert(id)
       default: break
       }
     }

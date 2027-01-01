@@ -128,6 +128,8 @@ public struct Server: Sendable {
   ) async throws(Trouble) -> Reply {
     let request = Self.request(
       account.address.origin, account.token, method, path, query, body)
+    // (called off before it left: then it never does)
+    guard !Task.isCancelled else { throw .notAnswering }
     do {
       return try await Self.within(limit) { [transport] in try await transport.answer(request) }
     } catch {

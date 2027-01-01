@@ -126,7 +126,8 @@ extension JSON {
       #expect(day.adding(months: it["n"]!.whole).text == it["added"]?.text)
       #expect(day.startOfWeek(it["weekStart"]!.whole).text == it["week"]?.text)
       #expect(
-        day.monthGrid(it["weekStart"]!.whole).map { $0.map(\.text) } == it["grid"]?.list?.map(\.texts)
+        day.monthGrid(it["weekStart"]!.whole).map { $0.map(\.text) }
+          == it["grid"]?.list?.map(\.texts)
       )
     }
   }
@@ -178,7 +179,9 @@ extension JSON {
     }
   }
   @Test func howItIsSaid() {
-    for it in all("percents") { #expect(Progress.percent(it.list![0].number!) == it.list![1].whole) }
+    for it in all("percents") {
+      #expect(Progress.percent(it.list![0].number!) == it.list![1].whole)
+    }
     for it in all("amounts") { #expect(Words.amount(it.list![0].number!) == it.list![1].text) }
     for it in all("durations") {
       #expect(Words.duration(minutes: it.list![0].number!) == it.list![1].text)
@@ -264,7 +267,8 @@ extension JSON {
 
   @Test func cursors() {
     #expect(
-      Pull.micros("2026-12-31T10:00:07.120001+00:00")! - Pull.micros("2026-12-31T10:00:07.12Z")! == 1)
+      Pull.micros("2026-12-31T10:00:07.120001+00:00")! - Pull.micros("2026-12-31T10:00:07.12Z")!
+        == 1)
     #expect(Pull.micros("2026-12-31T10:00:07+00:00")! % 1_000_000 == 0)
     #expect(Pull.micros("nothing") == nil)
   }

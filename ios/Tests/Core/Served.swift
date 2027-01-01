@@ -71,7 +71,9 @@ final class Served: Sendable {
   /// What the server has, as a planner shows it.
   var contents: Contents {
     var out = Contents()
-    for (table, rows) in state.withLock({ $0.tables }) { for (id, row) in rows { out.put(table, id, row) } }
+    for (table, rows) in state.withLock({ $0.tables }) {
+      for (id, row) in rows { out.put(table, id, row) }
+    }
     return out
   }
   func set(_ change: (inout State) -> Void) { state.withLock { change(&$0) } }
@@ -131,7 +133,8 @@ final class Served: Sendable {
         }
       }
       let was = it.changes
-      let reply = one(&it, method, path, query, body, by: token.flatMap { it.tokens[$0] ?? nil }, token)
+      let reply = one(
+        &it, method, path, query, body, by: token.flatMap { it.tokens[$0] ?? nil }, token)
       return (reply, it.loses?(what) ?? false, it.changes != was)
     }
     if changed { tell() }
@@ -190,7 +193,9 @@ final class Served: Sendable {
           it.tables[table]?[id]?["updated_at"] = .text(now)
           it.tables[table]?[id]?["changed_by"] = .text(by)
         }
-        for id in (was[table] ?? [:]).keys where rows[id] == nil { it.gone.append((table, id, it.last)) }
+        for id in (was[table] ?? [:]).keys where rows[id] == nil {
+          it.gone.append((table, id, it.last))
+        }
       }
     }
     tell()
@@ -203,7 +208,9 @@ final class Served: Sendable {
 
   // MARK: The API
 
-  private func put(_ it: inout State, _ table: String, _ id: String, _ fields: Row, by: String?) -> Row {
+  private func put(_ it: inout State, _ table: String, _ id: String, _ fields: Row, by: String?)
+    -> Row
+  {
     var row = (it.tables[table]?[id] ?? [:]).merging(fields) { $1 }
     if table == Table.goals || table == Table.tasks {
       if table == Table.goals, let goal = Goal(id: id, row: row) {
@@ -243,7 +250,8 @@ final class Served: Sendable {
     case ("POST", "devices", 1):
       let id = by ?? "phone-" + String((token ?? "").suffix(4))
       if let token { it.tokens[token] = .some(id) }
-      let star = it.tables[Table.devices]?[id]?["star"] ?? .int(Int64(it.tables[Table.devices]!.count))
+      let star =
+        it.tables[Table.devices]?[id]?["star"] ?? .int(Int64(it.tables[Table.devices]!.count))
       let row = put(
         &it, Table.devices, id,
         ["id": .text(id), "name": body["name"] ?? "", "kind": "ios", "star": star], by: id)
@@ -259,7 +267,9 @@ final class Served: Sendable {
         let rows = (it.tables[table] ?? [:]).values.filter { row in
           since.map { Pull.micros(row["updated_at"]?.text) ?? 0 > $0 } ?? true
         }
-        let gone = it.gone.filter { $0.table == table && $0.at > since ?? .max }.map { JSON.text($0.id) }
+        let gone = it.gone.filter { $0.table == table && $0.at > since ?? .max }.map {
+          JSON.text($0.id)
+        }
         tables[table] = ["data": .list(rows.map(JSON.object)), "deleted_ids": .list(gone)]
       }
       let one = it.tables[Table.one] ?? [:]
@@ -318,7 +328,10 @@ final class Served: Sendable {
             &it, Table.goals, parts[1],
             ["current_amount": .amount(max(0, amount + (body["delta"]?.number ?? 0)))], by: by)))
     case ("PUT", "routines", 4):
-      guard let routine = it.tables[Table.routines]?[parts[1]].flatMap({ Routine(id: parts[1], row: $0) })
+      guard
+        let routine = it.tables[Table.routines]?[parts[1]].flatMap({
+          Routine(id: parts[1], row: $0)
+        })
       else { return missing }
       guard routine.isPlanned(on: Day(parts[3])!) else {
         return bad("The routine isn’t planned for that day.")
@@ -365,11 +378,14 @@ final class Served: Sendable {
         let id = parts.count == 2 ? parts[1] : query["id"] ?? ""
         guard it.tables[table]?[id] != nil else { return missing }
         drop(&it, table, id)
-        let inside = table == Table.taskLists ? Table.tasks : table == Table.goalLists ? Table.goals : ""
+        let inside =
+          table == Table.taskLists ? Table.tasks : table == Table.goalLists ? Table.goals : ""
         for (one, row) in it.tables[inside] ?? [:] where row["list_id"]?.text == id {
           drop(&it, inside, one)
         }
-        for key in it.tables[Table.logs]?.keys.filter({ table == Table.routines && $0.hasPrefix(id) }) ?? [] {
+        for key in it.tables[Table.logs]?.keys.filter({
+          table == Table.routines && $0.hasPrefix(id)
+        }) ?? [] {
           drop(&it, Table.logs, key)
         }
         return Desk.yes(["ok": true])
@@ -396,7 +412,8 @@ final class Served: Sendable {
       if let over { _ = put(&it, Table.sessions, over.id, over.row, by: nil) }
       return World.Desk.yes(["ok": true, "state": .object(row), "error": .null])
     } catch {
-      let word = error == .another ? "version_conflict" : error == .notDue ? "not_due" : "invalid_transition"
+      let word =
+        error == .another ? "version_conflict" : error == .notDue ? "not_due" : "invalid_transition"
       return World.Desk.yes(
         [
           "ok": false, "error": .text(word), "session": .null,

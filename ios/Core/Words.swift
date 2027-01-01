@@ -148,13 +148,15 @@ public enum Words {
   public static func wait(_ seconds: Int) -> String {
     let (n, unit) =
       seconds < 120
-      ? (seconds, "second") : seconds < 7200 ? ((seconds + 59) / 60, "minute") : (seconds / 3600, "hour")
+      ? (seconds, "second")
+      : seconds < 7200 ? ((seconds + 59) / 60, "minute") : (seconds / 3600, "hour")
     return "Too many tries. Again in \(n) \(unit)\(n == 1 ? "" : "s")."
   }
 
   /// Of a longer name its first 20 letters.
   static func named(_ name: String) -> String {
-    "“" + (name.count > 20 ? name.prefix(20).trimmingCharacters(in: .whitespaces) + "…" : name) + "”"
+    "“" + (name.count > 20 ? name.prefix(20).trimmingCharacters(in: .whitespaces) + "…" : name)
+      + "”"
   }
 }
 

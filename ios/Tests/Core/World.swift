@@ -40,7 +40,9 @@ enum World {
     it.preferences.lifespan = 85
     it.focus.startsBreaks = true
 
-    for (n, list) in [("🛒", "Groceries"), ("📚", "Reading list"), ("✈️", "Trip to Lisbon")].enumerated() {
+    for (n, list) in [("🛒", "Groceries"), ("📚", "Reading list"), ("✈️", "Trip to Lisbon")]
+      .enumerated()
+    {
       let one = ItemList(
         id: id("list", n), kind: .tasks, name: list.1, emoji: list.0, order: Double(n + 1) * 1024,
         createdAt: at(-60, 9, n))
@@ -68,8 +70,12 @@ enum World {
     task("Renew the passport", waited: 30)
     for name in ["Oat milk", "Lemons", "Olive oil"] { task(name, list: 0) }
     task("Bread", list: 0, done: true)
-    for name in ["The Left Hand of Darkness", "Invisible Cities", "Piranesi"] { task(name, list: 1) }
-    for name in ["Book the tram tour", "Adapter plugs", "Tell the neighbours"] { task(name, list: 2) }
+    for name in ["The Left Hand of Darkness", "Invisible Cities", "Piranesi"] {
+      task(name, list: 1)
+    }
+    for name in ["Book the tram tour", "Adapter plugs", "Tell the neighbours"] {
+      task(name, list: 2)
+    }
 
     let planets: [(String, String, [(String, Double?, Double, String?)])] = [
       (
@@ -103,7 +109,8 @@ enum World {
         let isDone = total.map { amount >= $0 } ?? (amount > 0)
         it.goals[id("goal", goal)] = Goal(
           id: id("goal", goal), list: list.id, name: name,
-          measure: total.map { .count(of: $0, unit: unit) } ?? .tick, amount: amount, isDone: isDone,
+          measure: total.map { .count(of: $0, unit: unit) } ?? .tick, amount: amount,
+          isDone: isDone,
           doneAt: isDone ? at(-9, 12) : nil, order: Double(goal) * 1024,
           createdAt: at(-80, 9, goal))
       }
@@ -116,7 +123,8 @@ enum World {
         createdAt: at(-91, 9)),
       Routine(
         id: id("routine", 2), name: "Drink water", emoji: "💧",
-        measure: .count(of: 8, unit: "glasses"), starts: first, order: 2048, createdAt: at(-91, 9, 1)),
+        measure: .count(of: 8, unit: "glasses"), starts: first, order: 2048,
+        createdAt: at(-91, 9, 1)),
       Routine(
         id: id("routine", 3), name: "Read", emoji: "📖", measure: .count(of: 20, unit: "pages"),
         starts: first, frequency: .weekdays([0, 1, 3, 4]), order: 3072, createdAt: at(-91, 9, 2)),
@@ -135,7 +143,8 @@ enum World {
     }
     for n in 0..<(today.number - first.number) {
       let day = first + n
-      var left = shares[(day.dayOfMonth - 1) % 30] * Double(routines.count { $0.isPlanned(on: day) })
+      var left =
+        shares[(day.dayOfMonth - 1) % 30] * Double(routines.count { $0.isPlanned(on: day) })
       for routine in 0..<3 where routines[routine].isPlanned(on: day) {
         let part = routine == 0 ? (left >= 1 ? 1 : 0) : min(left, 1)
         log(routine, day, part)
@@ -170,7 +179,8 @@ enum World {
       author: "Carl Sagan", createdAt: at(-30, 9))
 
     var session = 0
-    func over(_ phase: Phase, _ day: Int, _ hour: Int, _ minute: Int, _ length: Int, _ actual: Int) {
+    func over(_ phase: Phase, _ day: Int, _ hour: Int, _ minute: Int, _ length: Int, _ actual: Int)
+    {
       session += 1
       let from = at(day, hour, minute)
       it.sessions[id("session", session)] = FocusSession(
@@ -401,7 +411,8 @@ enum World {
       guard typed == it.passcode else {
         it.tries += 1
         return it.tries < 5
-          ? no(403, "wrong_passcode", "Not that one.") : no(429, "wait", "Too many tries.", after: 30)
+          ? no(403, "wrong_passcode", "Not that one.")
+          : no(429, "wait", "Too many tries.", after: 30)
       }
       it.tries = 0
       return nil
@@ -410,7 +421,8 @@ enum World {
       [
         "id": .text(it.id), "name": .text(it.name), "kind": .text(it.kind.rawValue),
         "star": it.star.map { .int(Int64($0.number)) } ?? .null,
-        "last_seen_at": .text((it.lastSeen ?? World.now).text), "created_at": .text(at(-90, 9).text),
+        "last_seen_at": .text((it.lastSeen ?? World.now).text),
+        "created_at": .text(at(-90, 9).text),
         "revoked_at": .null, "online": it.isOnline.map(JSON.bool) ?? .null,
       ]
     }

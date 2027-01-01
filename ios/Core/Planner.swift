@@ -142,8 +142,11 @@ public final class Planner {
 
   private var store: URL { folder.appendingPathComponent("planner.shelf") }
 
-  private func open() async {
+  /// `goesOn`: with the server that is kept. Else what is on the phone is only read.
+  private func open(goesOn: Bool = true) async {
     do {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      Self.keepsOutOfBackups(folder)
       let shelf = try await Self.shelf(at: store)
       let keeper = Keeper(shelf, counted, pace, folder: folder) { [weak self] told in
         await self?.took(told)
@@ -152,17 +155,25 @@ public final class Planner {
       await keeper.open()
       await keeper.signal(hasSignal)
       isRead = true
-      if let account {
+      if goesOn, let account {
         let name = name
         Task { await keeper.goOn(account, name: name) }
+        Task { await readFacts() }
       }
-      Task { await readFacts() }
     } catch Shelf.Wrong.newer(let waiting, _) {
       isTooOld = waiting.count
     } catch {
       isBroken = true
       opening = nil
     }
+  }
+  /// What is in a planner is on its server; no copy of the phone has it.
+  private static func keepsOutOfBackups(_ folder: URL) {
+    #if canImport(Darwin)
+      var (folder, about) = (folder, URLResourceValues())
+      about.isExcludedFromBackup = true
+      try? folder.setResourceValues(about)
+    #endif
   }
   @concurrent private static func shelf(at file: URL) async throws -> Shelf {
     try Shelf.open(at: file)
@@ -368,7 +379,8 @@ public final class Planner {
     guard let it = contents.todos[id] else { return nil }
     let all =
       it.list.map { contents.todos(in: $0, done: true) }
-      ?? contents.todos.values.filter { $0.list == nil && $0.due == it.due }.sorted(by: Todo.byOrder)
+      ?? contents.todos.values.filter { $0.list == nil && $0.due == it.due }.sorted(
+        by: Todo.byOrder)
     move(Table.tasks, all.map { ($0.id, $0.order) }, id, before: other)
     return nil
   }
@@ -762,15 +774,18 @@ public final class Planner {
       _ = try await one.register(name)
       facts = try await one.facts()
     } catch { throw .trouble(error) }
-    if let account {
-      await opened()
-      // (an older server says nothing of which it is: then it goes by the address)
-      let isSame =
-        self.facts.planner.map { $0 == facts.planner } ?? (account.address == new.address)
-      if !isSame {
-        if waiting > 0, !leaving { throw .another(waiting: waiting) }
-        do { try await empty() } catch { throw .notKept }
-      }
+    // What is on the phone is read before anything of it can be sent: it may be another planner's, and there may be no
+    // account with it (a phone that was set up from a backup has the one and not the other).
+    if opening == nil { opening = Task { await open(goesOn: false) } }
+    await opening?.value
+    if keeper == nil, isTooOld == nil { throw .notKept }
+    // (where neither says which it is, it goes by the address)
+    let isSame =
+      self.facts.planner == nil && facts.planner == nil
+      ? account?.address == new.address : self.facts.planner == facts.planner
+    if !isSame, waiting > 0 || !kept.isEmpty || isWhole || !contents.todos.isEmpty {
+      if waiting > 0, !leaving { throw .another(waiting: waiting) }
+      do { try await empty() } catch { throw .notKept }
     }
     guard new.keep(in: vault) else { throw .notKept }
     account = new
@@ -786,14 +801,18 @@ public final class Planner {
     }
   }
 
-  private func keep(_ new: ServerFacts) {
+  private func keep(_ said: ServerFacts) {
+    var new = said
+    // (one that is known is never forgotten for an answer that leaves it out)
+    new.planner = new.planner ?? facts.planner
     if facts != new { facts = new }
     guard !isShown, let data = try? JSONEncoder().encode(new) else { return }
     try? data.write(to: folder.appendingPathComponent("server.json"), options: .atomic)
   }
   /// What the server says of itself now: it may be newer than it was.
   public func readFacts() async {
-    if let new = try? await server?.facts() { keep(new) }
+    let asked = account
+    if let new = try? await server?.facts(), account == asked, asked != nil { keep(new) }
   }
 
   /// *Sign out here*: takes this iPhone off the planner's devices, where there is signal, and everything off the iPhone.
@@ -810,7 +829,7 @@ public final class Planner {
     facts = ServerFacts()
   }
   private func empty() async throws {
-    await opened()
+    await opening?.value
     await doing?.value
     try await keeper?.leave()
     keeper = nil
@@ -819,6 +838,7 @@ public final class Planner {
     contents = Contents()
     (waiting, queued, kept, arriving, device) = (0, [], [], nil, nil)
     (isWhole, isRead) = (false, false)
+    facts = ServerFacts()
     reached = hasSignal ? .unknown : .noSignal
     try? FileManager.default.removeItem(at: folder.appendingPathComponent("server.json"))
   }

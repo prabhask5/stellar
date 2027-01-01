@@ -275,7 +275,8 @@ extension Contents {
   /// What the sky plays as these contents become others: the same for a press here (no star) and for what another device
   /// did. `of` says whose star it was, by table and row.
   func sky(
-    to new: Contents, now: Moment, of star: (_ table: String, _ row: String) -> Star? = { _, _ in nil }
+    to new: Contents, now: Moment,
+    of star: (_ table: String, _ row: String) -> Star? = { _, _ in nil }
   ) -> [SkyEvent] {
     var out: [SkyEvent] = []
     let today = new.today(now)
@@ -347,7 +348,9 @@ extension Contents {
       let about = SkyEvent.About.routine(key.routine)
       if it >= 1, was < 1 {
         if (new.share(on: key.day) ?? 0) >= 1, (share(on: key.day) ?? 0) < 1 {
-          if whole.insert(key.day).inserted { out.append(.init(.meteor, .day(key.day), star: from)) }
+          if whole.insert(key.day).inserted {
+            out.append(.init(.meteor, .day(key.day), star: from))
+          }
         } else {
           out.append(.init(.shoot, about, star: from))
         }

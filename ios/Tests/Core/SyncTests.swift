@@ -124,13 +124,19 @@ final class Memory: Vault {
     }
     #expect(phone.planner.account == nil && phone.vault.data(for: Account.key) == nil)
     #expect(try await phone.planner.look(at: address).passcodeLength == 6)
-    server.set { $0.instead = { _ in
-      World.Desk.yes(["name": "Feed", "version": "1", "api_version": 1, "configured": true])
-    } }
-    await #expect(throws: NotThisOne.another(name: "Feed")) { try await phone.planner.look(at: address) }
-    server.set { $0.instead = { _ in
-      World.Desk.yes(["name": "Stellar", "version": "1", "api_version": 1, "configured": false])
-    } }
+    server.set {
+      $0.instead = { _ in
+        World.Desk.yes(["name": "Feed", "version": "1", "api_version": 1, "configured": true])
+      }
+    }
+    await #expect(throws: NotThisOne.another(name: "Feed")) {
+      try await phone.planner.look(at: address)
+    }
+    server.set {
+      $0.instead = { _ in
+        World.Desk.yes(["name": "Stellar", "version": "1", "api_version": 1, "configured": false])
+      }
+    }
     await #expect(throws: NotThisOne.notSetUp) { try await phone.planner.look(at: address) }
   }
 
@@ -209,7 +215,9 @@ final class Memory: Vault {
     // One's own comes back without a word and without a star.
     phone.forget()
     it.save(Todo(id: World.id("task", 3), name: "Plan the whole week", due: it.today))
-    await until { it.waiting == 0 && server.contents.todos[World.id("task", 3)]?.name == "Plan the whole week" }
+    await until {
+      it.waiting == 0 && server.contents.todos[World.id("task", 3)]?.name == "Plan the whole week"
+    }
     try await Task.sleep(for: .milliseconds(150))
     #expect(phone.sky.map(\.kind) == [.glint] && phone.sky[0].star == nil && phone.news.isEmpty)
   }
@@ -296,9 +304,11 @@ final class Memory: Vault {
     let it = phone.planner
     let lost = Mutex<Set<String>>([])
     // Of each address the first answer is lost: it was done all the same.
-    server.set { $0.loses = { what in
-      !what.hasPrefix("GET") && lost.withLock { $0.insert(what).inserted }
-    } }
+    server.set {
+      $0.loses = { what in
+        !what.hasPrefix("GET") && lost.withLock { $0.insert(what).inserted }
+      }
+    }
     let run = it.contents.goals.values.first { $0.name == "Run 500 km" }!
     let count = server.contents.todos.count
     it.add(Todo(name: "Once"))
@@ -327,16 +337,20 @@ final class Memory: Vault {
   @Test func proxyInBetweenLosesNothing() async throws {
     let (server, phone) = try await connected()
     let it = phone.planner
-    server.set { $0.instead = { _ in
-      Reply(status: 502, headers: ["Content-Type": "text/html"], body: Data("<h1>Bad</h1>".utf8))
-    } }
+    server.set {
+      $0.instead = { _ in
+        Reply(status: 502, headers: ["Content-Type": "text/html"], body: Data("<h1>Bad</h1>".utf8))
+      }
+    }
     let task = Todo(name: "Through it")
     it.add(task)
     try await Task.sleep(for: .milliseconds(300))
     #expect(it.waiting == 1 && it.kept.isEmpty && it.contents.todos[task.id] != nil)
-    server.set { $0.instead = { _ in
-      World.Desk.no(429, "rate_limited", "Slow down a little.", after: 1)
-    } }
+    server.set {
+      $0.instead = { _ in
+        World.Desk.no(429, "rate_limited", "Slow down a little.", after: 1)
+      }
+    }
     try await Task.sleep(for: .milliseconds(300))
     server.set { $0.instead = nil }
     await until { it.waiting == 0 && server.contents.todos[task.id] != nil }
@@ -420,13 +434,15 @@ final class Memory: Vault {
     it.add(Todo(name: "Not sent"))
     await it.settled()
     phone.signal(true)
-    phone.way.server.set { $0.instead = { what in
-      what == "GET v1/instance"
-        ? World.Desk.yes([
-          "name": "Stellar", "version": "1", "api_version": 1, "configured": true,
-          "supabaseUrl": "https://other.example.com",
-        ]) : what.hasPrefix("POST v1/tasks") ? World.Desk.no(500, "internal_error", "No.") : nil
-    } }
+    phone.way.server.set {
+      $0.instead = { what in
+        what == "GET v1/instance"
+          ? World.Desk.yes([
+            "name": "Stellar", "version": "1", "api_version": 1, "configured": true,
+            "supabaseUrl": "https://other.example.com",
+          ]) : what.hasPrefix("POST v1/tasks") ? World.Desk.no(500, "internal_error", "No.") : nil
+      }
+    }
     let new = Account(address: try Address(typed: "other.example.com"), token: World.token)
     await #expect(throws: Planner.NotConnected.another(waiting: 1)) {
       try await it.connect(new, name: "P")
@@ -434,6 +450,61 @@ final class Memory: Vault {
     try await it.connect(new, name: "P", leaving: true)
     await until { it.isWhole }
     #expect(it.waiting == 0 && !it.contents.todos.values.contains { $0.name == "Not sent" })
+  }
+
+  /// A phone that was set up from a backup: what waits is there, and no account is.
+  @Test func nothingOfOnePlannerGoesToAnother() async throws {
+    let (_, phone) = try await connected()
+    phone.signal(false)
+    phone.planner.add(Todo(name: "A secret of the old one"))
+    await phone.planner.settled()
+    Account.forget(in: phone.vault)
+    await phone.again()
+    phone.signal(true)
+    #expect(phone.planner.account == nil)
+    phone.way.server.set { it in
+      it.instead = { what in
+        what == "GET v1/instance"
+          ? World.Desk.yes([
+            "name": "Stellar", "version": "1", "api_version": 1, "configured": true,
+            "supabaseUrl": "https://other.example.com",
+          ]) : nil
+      }
+      it.asked = []
+    }
+    let new = Account(address: try Address(typed: "other.example.com"), token: World.token)
+    await #expect(throws: Planner.NotConnected.another(waiting: 1)) {
+      try await phone.planner.connect(new, name: "P")
+    }
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(!phone.way.server.asked.contains("POST v1/tasks"))
+    #expect(phone.planner.account == nil && phone.planner.waiting == 1)
+    try await phone.planner.connect(new, name: "P", leaving: true)
+    await until { phone.planner.isWhole }
+    #expect(!phone.way.server.contents.todos.values.contains { $0.name.contains("secret") })
+  }
+  /// The same planner again: what waited goes, also where the account was lost.
+  @Test func samePlannerAfterABackup() async throws {
+    let (server, phone) = try await connected()
+    phone.signal(false)
+    phone.planner.add(Todo(name: "Waited for it"))
+    await phone.planner.settled()
+    Account.forget(in: phone.vault)
+    await phone.again()
+    phone.signal(true)
+    try await phone.connect()
+    await until { server.contents.todos.values.contains { $0.name == "Waited for it" } }
+  }
+  @Test func calledOffIsNeverSent() async throws {
+    let (server, phone) = try await connected()
+    let desk = phone.planner.server!
+    server.set { $0.asked = [] }
+    let task = Task {
+      withUnsafeCurrentTask { $0?.cancel() }
+      try await desk.makeToken(name: "Never", passcode: World.passcode)
+    }
+    await #expect(throws: Trouble.self) { try await task.value }
+    #expect(!server.asked.contains("POST v1/tokens"))
   }
 
   @Test func signingOutHere() async throws {
@@ -464,7 +535,9 @@ final class Memory: Vault {
     it.timer(.resume)
     it.timer(.skip)
     await until { it.waiting == 0 && server.contents.timer.version == 4 }
-    await until { it.contents.timer == server.contents.timer && it.contents.timer.phase == .shortBreak }
+    await until {
+      it.contents.timer == server.contents.timer && it.contents.timer.phase == .shortBreak
+    }
     await until { it.contents.sessions == server.contents.sessions }
     #expect(it.contents.sessions.count == World.contents.sessions.count + 1)
     #expect(!phone.news.contains(.timerUsedElsewhere))
@@ -493,7 +566,8 @@ final class Memory: Vault {
     await it.settled()
     var theirs = FocusTimer()
     for action in [FocusTimer.Action.start, .skip] {
-      theirs = try theirs.applying(action, seen: theirs.version, at: server.now, FocusSettings()).timer
+      theirs = try theirs.applying(action, seen: theirs.version, at: server.now, FocusSettings())
+        .timer
     }
     let row = theirs.row
     server.other { $0.tables[Table.one]?[Table.timer] = row }
@@ -526,6 +600,18 @@ final class Memory: Vault {
     #expect(phone.news.filter { if case .phaseOver = $0 { true } else { false } }.count == 1)
   }
 
+  @Test func siteThatIsTakenOffStaysOff() async throws {
+    let (server, phone) = try await connected()
+    let it = phone.planner
+    it.removeSite("nuclear:reddit.com")
+    await until { it.waiting == 0 && server.contents.sites["nuclear:reddit.com"] == nil }
+    // (nothing else brings another pull)
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(it.contents.sites["nuclear:reddit.com"] == nil)
+    await phone.again()
+    #expect(phone.planner.contents.sites["nuclear:reddit.com"] == nil)
+  }
+
   // MARK: Every kind of deed
 
   @Test func everyDeedArrives() async throws {
@@ -538,8 +624,10 @@ final class Memory: Vault {
       try? await Task.sleep(for: .milliseconds(30))
       await until(8, about) {
         let (a, b) = (it.contents, server.contents)
-        return a.todos.mapValues(\.name) == b.todos.mapValues(\.name) && a.goals.mapValues(\.amount)
-          == b.goals.mapValues(\.amount) && a.routines == b.routines && a.logs == b.logs
+        return a.todos.mapValues(\.name) == b.todos.mapValues(\.name)
+          && a.goals.mapValues(\.amount)
+            == b.goals.mapValues(\.amount)
+          && a.routines == b.routines && a.logs == b.logs
           && a.events == b.events && Set(a.sites.keys) == Set(b.sites.keys)
           && a.quotes.keys == b.quotes.keys && a.focus == b.focus
           && a.preferences == b.preferences && a.taskLists.keys == b.taskLists.keys
@@ -560,7 +648,8 @@ final class Memory: Vault {
     await same("deleted")
     deleted?.undo?()
     await same("back again")
-    #expect(server.contents.todos.values.contains { $0.note == "Three outcomes, not thirty tasks." })
+    #expect(
+      server.contents.todos.values.contains { $0.note == "Three outcomes, not thirty tasks." })
     var task = it.contents.todos[World.id("task", 6)]!
     task.list = World.id("list", 0)
     #expect(it.save(task)?.words == "In Groceries.")
@@ -604,7 +693,8 @@ final class Memory: Vault {
     // Dates, sites, quotes, settings
     it.deleteEvent(World.id("date", 0))?.undo?()
     it.save(DateEvent(name: "New", day: it.today + 3))
-    #expect(it.addSites("https://www.example.net/x, youtube.com", to: .focus).new == ["example.net"])
+    #expect(
+      it.addSites("https://www.example.net/x, youtube.com", to: .focus).new == ["example.net"])
     it.removeSite("focus:youtube.com")
     await same("sites")
     it.removeSite("focus:example.net")
@@ -620,7 +710,8 @@ final class Memory: Vault {
     it.save(mine)
     await same("settings")
     #expect(server.contents.focus.focus == 50 && server.contents.preferences.birthdate == nil)
-    #expect(it.kept.isEmpty && !phone.news.contains { if case .refused = $0 { true } else { false } })
+    #expect(
+      it.kept.isEmpty && !phone.news.contains { if case .refused = $0 { true } else { false } })
   }
 
   @Test func lastOfTheDay() async throws {

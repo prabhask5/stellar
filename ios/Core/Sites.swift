@@ -45,7 +45,8 @@ public enum Sites {
   /// As browsers send it: "müller.de" is "xn--mller-kva.de".
   private static func ascii(_ host: String) -> String? {
     host.split(separator: ".", omittingEmptySubsequences: false).map { part in
-      part.allSatisfy(\.isASCII) ? String(part) : "xn--" + Punycode.of(part.precomposedStringWithCanonicalMapping)
+      part.allSatisfy(\.isASCII)
+        ? String(part) : "xn--" + Punycode.of(part.precomposedStringWithCanonicalMapping)
     }.joined(separator: ".")
   }
 
@@ -89,7 +90,8 @@ public enum Sites {
     } else if out.there.count == 1, out.new.isEmpty {
       out.words = "\(out.there[0]) is already in this list."
     } else if !out.there.isEmpty {
-      out.words = "\(out.there.count) \(out.there.count == 1 ? "was" : "were") already in this list."
+      out.words =
+        "\(out.there.count) \(out.there.count == 1 ? "was" : "were") already in this list."
     } else if out.new.isEmpty {
       out.words = "Enter a website, like youtube.com."
     }
