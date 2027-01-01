@@ -49,6 +49,9 @@ final class ScreensTests: XCTestCase {
     let field = app.descendants(matching: .any)["compose"].firstMatch
     sees(field)
     field.typeText("Post the letter\n")
+    XCTAssertFalse(
+      app.buttons["Complete: Call the dentist"].exists, "covered, and read all the same")
+    app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
     sees(app.buttons["Complete: Post the letter"])
   }
 

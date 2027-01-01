@@ -64,6 +64,8 @@ struct Root: View {
         page
           .id(desk.place)
           .transition(.leaves(toward: desk.toward))
+          // (what lies under the writing bar is not read, and not pressed by what reads)
+          .accessibilityHidden(desk.composing != nil)
           .overlay(alignment: .leading) {
             if case .settings = desk.place { EdgeBack(desk: desk) }
           }
