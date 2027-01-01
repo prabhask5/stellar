@@ -1,7 +1,7 @@
 {
   "name": "stellar-planner",
   "private": true,
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Self-hosted planner for tasks, goals, routines and focus, over a live galaxy. Your own Supabase, one container.",
   "license": "MIT",
   "homepage": "https://planner.prabhas.io/demo",

@@ -9,13 +9,15 @@ import {
 } from "@stellar/db/runner";
 import { getConfig, readStoredConfig, type StoredConfig, updateStoredConfig } from "./config";
 import { ApiError } from "./http";
+import { endSession, everyDeviceLeaves } from "./leaving";
 import { clearLockout } from "./lockout";
 import { hashPasscode, isValidPasscode } from "./passcode";
-import { adminClient } from "./supabase";
+import { away } from "./rows";
+import { adminClient, statelessClient } from "./supabase";
 
 export const OWNER_EMAIL = "owner@stellar.local";
 
-function requireSupabase() {
+export function requireSupabase() {
   const c = getConfig();
   if (!c.supabaseUrl || !c.supabaseAnonKey || !c.supabaseServiceRoleKey) {
     throw new ApiError("bad_request", "Connect Supabase first.");
@@ -242,8 +244,11 @@ export async function ensureOwner(): Promise<Pick<StoredConfig, "ownerUserId" | 
   const password = randomBytes(48).toString("base64url").slice(0, 64);
 
   const rekey = async (id: string) => {
-    const { error } = await admin.auth.admin.updateUserById(id, { password, email_confirm: true });
-    return error;
+    const { data, error } = await admin.auth.admin.updateUserById(id, {
+      password,
+      email_confirm: true,
+    });
+    return error ?? (data.user.id === id ? null : away());
   };
 
   const known = readStoredConfig()?.ownerUserId ?? null;
@@ -261,7 +266,7 @@ export async function ensureOwner(): Promise<Pick<StoredConfig, "ownerUserId" | 
     email_confirm: true,
     user_metadata: { stellar_planner: "owner" },
   });
-  if (created.data.user) return { ownerUserId: created.data.user.id, ownerPassword: password };
+  if (created.data.user?.id) return { ownerUserId: created.data.user.id, ownerPassword: password };
 
   // The account already exists (for example after /data was lost): take it over.
   if (/already|exists|registered/i.test(created.error?.message ?? "")) {
@@ -276,6 +281,17 @@ export async function ensureOwner(): Promise<Pick<StoredConfig, "ownerUserId" | 
     "upstream_error",
     `Could not create the owner account: ${created.error?.message ?? "unknown error"}`,
   );
+}
+
+/** Ends every session the owner has, on every device. */
+async function endEverySession(password: string): Promise<void> {
+  // The auth server ends sessions for the bearer of one: sign in once more, and end them all.
+  const { data } = await statelessClient(requireSupabase()).auth.signInWithPassword({
+    email: OWNER_EMAIL,
+    password,
+  });
+  if (!data.session) throw away();
+  await endSession(data.session.access_token, "global");
 }
 
 /** A P-256 key pair in the URL-safe base64 form the Push API and VAPID expect. */
@@ -301,9 +317,14 @@ export async function createPasscode(passcode: string, confirm: string): Promise
     throw new ApiError("bad_request", "Your passcode must be 6 to 12 digits.");
   if (passcode !== confirm) throw new ApiError("bad_request", "The two passcodes don't match.");
 
-  // A reset re-keys the owner, which also invalidates every existing session.
   const owner = await ensureOwner();
   const stored = readStoredConfig();
+  // A reset signs every device out. Until that is done there is no new passcode, and it is tried again.
+  if (stored?.setupCompletedAt) {
+    updateStoredConfig(owner);
+    await everyDeviceLeaves(owner.ownerUserId as string);
+    await endEverySession(owner.ownerPassword as string);
+  }
   const vapid = stored?.vapid ?? generateVapidKeys();
   updateStoredConfig({
     ...owner,

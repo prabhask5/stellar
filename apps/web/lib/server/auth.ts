@@ -5,12 +5,13 @@ import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { type ReadyConfig, requireConfig, updateStoredConfig } from "./config";
 import { ApiError, clientIp, isSecure, MAX_BODY_BYTES, readJson } from "./http";
-import { type KnownToken, tokensAway, tokenStands } from "./api-tokens";
+import { type KnownToken, tokenStands } from "./api-tokens";
+import { endSession, everyDeviceLeaves, quiet } from "./leaving";
 import { clearLockout, readLockout, recordFailure, remainingLockMs } from "./lockout";
 import { hashPasscode, isValidPasscode, verifyPasscode } from "./passcode";
 import { checkPasskey } from "./passkeys";
 import { limit } from "./rate-limit";
-import { rowsOf } from "./rows";
+import { away, rowsFrom, rowsOf } from "./rows";
 import { OWNER_EMAIL, runSql } from "./setup";
 import {
   adminClient,
@@ -91,7 +92,7 @@ function inLine<T>(work: () => Promise<T>): Promise<T> {
 
 /** Asks in the line, where everybody waits behind it: the page where one signs in, too. */
 async function askInLine(stands: Stands): Promise<void> {
-  if (Date.now() < line.away) throw tokensAway();
+  if (Date.now() < line.away) throw away();
   await stands().catch((error: unknown) => {
     if (error instanceof ApiError && error.code === "upstream_error")
       line.away = Date.now() + AWAY_MS;
@@ -410,12 +411,24 @@ export async function clearSessionCookies(left = true): Promise<void> {
   }
 }
 
-/** Ends one session. Uses the admin API with the caller's own token. */
-export async function signOut(token: string, scope: "local" | "global" = "local"): Promise<void> {
-  const { error } = await adminClient().auth.admin.signOut(token, scope);
-  if (error && !/session.*not.*found|invalid/i.test(error.message)) {
-    console.warn("[auth] sign-out failed", error.message);
+/** Signs the caller's own device out: it is off the list, and its session is over. */
+export async function signOut({ token, sessionId }: AuthContext): Promise<void> {
+  if (sessionId) {
+    const admin = adminClient();
+    const mine = rowsFrom(
+      await admin.from("sp_devices").select("id").eq("auth_session_id", sessionId),
+    );
+    await quiet(mine.map(({ id }) => id));
+    rowsFrom(
+      await admin
+        .from("sp_devices")
+        .update({ revoked_at: new Date().toISOString(), auth_session_id: null })
+        .eq("auth_session_id", sessionId)
+        .select("id"),
+    );
   }
+  // Last: whoever has no session any more cannot ask for the rest.
+  await endSession(token, "local");
 }
 
 /** Ends one device's session, and takes it off the list. False when there is no such device. */
@@ -439,37 +452,49 @@ export async function revokeDevice(deviceId: string): Promise<boolean> {
       throw new ApiError("internal_error", "The device's session is not an id.");
     // Ending one session of several is not something the auth server's own API offers.
     const done = await runSql(
-      `delete from auth.sessions where id = '${session}' and user_id = '${config.ownerUserId}'`,
+      `with gone as (delete from auth.sessions where id = '${session}' and user_id = '${config.ownerUserId}' returning 1) select count(*)::int as gone from gone`,
     );
     if (done === null)
       throw new ApiError(
         "conflict",
         "Signing one device out needs the Postgres connection string (DATABASE_URL). Sign out everywhere works without it.",
       );
+    // It was over already, or it is now; but the database has to have said so.
+    if (typeof (done[0] as { gone?: unknown } | undefined)?.gone !== "number") throw away();
   }
-  await admin
-    .from("sp_devices")
-    .update({ revoked_at: new Date().toISOString(), auth_session_id: null })
-    .eq("id", deviceId);
-  await admin.from("sp_push_subscriptions").delete().eq("device_id", deviceId);
+  await quiet([deviceId]);
+  const gone = rowsOf(
+    await admin
+      .from("sp_devices")
+      .update({ revoked_at: new Date().toISOString(), auth_session_id: null })
+      .eq("id", deviceId)
+      .select("id"),
+  );
+  // Its session is over, and it would still stand on the list: asked again, this is done once more.
+  if (!gone)
+    throw new ApiError(
+      "upstream_error",
+      "Could not take the device off the list. Try again in a moment.",
+    );
   return true;
 }
 
-/** Rotates the hidden password and ends every session on every device. API tokens stay. */
+/**
+ * Rotates the hidden password and ends every session on every device. API tokens stay. The password comes
+ * late, because the auth server ends the sessions with it, and whoever asks again has none then.
+ */
 export async function signOutEverywhere(token: string): Promise<void> {
   const config = requireConfig();
   const admin = adminClient(config);
-  await signOut(token, "global");
+  await everyDeviceLeaves(config.ownerUserId);
   const password = randomBytes(48).toString("base64url").slice(0, 64);
-  const { error } = await admin.auth.admin.updateUserById(config.ownerUserId, { password });
+  const { data, error } = await admin.auth.admin.updateUserById(config.ownerUserId, { password });
   if (error)
     throw new ApiError("upstream_error", `Could not rotate the owner password: ${error.message}`);
+  // One that the auth server has not taken would let nobody in any more.
+  if (data.user.id !== config.ownerUserId) throw away();
   updateStoredConfig({ ownerPassword: password });
-  await admin
-    .from("sp_devices")
-    .update({ revoked_at: new Date().toISOString(), auth_session_id: null })
-    .eq("user_id", config.ownerUserId)
-    .is("revoked_at", null);
+  await endSession(token, "global");
 }
 
 /** What the passcode that somebody showed was held against, and for a token, whether it is there still. */

@@ -22,7 +22,7 @@ import { currentToday, sayKept } from "@/lib/client/data/core";
 import { outOfSight } from "@/lib/client/realtime";
 import { isBusy, markElsewhere } from "@/lib/client/steady";
 import { loadLight } from "@/lib/client/light";
-import { isWide } from "@/lib/client/wide";
+import { isWide } from "./wide";
 import type { Browser } from "./extension";
 import { type SyncState, useSync } from "@/lib/client/sync-store";
 import { isRushed, real } from "./clock";
@@ -186,10 +186,13 @@ export function makeHands(signal: AbortSignal, ghost: Ghost, stage: Stage) {
   const comes = async (ready: () => boolean, ms = PATIENCE_MS): Promise<boolean> => {
     // (On a jump the clock runs, and what is waited for is really worked out.)
     const time = () => (isRushed() ? real.now() : performance.now());
-    const end = time() + ms;
+    let left = ms;
     while (!ready()) {
-      if (time() > end) return false;
+      if (left < 0) return false;
+      const from = time();
       await rest(40);
+      // (However long it was: while the journey stands still nothing could come.)
+      left -= Math.min(time() - from, 400);
     }
     alive();
     return true;

@@ -1,5 +1,5 @@
 // What the journeys share: how to find things, and how to say what happens elsewhere.
-import { isWide } from "@/lib/client/wide";
+import { isWide } from "./wide";
 import type { Hands } from "./journeys";
 
 export const phone = () => !isWide();

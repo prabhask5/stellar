@@ -1,7 +1,7 @@
 // What stands in for the phone's keyboard while a journey writes: no page can bring up the real one by
 // itself. It has nothing on its keys, takes as much of the screen, and the app is told of it the way
 // the browser would, so that how a page looks with the keyboard up is seen too.
-import { isWide } from "@/lib/client/wide";
+import { isWide } from "./wide";
 import { isRushed } from "./clock";
 import { quick } from "./ghost";
 import { isTool } from "./tool";

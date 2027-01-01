@@ -12,6 +12,7 @@ import { DEMO_SCRIPT } from "@/lib/client/demo";
 import { LOCK_SCRIPT } from "@/lib/client/lock";
 import { FIRST, LAUNCH_SCRIPT } from "@/lib/launch-script";
 import { OPENING_SCRIPT } from "@/lib/opening-script";
+import { UPRIGHT_SCRIPT } from "@/lib/upright-script";
 import { SETTLE_SCRIPT } from "@/lib/settle-script";
 import { installable } from "@/lib/page-metadata";
 import "./globals.css";
@@ -67,12 +68,18 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           }}
           suppressHydrationWarning
         />
-        {/* Before anything is painted: how tall it is, whether it is locked, and how it opens. */}
+        {/* Before anything is painted: how tall it is, whether it is locked, and how it opens. What stops the keys of a
+            phone on its side is first: of two that listen on the window, the first to ask hears a key first. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: [LAUNCH_SCRIPT, DEMO_SCRIPT, SETTLE_SCRIPT, LOCK_SCRIPT, OPENING_SCRIPT].join(
-              ";",
-            ),
+            __html: [
+              UPRIGHT_SCRIPT,
+              LAUNCH_SCRIPT,
+              DEMO_SCRIPT,
+              SETTLE_SCRIPT,
+              LOCK_SCRIPT,
+              OPENING_SCRIPT,
+            ].join(";"),
           }}
         />
         <Ready />
