@@ -231,21 +231,16 @@ function letTimeGo(): void {
 const noFile = (e: Event): void => {
   if ((e.target as Element | null)?.closest?.("a[download]")) e.preventDefault();
 };
-/** A phone on its side asks to be turned, and nothing is seen of the journey: it waits. (It would not find its way
-    either: so wide a page is laid out as a computer's.) */
+/** A phone on its side asks to be turned, and nothing is seen of the journey: it waits, as it does where somebody
+    stopped it. Asked at every turn, and whenever a journey begins. */
 const SIDE = matchMedia(
   "(orientation: landscape) and (min-width: 540px) and (max-height: 500px) and (pointer: coarse)",
 );
-let waitsForTurn = false;
-function turned(): void {
-  if (SIDE.matches ? !playing || playing.held : !waitsForTurn) return;
-  waitsForTurn = SIDE.matches;
-  player.stand(waitsForTurn);
-}
+const stands = (): void => hold(SIDE.matches || (playing?.held === true && !playing.going));
 function windUp(): void {
   if (unwind) return;
   document.addEventListener("click", noFile, true);
-  SIDE.addEventListener("change", turned);
+  SIDE.addEventListener("change", stands);
   const back = wind();
   const unmind = minding();
   // Safari lets a page copy only when a finger has pressed. (And what the owner has copied stays.)
@@ -260,8 +255,7 @@ function windUp(): void {
   });
   ghost ??= makeGhost();
   unwind = () => {
-    SIDE.removeEventListener("change", turned);
-    waitsForTurn = false;
+    SIDE.removeEventListener("change", stands);
     unmind();
     Reflect.deleteProperty(navigator, "clipboard");
     takeAnew(undefined);
@@ -295,6 +289,7 @@ async function begin(journey: number, to?: number): Promise<void> {
   if (signal.aborted) return;
   windUp();
   rush(true);
+  stands();
   now({ browser: null });
   await stand(next, () => !signal.aborted);
   if (!signal.aborted) await play(journey, signal);
@@ -387,7 +382,7 @@ async function arrive(signal: AbortSignal, moment: number): Promise<void> {
   began = time();
   now({ moment, going: false, card: null });
   keepAt({ moment });
-  if (playing?.held) hold(true);
+  stands();
   await reallyRest(FADE_MS);
 }
 const firstOf = () => cuts.parts[0]?.moments[0] ?? 0;
