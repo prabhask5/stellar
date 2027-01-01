@@ -257,7 +257,7 @@ struct Page<Accessory: View, Content: View>: View {
       .scrollIndicators(.hidden)
       .scrollDismissesKeyboard(.interactively)
       .scrollEdgeEffectStyle(.soft, for: .top)
-      .overlay(alignment: .bottom) { Dissolve(high: desk.toast.shown == nil ? 118 : 184) }
+      .overlay(alignment: .bottom) { if desk.place.tab != nil { Dissolve(high: desk.toast.shown == nil ? 124 : 190) } }
       .onScrollGeometryChange(for: CGFloat.self) {
         ($0.contentOffset.y + $0.contentInsets.top).rounded()
       } action: { _, y in
@@ -303,6 +303,7 @@ private struct Dissolve: View {
       ], startPoint: .top, endPoint: .bottom
     )
     .frame(height: high)
+    .frame(maxHeight: .infinity, alignment: .bottom)
     .ignoresSafeArea()
     .allowsHitTesting(false)
     .accessibilityHidden(true)
