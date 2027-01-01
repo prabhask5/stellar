@@ -26,13 +26,17 @@ const [OWNER, TOKEN, OTHER] = ["1", "2", "3"].map(
   (n) => `${n.repeat(8)}-0000-4000-8000-000000000000`,
 ) as [string, string, string];
 
-type How = "there" | "gone" | "broken" | "silent";
+type How = "there" | "gone" | "broken" | "silent" | Gateway;
+/** What answers in the place of a Supabase that is starting: none of these says anything about a row. */
+type Gateway = "empty" | "lost" | "starting" | "odd";
+const GATEWAY: Gateway[] = ["empty", "lost", "starting", "odd"];
 /** How each look at the token goes, in turn; then it is there. */
 let looks: How[] = [];
 /** How long every answer takes. */
 let slow = 0;
-/** Whether what is changed about a token is refused. */
-let stuck = false;
+/** How what is changed about a token is answered, and how a device is looked up. */
+let stuck: How = "there";
+let devices: How = "gone";
 let asked: { method: string; table: string; body: string }[] = [];
 const did = (method: string, table: string) =>
   asked.filter((one) => one.method === method && one.table === table);
@@ -61,6 +65,15 @@ const server = http.createServer(async (req, res) => {
     one && !all[0]
       ? say(406, { code: "PGRST116", details: "The result contains 0 rows", message: "None" })
       : say(200, one ? all[0] : all);
+  const as = (how: How, row: object) => {
+    if (how === "silent") return;
+    if (how === "broken") return say(500, { message: "the database is away" });
+    if (how === "empty") return say(200);
+    if (how === "lost") return say(404);
+    if (how === "starting") return say(200, { status: "starting" });
+    if (how === "odd") return say(200, [{ status: "starting" }]);
+    return how === "gone" ? rows() : rows(row);
+  };
   if (url.pathname === "/auth/v1/token") {
     const exp = Math.floor(Date.now() / 1000) + 3600;
     return say(200, {
@@ -71,15 +84,11 @@ const server = http.createServer(async (req, res) => {
       user: { id: OWNER },
     });
   }
-  if (table !== "sp_api_tokens") return method === "GET" ? rows() : say(201, []);
+  if (table !== "sp_api_tokens")
+    return method === "GET" ? as(devices, { id: OTHER, auth_session_id: null }) : say(201, []);
   if (method === "POST")
     return rows({ ...token(), id: OTHER, hint: "sp_xxxx", created_at: token().last_used_at });
-  if (method !== "GET")
-    return stuck ? say(500, { message: "the database is away" }) : rows(token());
-  const how = looks.shift() ?? "there";
-  if (how === "silent") return;
-  if (how === "broken") return say(500, { message: "the database is away" });
-  return how === "gone" ? rows() : rows(token());
+  return as(method === "GET" ? (looks.shift() ?? "there") : stuck, token());
 });
 await new Promise<void>((up) => server.listen(0, "127.0.0.1", up));
 afterAll(() => {
@@ -156,7 +165,8 @@ describe("an API token with the passcode, and Supabase", () => {
     looks = [];
     asked = [];
     slow = 0;
-    stuck = false;
+    stuck = "there";
+    devices = "gone";
     clearLockout();
     resetRateLimits();
     globalThis.__stellarPasscodes!.away = 0;
@@ -232,11 +242,56 @@ describe("an API token with the passcode, and Supabase", () => {
   });
 
   it("never says that a token is stopped when it is not", async () => {
-    stuck = true;
-    expect(await ask(leave.POST, shown(RIGHT))).toEqual(AWAY);
-    expect(await ask(oneToken.DELETE, shown(RIGHT), OTHER, "DELETE")).toEqual(AWAY);
-    stuck = false;
+    for (const how of ["broken", ...GATEWAY] as const) {
+      stuck = how;
+      expect(await ask(leave.POST, shown(RIGHT)), how).toEqual(AWAY);
+      expect(await ask(oneToken.DELETE, shown(RIGHT), OTHER, "DELETE"), how).toEqual(AWAY);
+    }
+    // The database's own word for it, and then it is done.
+    stuck = "gone";
+    expect((await ask(oneToken.DELETE, shown(RIGHT), OTHER, "DELETE")).status).toBe(404);
+    stuck = "there";
     expect((await ask(leave.POST, shown(RIGHT))).status).toBe(200);
+  });
+
+  it("is not taken for the database when something else answers in its place", async () => {
+    for (const how of GATEWAY)
+      for (let good = 0; good < 5; good++) {
+        globalThis.__stellarPasscodes!.away = 0;
+        looks = [...Array<How>(good).fill("there"), how];
+        expect(await ask(tokens.POST, shown(RIGHT)), `${how} ${good}`).toEqual(AWAY);
+        expect(looks, `${how} ${good}`).toEqual([]);
+      }
+    expect(did("POST", "sp_api_tokens")).toEqual([]);
+    // Nor is a device said to be gone then.
+    for (const how of ["broken", ...GATEWAY] as const) {
+      devices = how;
+      // (No token has registered it.)
+      looks = [...Array<How>(5).fill("there"), "gone"];
+      expect(await ask(device.DELETE, shown(RIGHT), OTHER, "DELETE"), how).toEqual(AWAY);
+    }
+    devices = "gone";
+    looks = [...Array<How>(5).fill("there"), "gone"];
+    expect((await ask(device.DELETE, shown(RIGHT), OTHER, "DELETE")).status).toBe(404);
+  });
+
+  it("changes no passcode for a token that is stopped while it stands in the line", async () => {
+    const line = globalThis.__stellarPasscodes!;
+    let go = () => {};
+    slow = 60;
+    const lookedAt = () => did("GET", "sp_api_tokens").length;
+    const changing = ask(change.POST, shown(RIGHT, { new_passcode: "975310" }));
+    // While its passcode is tried somebody else comes to stand behind it, and takes a while.
+    await vi.waitFor(() => expect(lookedAt()).toBe(4), { interval: 5 });
+    line.last = line.last.then(() => new Promise<void>((done) => (go = done)));
+    await vi.waitFor(() => expect(lookedAt()).toBe(5), { interval: 5 });
+    await new Promise((soon) => setTimeout(soon, 200));
+    const before = readStoredConfig()!.passcodeHash;
+    looks = ["gone"];
+    go();
+    expect((await changing).status).toBe(401);
+    expect(looks).toEqual([]);
+    expect(readStoredConfig()!.passcodeHash).toBe(before);
   });
 
   it("changes the passcode once, when two ask at once with the same one", async () => {
@@ -274,6 +329,17 @@ describe("an API token with the passcode, and Supabase", () => {
     }
     expect(answers.at(-1)).toEqual({ status: 429, code: "wait" });
     expect(answers.map((a) => a.code)).not.toContain("rate_limited");
+    // Before it is set up there is no passcode whose limit that could be: a word that looks like a token
+    // gets nobody past the setup's.
+    updateStoredConfig({ setupCompletedAt: null });
+    resetRateLimits();
+    const open = [];
+    for (let n = 0; n < 41; n++) {
+      from = 0;
+      open.push(await ask(verify.POST, {}));
+    }
+    expect(open.at(-2)!.status).toBe(200);
+    expect(open.at(-1)).toEqual({ status: 429, code: "rate_limited" });
   });
 
   it("signs a device out for good, or says that it did not", async () => {
@@ -281,6 +347,9 @@ describe("an API token with the passcode, and Supabase", () => {
     expect((await ask(device.DELETE, { proof: null }, OTHER, "DELETE")).status).toBe(200);
     expect((await ask(device.DELETE, undefined, OTHER, "DELETE")).status).toBe(200);
     expect(did("DELETE", "sp_api_tokens")).toEqual([]);
+    // Who asks is looked at before what is asked.
+    looks = ["gone"];
+    expect((await ask(device.DELETE, { proof: null }, "nonsense", "DELETE")).status).toBe(401);
     // Something that should have been a proof, and is none.
     for (const proof of [{}, { passcode: null }, "246810"])
       expect((await ask(device.DELETE, { proof }, OTHER, "DELETE")).code).toBe("needs_proof");

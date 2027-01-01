@@ -10,6 +10,7 @@ import { clearLockout, readLockout, recordFailure, remainingLockMs } from "./loc
 import { hashPasscode, isValidPasscode, verifyPasscode } from "./passcode";
 import { checkPasskey } from "./passkeys";
 import { limit } from "./rate-limit";
+import { rowsOf } from "./rows";
 import { OWNER_EMAIL, runSql } from "./setup";
 import {
   adminClient,
@@ -421,13 +422,16 @@ export async function signOut(token: string, scope: "local" | "global" = "local"
 export async function revokeDevice(deviceId: string): Promise<boolean> {
   const config = requireConfig();
   const admin = adminClient(config);
-  const { data: device, error } = await admin
-    .from("sp_devices")
-    .select("id, auth_session_id")
-    .eq("id", deviceId)
-    .eq("user_id", config.ownerUserId)
-    .maybeSingle();
-  if (error) throw new ApiError("upstream_error", `Could not read the device: ${error.message}`);
+  const rows = rowsOf(
+    await admin
+      .from("sp_devices")
+      .select("id, auth_session_id")
+      .eq("id", deviceId)
+      .eq("user_id", config.ownerUserId),
+  );
+  if (!rows)
+    throw new ApiError("upstream_error", "Could not read the device. Try again in a moment.");
+  const [device] = rows;
   if (!device) return false;
   const session = device.auth_session_id;
   if (session) {
@@ -487,8 +491,9 @@ export async function changePasscode(
   if (!isValidPasscode(newPasscode))
     throw new ApiError("bad_request", "Your passcode must be 6 to 12 digits.");
   const passcodeHash = await hashPasscode(newPasscode);
-  await stands?.();
   const version = await inLine(async () => {
+    // (It may have been stopped while it stood in the line.)
+    if (stands) await askInLine(stands);
     const config = requireConfig();
     if (config.passcodeHash !== hash) return null;
     const passcodeVersion = config.passcodeVersion + 1;

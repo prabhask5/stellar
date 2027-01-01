@@ -15,9 +15,9 @@ export async function guardSetup(
   req: NextRequest,
   opts: { tokens?: boolean; proof?: boolean } = {},
 ): Promise<void> {
-  // A token with the passcode has the passcode's own limit, and its word for it.
-  if (!opts.proof || !sentToken(req)) limit(req, "setup", 40);
   const c = getConfig();
+  // Once it is set up, a token with the passcode has the passcode's own limit, and its word for it.
+  if (c.setupCompletedAt === null || !opts.proof || !sentToken(req)) limit(req, "setup", 40);
   if (c.setupCompletedAt === null) return;
   if (!c.configured) throw new ApiError("forbidden", "Create your passcode first.");
   if (opts.proof) await proven(req);

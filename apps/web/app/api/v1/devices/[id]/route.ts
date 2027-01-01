@@ -13,8 +13,8 @@ export const OPTIONS = preflight;
  * take its own device away, and stays valid; with the passcode beside it, it does what a session does.
  */
 export const DELETE = api<{ id: string }>(async (req, params) => {
+  const { auth, alone } = await proven(req, ({ deviceId }) => deviceId === params.id);
   const id = zId.parse(params.id);
-  const { auth, alone } = await proven(req, ({ deviceId }) => deviceId === id);
   if (alone) {
     await forgetDevice(id);
     if (auth.tokenId) streamsAreOn(auth.tokenId, null);
