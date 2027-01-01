@@ -8,12 +8,12 @@ In the planner, open **Settings → API tokens**, say what the new one is for an
 
 Give every program its own token, so that you can stop one and leave the others.
 
-|           | A token                                                                                                                                                                                                                                               |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Can**   | Read and change your tasks, goals, routines, events, focus timer, block lists, quotes and settings; export and import; hear about changes as they happen (`/live`); be a device of yours with its own star, and get push notifications as that device |
-| **Can't** | Sign in, change the passcode, sign your other devices out, point the planner at another Supabase, make or stop tokens (`403`)                                                                                                                         |
-| **Lasts** | Until you stop it, or sign its device out. Its device and push notifications go with it. "Sign out everywhere" leaves it working                                                                                                                      |
-| **Limit** | 1,200 requests a minute each, and 20 open live streams on the server                                                                                                                                                                                  |
+|           | A token                                                                                                                                                                                                                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Can**   | Read and change your tasks, goals, routines, events, focus timer, block lists, quotes and settings; export and import; hear about changes as they happen (`/live`); be a device of yours with its own star, and get push notifications as that device                    |
+| **Can't** | Sign in, change the passcode, sign your other devices out, see, make or stop tokens (`403`), unless your passcode comes with that very request ([how](iphone-app.md#7-what-needs-the-passcode)); point the planner at another Supabase, or make a passkey, not even then |
+| **Lasts** | Until you stop it, or sign its device out. Its device and push notifications go with it. "Sign out everywhere" leaves it working                                                                                                                                         |
+| **Limit** | 1,200 requests a minute each, and 20 open live streams on the server                                                                                                                                                                                                     |
 
 ## Use it
 

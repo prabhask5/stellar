@@ -105,4 +105,28 @@ describe("OpenAPI document", () => {
       "#/components/schemas/FocusActionResponse",
     );
   });
+
+  it("says of what a token does with the passcode how it is sent, and what is answered", () => {
+    type Described = {
+      "x-proof"?: string;
+      requestBody?: unknown;
+      responses: Record<string, { description: string }>;
+    };
+    const doc = buildOpenApi() as unknown as {
+      paths: Record<string, Record<string, Described>>;
+      components: { schemas: Record<string, { required?: string[] }> };
+    };
+    const proven = OPERATIONS.filter((op) => op.proof);
+    expect(proven.length).toBeGreaterThan(8);
+    for (const op of proven) {
+      const said = doc.paths[op.path]![op.method]!;
+      const what = `${op.method} ${op.path}`;
+      expect(said["x-proof"], what).toBe("passcode");
+      expect(JSON.stringify(said.requestBody), what).toContain("#/components/schemas/Proof");
+      for (const status of ["400", "401", "403", "429"])
+        expect(said.responses[status], `${what} ${status}`).toBeDefined();
+      expect(said.responses["403"]!.description, what).toContain("needs_proof");
+    }
+    expect(doc.components.schemas.PasscodeChange!.required).toEqual(["new_passcode"]);
+  });
 });

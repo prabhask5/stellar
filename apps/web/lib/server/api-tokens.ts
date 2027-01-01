@@ -6,6 +6,7 @@ import { type ReadyConfig, requireConfig } from "./config";
 import { ApiError, clientIp } from "./http";
 import { endStreams, streamsAreOn } from "./live";
 import { rateLimit } from "./rate-limit";
+import { rowsOf } from "./rows";
 import { OWNER_EMAIL } from "./setup";
 import { adminClient, decodeJwt, statelessClient } from "./supabase";
 
@@ -21,7 +22,8 @@ const UNKNOWN_PER_MINUTE = 30;
 
 const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
 
-export async function listTokens(): Promise<ApiToken[]> {
+/** `asks`: the token that wants to know, which is marked. */
+export async function listTokens(asks?: string): Promise<ApiToken[]> {
   const config = requireConfig();
   const { data, error } = await adminClient(config)
     .from("sp_api_tokens")
@@ -29,7 +31,7 @@ export async function listTokens(): Promise<ApiToken[]> {
     .eq("user_id", config.ownerUserId)
     .order("created_at", { ascending: true });
   if (error) throw new ApiError("upstream_error", error.message);
-  return data;
+  return data.map((row) => (row.id === asks ? { ...row, current: true } : row));
 }
 
 /** Makes a token. This is the only time it can be shown. */
@@ -56,18 +58,26 @@ export async function createToken(name: string): Promise<ApiTokenCreated> {
  */
 export async function revokeToken(id: string): Promise<boolean> {
   const config = requireConfig();
-  const { data, error } = await adminClient(config)
-    .from("sp_api_tokens")
-    .delete()
-    .eq("id", id)
-    .eq("user_id", config.ownerUserId)
-    .select("device_id");
-  if (error) throw new ApiError("upstream_error", error.message);
-  const [gone] = data;
+  const rows = rowsOf(
+    await adminClient(config)
+      .from("sp_api_tokens")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", config.ownerUserId)
+      .select("id, device_id"),
+  );
+  // It goes on working then, and nobody may take it for stopped.
+  if (!rows) throw tokensAway();
+  const [gone] = rows;
   if (!gone) return false;
   endStreams(id);
   if (gone.device_id) await forgetDevice(gone.device_id);
   return true;
+}
+
+export interface KnownToken {
+  id: string;
+  deviceId: string | null;
 }
 
 /** Which token this is, and the device it has registered. Refuses one that is not known, or was stopped. */
@@ -75,16 +85,17 @@ export async function knownToken(
   req: NextRequest,
   token: string,
   config: ReadyConfig,
-): Promise<{ id: string; deviceId: string | null }> {
+): Promise<KnownToken> {
   const admin = adminClient(config);
-  const { data, error } = await admin
-    .from("sp_api_tokens")
-    .select("id, last_used_at, device_id")
-    .eq("token_hash", hashOf(token))
-    .eq("user_id", config.ownerUserId)
-    .maybeSingle();
-  if (error)
-    throw new ApiError("upstream_error", "Could not reach Supabase. Try again in a moment.");
+  const rows = rowsOf(
+    await admin
+      .from("sp_api_tokens")
+      .select("id, last_used_at, device_id")
+      .eq("token_hash", hashOf(token))
+      .eq("user_id", config.ownerUserId),
+  );
+  if (!rows) throw tokensAway();
+  const [data] = rows;
   if (!data) {
     const limited = rateLimit(`token:${clientIp(req)}`, UNKNOWN_PER_MINUTE, 60_000);
     if (!limited.allowed)
@@ -103,6 +114,25 @@ export async function knownToken(
       await admin.from("sp_devices").update({ last_seen_at: now }).eq("id", data.device_id);
   }
   return { id: data.id, deviceId: data.device_id };
+}
+
+/** Not a 401: that tells an app that its token is dead, and only the database can say so. */
+export const tokensAway = () =>
+  new ApiError("upstream_error", "Could not reach Supabase. Try again in a moment.");
+/** How long such a look-up may take: others stand behind it (auth.ts). */
+const LOOK_MS = 3_000;
+
+/** Throws for a token that was stopped since its request began. */
+export async function tokenStands(id: string): Promise<void> {
+  const rows = rowsOf(
+    await adminClient()
+      .from("sp_api_tokens")
+      .select("id")
+      .eq("id", id)
+      .abortSignal(AbortSignal.timeout(LOOK_MS)),
+  );
+  if (!rows || (rows[0] && rows[0].id !== id)) throw tokensAway();
+  if (!rows[0]) throw new ApiError("unauthorized", "That API token was stopped.");
 }
 
 /** Of these tokens, the ones that have not been revoked. */
@@ -162,12 +192,12 @@ export async function forgetDevice(deviceId: string): Promise<void> {
 
 /** The token that has registered this device, when one has. */
 export async function tokenOf(deviceId: string): Promise<string | null> {
-  const { data } = await adminClient()
-    .from("sp_api_tokens")
-    .select("id")
-    .eq("device_id", deviceId)
-    .maybeSingle();
-  return data?.id ?? null;
+  const rows = rowsOf(
+    await adminClient().from("sp_api_tokens").select("id").eq("device_id", deviceId),
+  );
+  // Else its device goes, and the token that brings it back lives on.
+  if (!rows) throw tokensAway();
+  return rows[0]?.id ?? null;
 }
 
 /**

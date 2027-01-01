@@ -120,8 +120,12 @@ test.describe("API tokens, asked from outside", () => {
         ...(op.method === "get" ? {} : { data: "[]" }),
       });
       const what = `${op.method} ${op.path}: ${res.status()}`;
-      if (op.session) expect(res.status(), what).toBe(403);
-      else {
+      // (What one with the passcode beside it does is looked at in proof.spec.ts.)
+      if (op.session || op.proof) {
+        expect(res.status(), what).toBe(403);
+        const { code } = (await res.json()).error;
+        expect(code, what).toBe(op.proof ? "needs_proof" : "forbidden");
+      } else {
         expect([401, 403], what).not.toContain(res.status());
         expect(res.status(), what).toBeLessThan(500);
       }

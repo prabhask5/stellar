@@ -216,6 +216,10 @@ try {
     ["GET", "/push/subscriptions"],
     ["GET", "/setup/sql"],
     ["POST", "/setup/verify"],
+    // Nor with a proof that isn't there: what comes with one is in e2e/proof.spec.ts.
+    ["POST", "/tokens/read"],
+    ["POST", "/auth/passkeys/read"],
+    ["POST", "/setup/sql/read"],
   ]) {
     await is("not for a token", m === "POST" && b ? [400, 403] : 403, m, p, b);
     /* Whoever is not signed in can say goodbye. */ await is(
