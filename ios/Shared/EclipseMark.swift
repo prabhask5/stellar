@@ -6,11 +6,11 @@ struct EclipseMark: View {
   var body: some View {
     let now = Date()
     let left: Double =
-      if let state, let total = state.total_ms, total > 0 {
+      if let state, let total = state.total, total > 0 {
         if let ends = state.ends, state.isRunning {
           min(1, max(0, ends.timeIntervalSince(now) * 1000 / Double(total)))
         } else {
-          Double(state.remaining_ms ?? total) / Double(total)
+          Double(state.remaining ?? total) / Double(total)
         }
       } else {
         1

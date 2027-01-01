@@ -172,7 +172,8 @@ nonisolated extension Path {
     let half = CGPoint(x: (from.x - to.x) / 2, y: (from.y - to.y) / 2)
     let p = CGPoint(x: c * half.x + s * half.y, y: -s * half.x + c * half.y)
     let grow = max(
-      1, (p.x * p.x / (radii.width * radii.width) + p.y * p.y / (radii.height * radii.height))
+      1,
+      (p.x * p.x / (radii.width * radii.width) + p.y * p.y / (radii.height * radii.height))
         .squareRoot())
     let (rx, ry) = (radii.width * grow, radii.height * grow)
     let under = rx * rx * p.y * p.y + ry * ry * p.x * p.x

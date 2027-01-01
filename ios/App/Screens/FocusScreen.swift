@@ -420,7 +420,7 @@ private struct BlockCard: View {
           isOn: Binding(
             get: { isOn },
             set: { on in
-              desk.change { (it: inout FocusSettings) in
+              desk.changeFocus { it in
                 if list == .focus { it.focusListOn = on } else { it.nuclearListOn = on }
               }
             })
@@ -628,7 +628,7 @@ struct TimerSettings: View {
       }
     }
   }
-  private func change(_ with: (inout FocusSettings) -> Void) {
+  private func changeFocus(_ with: (inout FocusSettings) -> Void) {
     var new = typed ?? desk.contents.focus
     with(&new)
     typed = new
@@ -636,7 +636,7 @@ struct TimerSettings: View {
   private func save() {
     guard let typed else { return }
     // (the two block lists have their switches elsewhere)
-    desk.change { (it: inout FocusSettings) in
+    desk.changeFocus { it in
       let (focus, nuclear) = (it.focusListOn, it.nuclearListOn)
       it = typed
       it.focusListOn = focus

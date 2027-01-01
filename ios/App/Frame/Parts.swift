@@ -175,8 +175,10 @@ private struct Glassy: ViewModifier {
         .overlay(shape.stroke(Hue.faint, lineWidth: contrast == .increased ? 2 : 1))
         .contentShape(shape)
     } else {
-      content.glassEffect(gives ? .regular.tint(tint).interactive() : .regular.tint(tint), in: shape)
-        .contentShape(shape)
+      content.glassEffect(
+        gives ? .regular.tint(tint).interactive() : .regular.tint(tint), in: shape
+      )
+      .contentShape(shape)
     }
   }
 }

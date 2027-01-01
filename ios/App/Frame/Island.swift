@@ -36,7 +36,8 @@ import SwiftUI
     _ key: String, _ text: String, _ about: String? = nil, _ verb: String? = nil,
     _ colour: Color = Hue.gold, lost: Bool = false, run: (@MainActor () async -> Bool)? = nil
   ) {
-    let new = Word(key: key, text: text, about: about, verb: verb, colour: colour, lost: lost, run: run)
+    let new = Word(
+      key: key, text: text, about: about, verb: verb, colour: colour, lost: lost, run: run)
     line.removeAll { $0.key == key }
     guard let word, word.key != key else { return show(new) }
     if asks || (word.run != nil && new.run == nil && isOpen) { return line.append(new) }
@@ -74,7 +75,10 @@ import SwiftUI
   }
   /// The small sign, pressed. With nothing to say but that there is no signal it says that again.
   func open() {
-    if word == nil { return say("signal", "No signal.", "Keep going. It is sent later.", nil, Hue.peach, lost: true) }
+    if word == nil {
+      return say(
+        "signal", "No signal.", "Keep going. It is sent later.", nil, Hue.peach, lost: true)
+    }
     isOpen = true
     rest()
   }
@@ -244,7 +248,8 @@ struct IslandView: View {
     .frame(height: 37)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(
-      island.word?.text ?? "No signal. \(island.kept ?? 0) to send.")
+      island.word?.text ?? "No signal. \(island.kept ?? 0) to send."
+    )
     .accessibilityAddTraits(.isButton)
     .accessibilityIdentifier("kept")
   }

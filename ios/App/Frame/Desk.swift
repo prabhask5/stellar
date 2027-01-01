@@ -121,7 +121,10 @@ import Wire
   /// Where a link leads that came while the app was locked.
   @ObservationIgnored private var later: URL?
   func openLink(_ link: URL) {
-    guard !lock.isLocked else { return later = link }
+    guard !lock.isLocked else {
+      later = link
+      return
+    }
     let host = link.scheme == "stellar" ? link.host() : nil
     if host == "new-task" {
       open(place.tab == nil ? .universe : place)
@@ -319,7 +322,8 @@ import Wire
     switch news {
     case .noSignal:
       lost()
-      island.say("signal", "No signal.", "Keep going. It is sent later.", nil, Hue.peach, lost: true)
+      island.say(
+        "signal", "No signal.", "Keep going. It is sent later.", nil, Hue.peach, lost: true)
     case .notAnswering:
       lost()
       island.say(

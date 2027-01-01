@@ -10,17 +10,25 @@ nonisolated struct FocusActivityAttributes: ActivityAttributes {
     /// `focus`, `short_break`, `long_break`.
     var phase: String
     var round: Int
-    /// Seconds since 1970.
-    var started_at: Int?
-    var ends_at: Int?
-    var remaining_ms: Int?
-    var total_ms: Int?
+    /// Seconds since 1970; what is left and the whole are in milliseconds.
+    var startedAt: Int?
+    var endsAt: Int?
+    var remaining: Int?
+    var total: Int?
     var version: Int
 
-    var ends: Date? { ends_at.map { Date(timeIntervalSince1970: TimeInterval($0)) } }
+    enum CodingKeys: String, CodingKey {
+      case status, phase, round, version
+      case startedAt = "started_at"
+      case endsAt = "ends_at"
+      case remaining = "remaining_ms"
+      case total = "total_ms"
+    }
+
+    var ends: Date? { endsAt.map { Date(timeIntervalSince1970: TimeInterval($0)) } }
     var starts: Date? {
-      guard let ends, let total_ms else { return nil }
-      return ends.addingTimeInterval(-TimeInterval(total_ms) / 1000)
+      guard let ends, let total else { return nil }
+      return ends.addingTimeInterval(-TimeInterval(total) / 1000)
     }
     var isRunning: Bool { status == "running" }
     var isPaused: Bool { status == "paused" }

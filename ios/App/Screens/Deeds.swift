@@ -151,13 +151,13 @@ extension Desk {
       return nil
     }
   }
-  func change(_ with: (inout FocusSettings) -> Void) {
+  func changeFocus(_ with: (inout FocusSettings) -> Void) {
     var new = contents.focus
     with(&new)
     guard new != contents.focus else { return }
     does(nil, .slide) { planner.save(new) }
   }
-  func change(_ with: (inout Preferences) -> Void) {
+  func changePreferences(_ with: (inout Preferences) -> Void) {
     var new = contents.preferences
     with(&new)
     guard new != contents.preferences else { return }
@@ -196,7 +196,8 @@ extension EnvironmentValues {
 
 /// Where something stands on the screen, asked at the moment it is pressed and never while it scrolls.
 @MainActor final class Whereabout {
-  var proxy: GeometryProxy?
+  private var proxy: GeometryProxy?
+  func stands(_ proxy: GeometryProxy) { self.proxy = proxy }
   var middle: CGPoint? {
     proxy.map {
       let it = $0.frame(in: .global)
@@ -215,7 +216,7 @@ extension View {
   func standing(_ at: Whereabout) -> some View {
     background {
       GeometryReader { proxy in
-        let _ = at.proxy = proxy
+        let _ = at.stands(proxy)
         Color.clear
       }
       .accessibilityHidden(true)

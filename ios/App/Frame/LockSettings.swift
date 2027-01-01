@@ -31,7 +31,8 @@ private struct LockList: View {
         .accessibilityIdentifier("lock-switch")
         if lock.isOn {
           RowKey("Change the passcode") { desk.go(.settings(.newPasscode)) }
-          RowKey("Ask for it", "When you come back after", value: Self.word(lock.after), sign: nil) {
+          RowKey("Ask for it", "When you come back after", value: Self.word(lock.after), sign: nil)
+          {
             Haptics.shared.play(.tick)
             let all = Lock.After.allCases
             lock.ask(all[((all.firstIndex(of: lock.after) ?? 0) + 1) % all.count])
@@ -40,7 +41,9 @@ private struct LockList: View {
             RowSwitch(
               "Face ID", "Asked first. The passcode always works too", isOn: lock.usesFace
             ) { on in
-              desk.presses.press("face") { _ = await lock.useFace(on, why: "To open your planner.") }
+              desk.presses.press("face") {
+                _ = await lock.useFace(on, why: "To open your planner.")
+              }
             }
           }
         }
@@ -52,7 +55,12 @@ private struct LockList: View {
       }
     }
     .sheet(isPresented: $asks) {
-      SheetBody("Your passcode") { KnownCode { lock.switchOff(); asks = false } }
+      SheetBody("Your passcode") {
+        KnownCode {
+          lock.switchOff()
+          asks = false
+        }
+      }
     }
   }
   static func word(_ after: Lock.After) -> String {

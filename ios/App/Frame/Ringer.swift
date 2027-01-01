@@ -196,7 +196,9 @@ final class Ringer {
       }
     }
     following["activities"] = Task { [weak self] in
-      for activity in Activity<FocusActivityAttributes>.activities { self?.follows(activity, sender) }
+      for activity in Activity<FocusActivityAttributes>.activities {
+        self?.follows(activity, sender)
+      }
       for await activity in Activity<FocusActivityAttributes>.activityUpdates {
         self?.follows(activity, sender)
       }
@@ -245,7 +247,8 @@ final class Ringer {
     switch why {
     case .noSignal: "No signal."
     case .refused(let no) where no.status == 404: "This planner can’t send notifications yet."
-    case .refused(let no), .wait(_, let no): no.message.isEmpty ? "Your planner said no." : no.message
+    case .refused(let no), .wait(_, let no):
+      no.message.isEmpty ? "Your planner said no." : no.message
     default: "Your server isn’t answering."
     }
   }

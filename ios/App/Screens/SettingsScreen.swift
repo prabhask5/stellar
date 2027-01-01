@@ -124,7 +124,7 @@ private struct SkySettings: View {
       }
     }
   }
-  private func set(_ with: (inout Preferences) -> Void) { desk.change(with) }
+  private func set(_ with: (inout Preferences) -> Void) { desk.changePreferences(with) }
   private func quality(_ it: Preferences.Quality, _ name: String, _ about: String) -> some View {
     let on = desk.contents.preferences.quality == it
     return Button {
@@ -156,7 +156,7 @@ private struct GeneralSettings: View {
             "The week starts on", [(1, "Mon"), (0, "Sun")],
             chosen: Binding(
               get: { it.weekStart },
-              set: { new in desk.change { (it: inout Preferences) in it.weekStart = new } }),
+              set: { new in desk.changePreferences { it in it.weekStart = new } }),
             inCard: true
           )
           .frame(width: 132)
@@ -180,7 +180,7 @@ private struct GeneralSettings: View {
   }
   private func save() {
     guard let years else { return }
-    desk.change { (it: inout Preferences) in it.lifespan = years }
+    desk.changePreferences { it in it.lifespan = years }
   }
 }
 
@@ -214,7 +214,7 @@ struct ZoneSheet: View {
   private func row(_ zone: String, _ now: String) -> some View {
     Button {
       Haptics.shared.play(.tick)
-      desk.change { (it: inout Preferences) in it.zone = zone }
+      desk.changePreferences { it in it.zone = zone }
       dismiss()
     } label: {
       Row(zone.replacingOccurrences(of: "_", with: " ")) {
@@ -245,13 +245,13 @@ struct BirthdateSheet: View {
       HStack(spacing: 10) {
         if old != nil {
           Key("Remove it", .red) {
-            desk.change { (it: inout Preferences) in it.birthdate = nil }
+            desk.changePreferences { it in it.birthdate = nil }
             dismiss()
           }
         }
         Key("Save", .main) {
           let day = Day(number: Int((date.timeIntervalSince1970 / 86_400).rounded(.down)))
-          desk.change { (it: inout Preferences) in it.birthdate = day }
+          desk.changePreferences { it in it.birthdate = day }
           dismiss()
         }
       }

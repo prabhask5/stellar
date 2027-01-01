@@ -31,7 +31,9 @@ nonisolated struct Seen: TimelineEntry {
   var left: Int { open.count }
   /// The timer, unless its phase is long over and nobody said so.
   var timer: FocusActivityAttributes.ContentState? {
-    guard let it = glance.map({ FocusActivityAttributes.ContentState($0.timer) }) else { return nil }
+    guard let it = glance.map({ FocusActivityAttributes.ContentState($0.timer) }) else {
+      return nil
+    }
     if it.isRunning, let ends = it.ends, date >= ends { return nil }
     return it.status == "idle" ? nil : it
   }
@@ -49,7 +51,9 @@ nonisolated struct Teller: TimelineProvider {
   func getTimeline(in context: Context, completion: @escaping (Timeline<Seen>) -> Void) {
     var calendar = Calendar.current
     let first = now()
-    if let zone = first.glance.flatMap({ TimeZone(identifier: $0.zone) }) { calendar.timeZone = zone }
+    if let zone = first.glance.flatMap({ TimeZone(identifier: $0.zone) }) {
+      calendar.timeZone = zone
+    }
     let midnight =
       calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date()))
       ?? Date().addingTimeInterval(86400)
@@ -242,7 +246,7 @@ private struct TimerView: View {
       EclipseMark(state: timer).frame(maxHeight: .infinity).widgetAccentable()
       HStack {
         VStack(alignment: .leading, spacing: 0) {
-          Clock(state: timer, idle: glance.timer.total_ms)
+          Clock(state: timer, idle: glance.timer.total)
             .font(.system(.headline)).monospacedDigit()
           Text(timer?.phaseName ?? "Focus").font(.caption2).foregroundStyle(Hue.faint)
         }
@@ -261,7 +265,7 @@ struct Clock: View {
     if let state, state.isRunning, let ends = state.ends, let starts = state.starts, ends > .now {
       Text(timerInterval: starts...ends, countsDown: true)
     } else {
-      Text(Say.clock(Double(state?.remaining_ms ?? state?.total_ms ?? idle) / 1000))
+      Text(Say.clock(Double(state?.remaining ?? state?.total ?? idle) / 1000))
     }
   }
 }

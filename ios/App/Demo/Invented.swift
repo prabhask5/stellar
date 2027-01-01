@@ -71,7 +71,10 @@
           "reading", "📚", "Reading list",
           ["The Left Hand of Darkness", "Invisible Cities", "Piranesi"]
         ),
-        ("lisbon", "✈️", "Trip to Lisbon", ["Book the tram tour", "Adapter plugs", "Tell the neighbours"]),
+        (
+          "lisbon", "✈️", "Trip to Lisbon",
+          ["Book the tram tour", "Adapter plugs", "Tell the neighbours"]
+        ),
       ] {
         order += Rank.step
         it.taskLists[id] = ItemList(

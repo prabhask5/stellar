@@ -90,8 +90,10 @@ struct ComposeBar: View {
       }
       writes = true
     }
-    .sheet(item: $chooses, onDismiss: { writes = true }) { sheet($0).environment(desk) }
+    .sheet(item: $chooses, onDismiss: goesOn) { sheet($0).environment(desk) }
   }
+
+  private func goesOn() { writes = true }
 
   private func dayWords(_ draft: Draft) -> String {
     guard let due = draft.due else { return "No date" }

@@ -76,7 +76,8 @@
       it.sheet = sheet
       return it
     }
-    private static func settings(_ page: Place.Setting, _ server: InventedServer = .init()) -> Desk {
+    private static func settings(_ page: Place.Setting, _ server: InventedServer = .init()) -> Desk
+    {
       desk(.settings(page), server)
     }
 

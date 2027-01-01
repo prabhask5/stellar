@@ -52,8 +52,8 @@ nonisolated enum Outdoors {
 nonisolated extension FocusActivityAttributes.ContentState {
   init(_ it: Glance.TimerState) {
     self.init(
-      status: it.status, phase: it.phase, round: it.round, started_at: it.started_at,
-      ends_at: it.ends_at, remaining_ms: it.remaining_ms, total_ms: it.total_ms, version: it.version
+      status: it.status, phase: it.phase, round: it.round, startedAt: it.startedAt,
+      endsAt: it.endsAt, remaining: it.remaining, total: it.total, version: it.version
     )
   }
 }
@@ -91,7 +91,8 @@ nonisolated enum Activities {
 
 struct StartFocusIntent: LiveActivityIntent {
   static let title: LocalizedStringResource = "Start focus"
-  static let description = IntentDescription("Starts the timer, or goes on with one that is paused.")
+  static let description = IntentDescription(
+    "Starts the timer, or goes on with one that is paused.")
   func perform() async throws -> some IntentResult {
     try await Outdoors.timer(.start)
     return .result()

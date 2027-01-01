@@ -147,7 +147,7 @@ struct TasksScreen: View {
         "Show completed",
         isOn: Binding(
           get: { desk.contents.preferences.showsCompleted },
-          set: { new in desk.change { (it: inout Preferences) in it.showsCompleted = new } })
+          set: { new in desk.changePreferences { it in it.showsCompleted = new } })
       )
       .labelsHidden().tint(Hue.gold)
     }

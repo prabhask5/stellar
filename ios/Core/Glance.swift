@@ -27,11 +27,18 @@ public struct Glance: Codable, Hashable, Sendable {
     public let phase: String
     public let round: Int
     /// Seconds since 1970.
-    public let started_at: Int?
-    public let ends_at: Int?
-    public let remaining_ms: Int?
-    public let total_ms: Int
+    public let startedAt: Int?
+    public let endsAt: Int?
+    public let remaining: Int?
+    public let total: Int
     public let version: Int
+    enum CodingKeys: String, CodingKey {
+      case status, phase, round, version
+      case startedAt = "started_at"
+      case endsAt = "ends_at"
+      case remaining = "remaining_ms"
+      case total = "total_ms"
+    }
   }
 
   /// The day it was made on.
@@ -71,10 +78,10 @@ extension Contents {
   public func timerState() -> Glance.TimerState {
     Glance.TimerState(
       status: timer.status.rawValue, phase: timer.phase.rawValue, round: timer.round,
-      started_at: timer.startedAt.map { Int($0.ms.flooredDivision(by: 1000)) },
-      ends_at: timer.endsAt.map { Int(($0.ms + 999).flooredDivision(by: 1000)) },
-      remaining_ms: timer.status == .paused ? timer.left.map { Int($0) } : nil,
-      total_ms: Int(timer.total ?? focus.length(timer.phase)), version: Int(timer.version))
+      startedAt: timer.startedAt.map { Int($0.ms.flooredDivision(by: 1000)) },
+      endsAt: timer.endsAt.map { Int(($0.ms + 999).flooredDivision(by: 1000)) },
+      remaining: timer.status == .paused ? timer.left.map { Int($0) } : nil,
+      total: Int(timer.total ?? focus.length(timer.phase)), version: Int(timer.version))
   }
 
   public func glance(_ now: Moment, isLocked: Bool = false) -> Glance {

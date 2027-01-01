@@ -4,9 +4,12 @@ import Wire
 
 /// What lies over a page. What each holds is in App/Screens (`SheetView`).
 enum Sheet: Identifiable, Hashable {
-  case task(String), reschedule(String)
-  case list(String), listForm(String?)
-  case goals(String), goalListForm(String?)
+  case task(String)
+  case reschedule(String)
+  case list(String)
+  case listForm(String?)
+  case goals(String)
+  case goalListForm(String?)
   case goal(list: String, id: String?)
   case goalAmount(String)
   case event(String?)

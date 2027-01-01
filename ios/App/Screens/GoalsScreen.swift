@@ -295,10 +295,9 @@ struct GoalsSheet: View {
       let goals = desk.contents.goals(in: id)
       let it = desk.contents.progress(of: id)
       let at = desk.contents.goalListsInOrder.firstIndex { $0.id == id } ?? 0
-      SheetBody(
-        "\(list.emoji) \(list.name)",
-        accessory: { SheetKey(.edit, "Edit goal list") { opensOver?(.goalListForm(id)) } }
-      ) {
+      SheetBody("\(list.emoji) \(list.name)") {
+        SheetKey(.edit, "Edit goal list") { opensOver?(.goalListForm(id)) }
+      } content: {
         if goals.isEmpty {
           EmptyCard(
             "A planet waiting to grow",

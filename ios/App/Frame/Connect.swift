@@ -113,7 +113,9 @@ struct ConnectPage: View {
 
   /// Is a planner there? Asked as the field is left. With no signal it is asked again by itself.
   func look() {
-    guard address == .open || address == .wrong, !addressText.trimmingCharacters(in: .whitespaces).isEmpty else {
+    guard address == .open || address == .wrong,
+      !addressText.trimmingCharacters(in: .whitespaces).isEmpty
+    else {
       return
     }
     let at: Address
