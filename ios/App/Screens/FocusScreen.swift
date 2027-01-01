@@ -73,7 +73,6 @@ struct FocusScreen: View {
     }
     .onDisappear {
       desk.isAlone = false
-      desk.sky.isCalm = false
       UIApplication.shared.isIdleTimerDisabled = false
     }
   }
@@ -88,14 +87,12 @@ struct FocusScreen: View {
   private func goesAlone() {
     if desk.sky.scroll > 0 { desk.bar.toTop() }
     withAnimation(Moves.by(.easeInOut(duration: 0.7))) { desk.isAlone = true }
-    desk.sky.isCalm = true
     // (whoever put it beside the work wants to see it)
     UIApplication.shared.isIdleTimerDisabled = true
   }
   private func comesBack() {
     Haptics.shared.play(.tap)
     withAnimation(Moves.by(.settle)) { desk.isAlone = false }
-    desk.sky.isCalm = false
     UIApplication.shared.isIdleTimerDisabled = false
     touches += 1
   }

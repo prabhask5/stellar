@@ -429,7 +429,9 @@ struct GoalForm: View {
           total: bind($total, old?.measure.total.map(Typed.words)),
           unit: bind($unit, old?.measure.unit), wrong: wrong == .total ? wrong?.words : nil)
         if let old, old.measure.isCounted {
-          Key("Type the amount, now \(Words.amount(old.amount))") { opensOver?(.goalAmount(old.id)) }
+          Key("Type the amount, now \(Words.amount(old.amount))") {
+            opensOver?(.goalAmount(old.id))
+          }
         }
       }
       if old?.measure.isCounted == true, !isCounted {
@@ -614,7 +616,9 @@ struct EventForm: View {
           }), hint: "A date or a deadline", wrong: wrong)
       HStack(spacing: 10) {
         Chip(
-          day.map { Words.short($0, today: desk.today) + (time.map { ", " + Words.time($0) } ?? "") }
+          day.map {
+            Words.short($0, today: desk.today) + (time.map { ", " + Words.time($0) } ?? "")
+          }
             ?? "Date", sign: .calendar, isOn: day != nil
         ) { chooses = true }
         if day == nil {

@@ -36,7 +36,8 @@ nonisolated enum Emojis {
     guard !asked.isEmpty else { return all }
     let other = known[asked]
     return all.filter { one in
-      one.sign == asked || one.name.contains(asked) || (other.map { one.name.contains($0) } ?? false)
+      one.sign == asked || one.name.contains(asked)
+        || (other.map { one.name.contains($0) } ?? false)
     }
   }
 

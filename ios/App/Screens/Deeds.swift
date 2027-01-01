@@ -120,6 +120,9 @@ extension Desk {
   func save(_ event: DateEvent) { does { planner.save(event) } }
   func delete(_ event: DateEvent) { does { planner.deleteEvent(event.id) } }
 
+  func save(_ quote: Quote) { does { planner.save(quote) } }
+  func delete(_ quote: Quote) { does { planner.deleteQuote(quote.id) } }
+
   // MARK: Routines
 
   func tick(_ it: RoutineOnDay, from: CGPoint? = nil) {

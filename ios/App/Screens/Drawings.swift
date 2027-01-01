@@ -76,7 +76,8 @@ struct DayRing: View {
     ZStack {
       Circle().fill(whole && isToday ? Hue.gold : Color(hex: 0x17123A))
       Circle().stroke(
-        (isToday ? Hue.gold : Color(hex: 0x5A5289)).opacity(isToday ? 0.6 : part == nil ? 0.35 : 0.8),
+        (isToday ? Hue.gold : Color(hex: 0x5A5289)).opacity(
+          isToday ? 0.6 : part == nil ? 0.35 : 0.8),
         lineWidth: 2.6)
       if let part, part > 0 {
         Circle().trim(from: 0, to: Ring.shut(part))
