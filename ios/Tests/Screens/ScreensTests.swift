@@ -46,7 +46,7 @@ final class ScreensTests: XCTestCase {
     let app = open("tasks", still: false)
     sees(app.buttons["plus"])
     app.buttons["plus"].tap()
-    let field = app.textFields["Task name"]
+    let field = app.descendants(matching: .any)["compose"].firstMatch
     sees(field)
     field.typeText("Post the letter\n")
     sees(app.buttons["Complete: Post the letter"])
