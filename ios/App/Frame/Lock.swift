@@ -72,9 +72,10 @@ import Wire
     let found = vault.data(for: key).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
     kept = found
     // (a keychain that can't be read just now is no reason to open: while there is an account, what was on stays on)
-    isUnread =
+    let unread =
       found == nil && memory?.bool(forKey: key) == true && vault.data(for: Account.key) != nil
-    isLocked = found != nil || isUnread
+    isLocked = found != nil || unread
+    isUnread = unread
   }
 
   /// It is on, and the keychain does not give it just now.
