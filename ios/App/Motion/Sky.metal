@@ -378,9 +378,9 @@ fragment half4 skyBodyLook(BodyOut in [[stage_in]], const device SkyBody *all [[
   float2 q = (at / size) * 2 - 1;
   q.y = -q.y;
   // (The colours come as they are on the screen: here they are light.)
-  float3 A = pow(float3(light.rgb), 2.2), B = pow(float3(middle.rgb), 2.2), C = pow(float3(dark.rgb), 2.2);
+  float3 g = float3(2.2), A = pow(float3(light.rgb), g), B = pow(float3(middle.rgb), g), C = pow(float3(dark.rgb), g);
   float4 c = skyPlanet(q, 2.6 / (size.x * 3), A, B, C, float3(-0.5, 0.75, 0.5), how, float4(moons, 0, 1, 0));
-  return half4(half3(pow(saturate(c.rgb), 1 / 2.2)), half(max(c.a, max(c.r, max(c.g, c.b)) * 0.9)));
+  return half4(half3(pow(saturate(c.rgb), float3(1 / 2.2))), half(max(c.a, max(c.r, max(c.g, c.b)) * 0.9)));
 }
 
 // MARK: the mark of the icon
@@ -529,13 +529,13 @@ fragment half4 skyTogether(Whole in [[stage_in]], texture2d<float> all [[texture
   float2 d = (in.uv - f.core.xy) * f.size.xy;
   float r2 = dot(d, d) / (f.core.z * f.core.z);
   c += float3(1, 0.67, 0.35) * f.core.w * (0.9 * exp(-r2 * 9) + 0.35 * exp(-r2 * 1.6) + 0.08 * exp(-r2 * 0.25));
-  c = max(c, 0.0);
+  c = max(c, float3(0));
   if (f.moon.w > 0) c = skyEclipse(c, in.uv * f.size.xy, f);
   c += f.look.z * float3(1, 0.9, 0.74);
   c = skyFilm(c * f.look.x + float3(0.0012, 0.0009, 0.0037));
   float2 q = in.uv - 0.5;
   c *= 1 - 0.35 * dot(q, q);
-  c = pow(c, 1 / 2.2);
+  c = pow(c, float3(1 / 2.2));
   // against bands
   c += (skyHash(in.place.xy) - 0.5) / 255;
   c = mix(c, float3(7, 6, 21) / 255, f.look.w);

@@ -61,13 +61,13 @@ ZStack {
 | | |
 |---|---|
 | `.arrives(nth, in: sky)` | On each part of a page, nine at most, from the top: comes as the movement says when the page appears, or after the opening |
-| `.leaves(toward:)` | The transition of a page that goes. `.right` when the new tab is to the right |
+| `.transition(.leaves(toward: .trailing))` | A page that goes. `toward`: on which side the new one is |
 
 ## On the glass
 
 | | |
 |---|---|
-| `WaitMark()` | The star with its moon, 30 × 20. `.waits(isWaiting)` on a label puts it there after 0.1 s and keeps the size |
+| `WaitMark()` | The star with its moon, 34 × 20. `.waits(isWaiting)` on a label puts it there after 0.1 s and keeps the size |
 | `LockDots(filled:, of:, shaken:, isChecking:, isGone:)` | `shaken`: a number that goes up with each wrong one |
 | `PlanetPicture(hue:, size:, moons:, seed:, swells:)` | A goal list's planet: `size` 0 to 1, from its share |
 | `Eclipse(...)` in `ios/Shared/Eclipse.swift` | The timer's eclipse as a plain drawing, for widgets and the Live Activity |
@@ -78,6 +78,6 @@ ZStack {
 
 ## Looked at frame by frame
 
-With `STEPS`: `Frames.opening(at: seconds, size:)`, `Frames.sky(_ spot, event:, at:, size:)` give any moment as a picture.
+With `STEPS`: `Frames.opening(at: seconds, size:)`, `Frames.sky(_ spot, event:, at:, size:)`, `Frames.collision(at:, size:)` give any moment as a picture.
 
 120 frames a second need `CADisableMinimumFrameDurationOnPhone` in the app's Info.plist.
