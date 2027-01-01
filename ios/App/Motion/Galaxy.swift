@@ -121,9 +121,9 @@ nonisolated struct Galaxy: Sendable {
     for _ in 0..<Int((n * 0.075).rounded(.up)) {
       let (a, at) = lanes[Int(r.exact() * Double(seeds))]
       let b = a * (1 + r.gauss() * 0.012)
-      let where_ = at + r.gauss() * 0.025
+      let place = at + r.gauss() * 0.025
       let height = r.gauss() * 0.005
-      put(&g.dust, b, 1, 0, where_, speed, height, 1, 0.02 + 0.04 * r.exact())
+      put(&g.dust, b, 1, 0, place, speed, height, 1, 0.02 + 0.04 * r.exact())
     }
     g.bright = hot.prefix(600).map { i in
       V3(g.stars.orbit[i].x, g.stars.orbit[i].w, g.stars.about[i].y)

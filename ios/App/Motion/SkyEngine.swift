@@ -363,7 +363,7 @@ nonisolated final class SkyEngine {
   }
   private var waves: [Wave] = []
   private(set) var collision: Collision?
-  /// Which collision this is: the stars begin anew with each.
+  /// Which collision this is: with a new one the stars begin anew.
   private(set) var collisions = 0
   /// Told at each near pass (0.5) and when they are one (1).
   var hit: ((Float) -> Void)?
@@ -453,7 +453,7 @@ nonisolated final class SkyEngine {
   func collide() {
     guard collision == nil else { return }
     collision = Collision()
-    collisions += 1
+    collisions = Int.random(in: 1...9_999_999)
     hits = 0
   }
   func fallen() { collision?.owed = 0 }

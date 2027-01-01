@@ -32,10 +32,20 @@ import SwiftUI
     var left = 1.0
   }
   enum Event: Equatable, Sendable {
-    case born(String?), done(String?, weight: Double = 0.5), undone(String?), deleted(String?)
-    case moved(Int), cleared, step(Int), goal, routine, day, glint
-    case focus, paused, resumed, phaseOver(wasFocus: Bool), ended
-    case arrived, joined(String), nuclear, lights, recognised, refused
+    case born(String?)
+    case done(String?, weight: Double = 0.5)
+    case undone(String?)
+    case deleted(String?)
+    case moved(Int)
+    case cleared
+    case step(Int)
+    case goal, routine, day, glint
+    case focus, paused, resumed
+    case phaseOver(wasFocus: Bool)
+    case ended
+    case arrived
+    case joined(String)
+    case nuclear, lights, recognised, refused
   }
 
   // MARK: what the app reads
@@ -175,6 +185,7 @@ import SwiftUI
     let all = Spot.allCases
     side = (all.firstIndex(of: to) ?? 0) >= (all.firstIndex(of: spot) ?? 0) ? .trailing : .leading
     spot = to
+    if isWatching { stopWatching() }
     if to == .connect { engine.darken() } else { engine.lightsOn(isStill: true) }
     fly(to, seconds: to == .watch ? 1.7 : 0.9, now: now)
   }
@@ -281,7 +292,8 @@ import SwiftUI
       }
     if timer.state != was.state {
       engine.eclipseSpeed =
-        timer.state == .running ? (was.state == .paused ? 5 : 2.8) : timer.state == .paused ? 5 : 3.4
+        timer.state == .running
+        ? (was.state == .paused ? 5 : 2.8) : timer.state == .paused ? 5 : 3.4
     }
     wake()
   }

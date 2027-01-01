@@ -52,7 +52,10 @@ private struct Waits: ViewModifier {
       .animation(.easeOut(duration: 0.1), value: shows)
       .allowsHitTesting(!isWaiting)
       .task(id: isWaiting) {
-        guard isWaiting else { return shows = false }
+        guard isWaiting else {
+          shows = false
+          return
+        }
         if !Standards.still { try? await Task.sleep(for: .milliseconds(100)) }
         if !Task.isCancelled { shows = true }
       }
@@ -154,7 +157,8 @@ struct PlanetPicture: View {
     let isStill = reduceMotion || Standards.still
     let swelling = began != nil && !isStill
     TimelineView(
-      .animation(minimumInterval: swelling ? nil : 1 / 24, paused: isStill || !isSeen || phase != .active)
+      .animation(
+        minimumInterval: swelling ? nil : 1 / 24, paused: isStill || !isSeen || phase != .active)
     ) { now in
       PlanetDisk(
         size: size, rings: isStill ? 0 : ring(now.date), hue: hue, moons: moons, seed: seed,
@@ -213,7 +217,8 @@ private struct PlanetDisk: View, Animatable {
         .colorEffect(
           ShaderLibrary.planetPicture(
             .float2(side, side), .color(c.0), .color(c.1), .color(c.2),
-            .float4(r, Double(((hue % 3) + 3) % 3), seed, time), .float(Double(min(6, moons)))))
+            .float4(r, Double(((hue % 3) + 3) % 3), seed, time), .float(Double(min(6, moons))))
+        )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
   }

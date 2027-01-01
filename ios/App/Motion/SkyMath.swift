@@ -8,7 +8,9 @@ typealias V4 = SIMD4<Float>
 nonisolated enum Ease {
   static let turn = Float.pi * 2
   static func held(_ x: Float) -> Float { min(1, max(0, x)) }
-  static func part(_ t: Float, _ from: Float, _ to: Float) -> Float { held((t - from) / (to - from)) }
+  static func part(_ t: Float, _ from: Float, _ to: Float) -> Float {
+    held((t - from) / (to - from))
+  }
   static func out(_ t: Float) -> Float {
     let r = 1 - held(t)
     return 1 - r * r * r

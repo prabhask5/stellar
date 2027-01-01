@@ -161,7 +161,8 @@ final class SkyPrinter {
   private func take(_ g: Galaxy) {
     func layer(_ l: Galaxy.Layer) -> Layer? {
       let bytes = l.count * MemoryLayout<V4>.stride
-      guard let orbit = device.makeBuffer(bytes: l.orbit, length: bytes, options: .storageModeShared),
+      guard
+        let orbit = device.makeBuffer(bytes: l.orbit, length: bytes, options: .storageModeShared),
         let about = device.makeBuffer(bytes: l.about, length: bytes, options: .storageModeShared)
       else { return nil }
       return Layer(orbit: orbit, about: about, count: l.count)
@@ -183,7 +184,8 @@ final class SkyPrinter {
   // MARK: a picture
 
   /// False when the card is still at work on the ones before: this one is left out.
-  func draw(_ sky: SkyEngine, _ room: CGSize, _ scale: Double, level: Int, in view: MTKView) -> Bool {
+  func draw(_ sky: SkyEngine, _ room: CGSize, _ scale: Double, level: Int, in view: MTKView) -> Bool
+  {
     guard gate.wait(timeout: .now()) == .success else { return false }
     guard let buffer = queue.makeCommandBuffer(), let drawable = view.currentDrawable,
       draw(sky, room, scale, level: level, onto: drawable.texture, buffer)
@@ -269,16 +271,24 @@ final class SkyPrinter {
     e.endEncoding()
 
     // its glow
-    guard wash(buffer, sheets.all, sheets.small, bright, { e in
-      e.setFragmentBytes(&f, length: MemoryLayout<SkyFrame>.stride, index: 0)
-    }) else { return false }
+    guard
+      wash(
+        buffer, sheets.all, sheets.small, bright,
+        { e in
+          e.setFragmentBytes(&f, length: MemoryLayout<SkyFrame>.stride, index: 0)
+        })
+    else { return false }
     let (w, h) = (Float(sheets.small.width), Float(sheets.small.height))
     for i in 1..<3 {
       var across = SIMD2<Float>(Float(i) * 1.2 / w, 0)
       var down = SIMD2<Float>(0, Float(i) * 1.2 / h)
       guard
-        wash(buffer, sheets.small, sheets.soft, blur, { $0.setFragmentBytes(&across, length: 8, index: 1) }),
-        wash(buffer, sheets.soft, sheets.small, blur, { $0.setFragmentBytes(&down, length: 8, index: 1) })
+        wash(
+          buffer, sheets.small, sheets.soft, blur,
+          { $0.setFragmentBytes(&across, length: 8, index: 1) }),
+        wash(
+          buffer, sheets.soft, sheets.small, blur,
+          { $0.setFragmentBytes(&down, length: 8, index: 1) })
       else { return false }
     }
 
@@ -356,7 +366,9 @@ final class SkyPrinter {
     guard let shapes else { return }
     e.setRenderPipelineState(mark)
     e.setDepthStencilState(solid)
-    func put(_ s: Shape, _ stands: M4, _ light: UInt32, _ dark: UInt32, _ gain: Float, _ drawn: Float) {
+    func put(
+      _ s: Shape, _ stands: M4, _ light: UInt32, _ dark: UInt32, _ gain: Float, _ drawn: Float
+    ) {
       var how = MarkHow(
         stands: stands, light: V4(Glow.light(light), 0), dark: V4(Glow.light(dark), 0),
         how: V4(gain, drawn, 0, 0))

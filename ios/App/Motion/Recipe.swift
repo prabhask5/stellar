@@ -17,7 +17,8 @@ nonisolated struct Recipe {
     if n > all.count { all += [Float](repeating: 0, count: n - all.count) }
   }
   /// One sine: up in 6 ms, then down to nothing.
-  private mutating func tone(_ at: Double, _ f: Double, _ d: Double, _ g: Double, to: Double? = nil) {
+  private mutating func tone(_ at: Double, _ f: Double, _ d: Double, _ g: Double, to: Double? = nil)
+  {
     room(at + d)
     let n = Int(d * Self.rate)
     let first = Int(at * Self.rate)
@@ -59,7 +60,9 @@ nonisolated struct Recipe {
       all[first + i] += Float(y * loud)
     }
   }
-  private mutating func scale(_ all: [Double], _ apart: Double, _ d: Double, _ g: Double, at: Double = 0) {
+  private mutating func scale(
+    _ all: [Double], _ apart: Double, _ d: Double, _ g: Double, at: Double = 0
+  ) {
     for (i, f) in all.enumerated() { glass(at + Double(i) * apart, f, d, g) }
   }
 

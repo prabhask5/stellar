@@ -12,7 +12,8 @@
     }
     /// A place, and something that happens there, so many seconds after it began. `days` and `planets` are made up.
     static func sky(
-      _ spot: SkyEngine.Spot, event: SkyEngine.Happening? = nil, at seconds: Double = 0, size: CGSize
+      _ spot: SkyEngine.Spot, event: SkyEngine.Happening? = nil, at seconds: Double = 0,
+      size: CGSize
     ) -> UIImage? {
       let engine = full(spot)
       if let event { engine.fire(event, number: 3) }
@@ -49,7 +50,8 @@
         left -= 1.0 / 60
       }
     }
-    private static func picture(_ engine: SkyEngine, _ size: CGSize, scale: Double = 2) -> UIImage? {
+    private static func picture(_ engine: SkyEngine, _ size: CGSize, scale: Double = 2) -> UIImage?
+    {
       guard let printer = SkyPrinter.shared, let queue = printer.device.makeCommandQueue(),
         let buffer = queue.makeCommandBuffer()
       else { return nil }
