@@ -21,14 +21,20 @@ enum Sheet: Identifiable, Hashable {
 
 /// What every sheet is made of: a title, a way out, and as high as what is in it. The glass, the grabber, the keyboard
 /// and the stack are the system's.
-struct SheetBody<Content: View>: View {
+struct SheetBody<Accessory: View, Content: View>: View {
   let title: String
+  /// Left of *Close*.
+  @ViewBuilder let accessory: () -> Accessory
   @ViewBuilder let content: () -> Content
   @Environment(\.dismiss) private var dismiss
   @State private var high: CGFloat = 320
 
-  init(_ title: String, @ViewBuilder content: @escaping () -> Content) {
+  init(
+    _ title: String, @ViewBuilder accessory: @escaping () -> Accessory = { EmptyView() },
+    @ViewBuilder content: @escaping () -> Content
+  ) {
     self.title = title
+    self.accessory = accessory
     self.content = content
   }
   var body: some View {
@@ -38,6 +44,7 @@ struct SheetBody<Content: View>: View {
           Text(title).font(.cardTitle).accessibilityAddTraits(.isHeader)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+          accessory()
           Button {
             dismiss()
           } label: {

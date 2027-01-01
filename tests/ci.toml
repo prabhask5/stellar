@@ -25,3 +25,14 @@ services = "dev/supabase/docker-compose.yml"
 [suite.bundle-size]
 run = "pnpm budgets"
 needs = "build:app"
+
+# Stellar for iPhone. docs/iphone.md of standards has every key.
+[iphone]
+name = "Stellar"
+id = "stellar"
+opens = ["stellar"]
+rights = ["urgent"]
+
+[iphone.asks]
+face-id = "To open your planner with a look."
+local-network = "To reach your planner when it is at home."

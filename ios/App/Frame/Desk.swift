@@ -43,7 +43,7 @@ import Wire
   }
   /// The opening runs.
   var opens = false
-  /// The timer has the screen for itself.
+  /// The page has stepped aside: for the timer that is left alone, or for the day in the open.
   var isAlone = false
   private(set) var question: Question?
   private(set) var proof: Proof?
@@ -352,8 +352,6 @@ import Wire
       island.say(
         "timer", "Your timer was used elsewhere meanwhile.", "That one counts.", nil, Hue.gold)
     case .phaseOver(let phase, let next, let minutes):
-      sky.play(.phaseOver(wasFocus: phase == .focus))
-      // (what iOS says of it has the next one's key, too)
       if phase == .focus {
         island.say(
           "phase", "Focus complete", "Time for a \(minutes)-minute break.", "Start", Hue.gold
@@ -365,7 +363,6 @@ import Wire
         ) { [self] in begins() }
       }
     case .joined(let device):
-      sky.play(.joined(device.id))
       island.say("device", "\(device.name) is here", nil, nil, Hue.mint)
     case .notKept:
       lost()
