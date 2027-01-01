@@ -269,7 +269,7 @@
       case ("GET", "setup/connection"):
         return say(
           200,
-          "{\"supabaseUrl\":\"https://database.example.com\",\"reachable\":true,\"schemaVersion\":\(way == .behind ? 17 : 19),\"latestSchemaVersion\":19,\"schemaCurrent\":\(way != .behind),\"updates\":\"automatic\",\"hasDatabaseUrl\":true,\"resetPasscodeEnv\":false,\"publicAppUrl\":\"https://planner.example.com\",\"version\":\"1.6.0\"}"
+          "{\"supabaseUrl\":\"https://database.example.com\",\"reachable\":true,\"schemaVersion\":\(way == .behind ? 17 : 19),\"latestSchemaVersion\":19,\"upToDate\":\(way != .behind),\"updates\":\"itself\",\"appSecretSource\":\"file\",\"hasDatabaseUrl\":true,\"resetPasscodeEnv\":false,\"publicAppUrl\":\"https://planner.example.com\",\"version\":\"1.6.0\"}"
         )
       case ("POST", "setup/connect"):
         let checks = [

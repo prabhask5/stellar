@@ -264,6 +264,7 @@ private struct DayRoutine: View {
             GoldBar(it.over)
           }
           if !isToCome {
+            WaitingRing(it.id)
             NumberSteps(it.routine.name, it.amount, shows: false) { by in
               let now = desk.contents.log(it.id, it.day)?.amount ?? 0
               desk.set(it, to: now + by)

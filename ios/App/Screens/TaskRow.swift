@@ -78,11 +78,7 @@ struct TaskRow: View {
             .foregroundStyle(due.isLate ? Hue.peach : Hue.faint)
             .fixedSize()
         }
-        if desk.planner.isQueued(it.id) {
-          Circle().strokeBorder(Hue.hint, style: .init(lineWidth: 1.5, dash: [3, 2.2]))
-            .frame(width: 11, height: 11)
-            .accessibilityLabel("Waiting to be sent")
-        }
+        WaitingRing(it.id)
       }
     }
     .padding(.vertical, 8)

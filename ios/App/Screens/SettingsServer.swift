@@ -329,6 +329,8 @@ struct TokenSettings: View {
       copies("Token", whole, secret: true)
     }
     .padding(.bottom, 14)
+    .onAppear { desk.showsSecret = true }
+    .onDisappear { desk.showsSecret = false }
     .transition(.scale(scale: 0.9).combined(with: .opacity))
   }
   private func copies(_ name: String, _ value: String, secret: Bool = false) -> some View {
@@ -430,6 +432,7 @@ private struct TokenName: View {
 
 struct ConnectionSettings: View {
   @Environment(Desk.self) private var desk
+  @State private var room: Int64?
   @State private var database: Database?
   @State private var wasAsked = false
   @State private var checks: [Check] = []
@@ -593,6 +596,9 @@ struct ConnectionSettings: View {
     RowsCard {
       Fact("Address", desk.planner.account?.address.name ?? "")
       Fact("Refused by your server", "\(desk.planner.kept.count)")
+      if let room {
+        Fact("Room it takes", room.formatted(.byteCount(style: .file)))
+      }
       if let database {
         Fact("Where it is", URL(string: database.address)?.host() ?? database.address)
         Fact("From your server", database.isReachable ? "Answers" : "No answer")
@@ -603,6 +609,9 @@ struct ConnectionSettings: View {
               ? "Version \($0), the newest" : "Version \($0) of \(database.latest)"
           } ?? "Not known")
         Fact("Kept up to date", database.updatesItself ? "By itself" : "By you, by hand")
+        if let source = database.keySource {
+          Fact("The key to its keys", source == "env" ? "APP_SECRET" : "A file beside them")
+        }
         Fact("Your server’s version", database.version)
       }
       Fact(
@@ -628,6 +637,7 @@ struct ConnectionSettings: View {
     Says(words ?? "There is no address and no key in the report.")
   }
   private func read() async {
+    room = await desk.planner.room()
     database = try? await desk.planner.server?.connection()
     wasAsked = true
   }

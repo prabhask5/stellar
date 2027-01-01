@@ -71,6 +71,8 @@ public struct Database: Hashable, Sendable {
   /// `RESET_PASSCODE` is still set.
   public let resetsPasscode: Bool
   public let publicAddress: String?
+  /// Where the server has the key its configuration is locked with: `env`, or a file of its own.
+  public let keySource: String?
   public let version: String
 }
 
@@ -241,7 +243,8 @@ public struct Server: Sendable {
       updatesItself: it["updates"]?.text == "itself",
       hasAddress: it["hasDatabaseUrl"]?.bool ?? false,
       resetsPasscode: it["resetPasscodeEnv"]?.bool ?? false,
-      publicAddress: it["publicAppUrl"]?.text, version: it["version"]?.text ?? "")
+      publicAddress: it["publicAppUrl"]?.text, keySource: it["appSecretSource"]?.text,
+      version: it["version"]?.text ?? "")
   }
   /// *Test it*.
   public func testConnection() async throws(Trouble) -> [Check] {

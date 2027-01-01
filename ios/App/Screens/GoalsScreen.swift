@@ -246,6 +246,7 @@ private struct GoalTile: View {
       VStack(alignment: .leading, spacing: 0) {
         HStack(alignment: .top) {
           Text(list.emoji).font(.system(size: 28))
+          WaitingRing(list.id).padding(.top, 10)
           Spacer()
         }
         Spacer(minLength: 34)
@@ -361,6 +362,7 @@ private struct GoalRow: View {
               .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            WaitingRing(goal.id)
             NumberSteps(goal.name, goal.amount, shows: false) { desk.step(goal, by: $0) }
               .contextMenu {
                 Button("Type the amount", systemImage: "number") {
@@ -385,6 +387,7 @@ private struct GoalRow: View {
               .contentShape(.rect)
           }
           .buttonStyle(.plain)
+          WaitingRing(goal.id)
         }
       }
     }

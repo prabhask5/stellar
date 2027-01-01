@@ -857,6 +857,20 @@ private nonisolated struct CheckLine: Shape {
   }
 }
 
+/// What was done to it is not sent yet.
+struct WaitingRing: View {
+  let id: String
+  @Environment(Desk.self) private var desk
+  init(_ id: String) { self.id = id }
+  var body: some View {
+    if desk.planner.isQueued(id) {
+      Circle().strokeBorder(Hue.hint, style: .init(lineWidth: 1.5, dash: [3, 2.2]))
+        .frame(width: 11, height: 11)
+        .accessibilityLabel("Waiting to be sent")
+    }
+  }
+}
+
 /// The shape of what is coming in, in dust.
 struct Dust: View {
   let width: CGFloat?

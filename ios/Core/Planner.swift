@@ -885,6 +885,17 @@ public final class Planner {
   /// What went over the wire. Looked at once a second, only while it is seen.
   public var traffic: Ledger { counted.now }
 
+  /// How much room it takes on this iPhone, in bytes.
+  @concurrent public func room() async -> Int64 {
+    let files = FileManager.default.enumerator(
+      at: folder, includingPropertiesForKeys: [.fileSizeKey])
+    var all: Int64 = 0
+    while let file = files?.nextObject() as? URL {
+      all += Int64((try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+    }
+    return all
+  }
+
   /// For what stands outside the app.
   public func outside(isLocked: Bool = false) -> Glance {
     contents.glance(now, isLocked: isLocked)
