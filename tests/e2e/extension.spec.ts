@@ -51,6 +51,7 @@ async function connect(popup: Page, appUrl: string): Promise<void> {
 
 // The pages evaluated below are extension pages, where the `chrome` API exists.
 interface ExtensionApi {
+  runtime: { sendMessage: (message: object) => Promise<unknown> };
   declarativeNetRequest: { getDynamicRules: () => Promise<unknown[]> };
   action: {
     getBadgeText: (details: object) => Promise<string>;
@@ -58,7 +59,7 @@ interface ExtensionApi {
   };
   storage: {
     local: {
-      get: (keys: null) => Promise<Record<string, unknown>>;
+      get: (keys: string | null) => Promise<Record<string, unknown>>;
       set: (values: Record<string, unknown>) => Promise<void>;
     };
   };
@@ -287,6 +288,14 @@ test.describe("browser extension", () => {
       expect(await rules(popup)).toBe(1);
       await expect(tab.getByRole("heading", { name: "This orbit stays closed." })).toBeVisible();
 
+      // It says which site of the nuclear list it is, also where the focus list sent it here by a wider one.
+      const other = await context.newPage();
+      await other.goto(
+        `chrome-extension://${id}/blocked.html?site=localhost#http://${SITE}:${PORT}/`,
+      );
+      await expect(other.getByText(`${SITE} is on your Nuclear block list.`)).toBeVisible();
+      await other.close();
+
       // Switched off it opens by itself; switched on again it is closed again.
       const switched = (on: boolean) =>
         sql(`update sp_focus_settings set nuclear_list_on = ${on} where user_id = ${OWNER}`);
@@ -346,8 +355,16 @@ test.describe("browser extension", () => {
       expect(await rules(later)).toBe(1);
 
       // Disconnecting this browser opens everything.
+      const kept = await later.evaluate(() => chrome.storage.local.get("sp.snapshot"));
       await later.getByRole("button", { name: "Disconnect this browser" }).click();
       await expect.poll(() => rules(later)).toBe(0);
+      // Also where a sync that was under way writes down afterwards what it had been told.
+      await later.evaluate(async (snapshot) => {
+        await chrome.storage.local.set(snapshot);
+        await chrome.runtime.sendMessage({ type: "resync" });
+      }, kept);
+      expect(await rules(later)).toBe(0);
+      expect(await later.evaluate(() => chrome.storage.local.get("sp.snapshot"))).toEqual({});
     } finally {
       await context.close();
       rmSync(dir, { recursive: true, force: true });

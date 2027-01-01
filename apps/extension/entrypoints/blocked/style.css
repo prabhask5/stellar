@@ -149,15 +149,20 @@ body {
     transform: scale(1.03);
   }
 }
-/* The gas lies tilted: its far half goes behind the hole, the near one in front of it. */
+/* The gas lies tilted. All of it is behind the hole, and its near half once more in front, as far as
+   the hole goes: two halves that meet beside it would show the line between them. */
 .hole__back,
-.hole__front {
+.hole__near {
   position: absolute;
   inset: -80px;
-  /* A pixel over the other half: two edges on one line would show the line. */
-  clip-path: polygon(0 0, 100% 0, 100% 38.7%, 0 61.7%);
 }
 .hole__front {
+  position: absolute;
+  inset: 55px;
+  clip-path: circle(calc(50% + 2px));
+}
+.hole__near {
+  inset: -135px;
   clip-path: polygon(0 61.5%, 100% 38.5%, 100% 100%, 0 100%);
 }
 .hole__gas {
